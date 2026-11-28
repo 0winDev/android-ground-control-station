@@ -1,0 +1,4 @@
+Capture of #165, 2026-11-28, Mission Planner's SITL (multirotor), QGroundControl 5.0.8 on UDP 14550 through tools/sitl/sitl_relay.py on SITL TCP 5763.
+AUTOPILOT_VERSION: flight_sw_version 0x04080000 (4.8.0, type 0 DEV), flight_custom_version e1dc2d5d.
+Before: a 5-item mission and a 2-vertex fence uploaded and ACCEPTED, the vehicle landed and disarmed.
+Plan > File > Vehicle > Clear > Yes ("remove all mission items and clear the mission from the vehicle"): three MISSION_CLEAR_ALL in the same millisecond, mission_type 0, 1 and 2, each answered MISSION_ACK ACCEPTED with its mission_type 26 ms later, addressed to 255/190; the vehicle then sent "Fence Indexed OK".

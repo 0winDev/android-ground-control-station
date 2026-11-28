@@ -53,6 +53,7 @@ pymavlink 2.4.50's bundled definitions with `pymavlink.generator.mavparse` and m
 | MISSION_REQUEST (40) | `common.xml` | 230 |
 | MISSION_REQUEST_LIST (43) | `common.xml` | 132 |
 | MISSION_COUNT (44) | `common.xml` | 221 |
+| MISSION_CLEAR_ALL (45) | `common.xml` | 232 |
 | MISSION_ACK (47) | `common.xml` | 153 |
 | MISSION_REQUEST_INT (51) | `common.xml` | 196 |
 | MISSION_ITEM_INT (73) | `common.xml` | 38 |
@@ -764,6 +765,36 @@ mission/current-not-started.bin              fd 05 00 00 47 01 01 2a 00 00 01 00
 mission/current-active.bin                   fd 06 00 00 78 01 01 2a 00 00 02 00 04 00 03 01 a0 b6
 mission/reached-takeoff.bin                  fd 01 00 00 74 01 01 2e 00 00 01 c1 06
 derived/mission-current-full.bin             fd 12 00 00 78 01 01 2a 00 00 02 01 04 03 04 02 21 43 65 87 32 54 76 98 43 65 87 a9 39 1f
+```
+
+## Mission clear (#165)
+
+`mission/clear-session.tlog`: QGroundControl 5.0.8's Plan > File > Vehicle > Clear through `tools/sitl/sitl_relay.py
+--tlog`, against Mission Planner's SITL (ArduCopter 4.8.0-dev, git `e1dc2d5d`) holding a mission and a fence, landed
+and disarmed: every record of the relay's two logs holding a MISSION_CLEAR_ALL or MISSION_ACK, copied byte for byte in
+timestamp order (6 records). `mission/clear-session.tsv` is those frames as pymavlink decodes them, and
+`mission/clear-session.txt` holds AUTOPILOT_VERSION and the events. Extracted and built by
+`py tools/fixtures/mission_clear_fixtures.py` (pymavlink 2.4.50; MISSION_CLEAR_ALL is the same in `common.xml` on
+`mavlink/mavlink` master `c3c725aa`: CRC_EXTRA 232, full LEN 3).
+
+MISSION_CLEAR_ALL, full LEN 3: `target_system` (0), `target_component` (1), `mission_type` (2, an extension).
+
+| File | Origin | What it proves |
+|---|---|---|
+| `mission/clear-all.bin` | QGroundControl's MISSION_CLEAR_ALL (seq 226): target 1/1, `mission_type` 0, LEN **2** | encoder byte for byte: the trailing mission type truncated (REQ-053) |
+| `mission/clear-all-fence.bin`, `mission/clear-all-rally.bin` | its MISSION_CLEAR_ALL for the fence and the rally points (seq 227, 228), `mission_type` 1 and 2, LEN 3 | encoder: the extension kept when non-zero |
+| `mission/clear-session.tlog`, `mission/clear-session.tsv` | the session's 6 records, as captured and as pymavlink decodes them | decoder: every message the type pymavlink reads, the clears undecoded |
+| `mission/ack-clear-accepted.bin` | the vehicle's MISSION_ACK to the mission's clear (seq 46): ACCEPTED, `mission_type` 0, LEN 2 | decoder: the clear's answer |
+| `derived/mission-clear-all-fields.bin` | `clear-all.bin` with target 2/3, `mission_type` 1 | encoder: every field has its offset |
+
+Raw bytes:
+
+```
+mission/clear-all.bin                        fd 02 00 00 e2 ff be 2d 00 00 01 01 4f 6f
+mission/clear-all-fence.bin                  fd 03 00 00 e3 ff be 2d 00 00 01 01 01 d1 c6
+mission/clear-all-rally.bin                  fd 03 00 00 e4 ff be 2d 00 00 01 01 02 4c 28
+mission/ack-clear-accepted.bin               fd 02 00 00 2e 01 01 2f 00 00 ff be 30 78
+derived/mission-clear-all-fields.bin         fd 03 00 00 e2 ff be 2d 00 00 02 03 01 83 7a
 ```
 
 ## Raw frames for the flight log (#67)
