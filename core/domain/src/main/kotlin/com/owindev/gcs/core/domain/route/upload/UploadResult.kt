@@ -2,23 +2,29 @@ package com.owindev.gcs.core.domain.route.upload
 
 import com.owindev.gcs.core.domain.vehicle.command.NotSentReason
 
-/** How an upload ended: exactly one per upload (REQ-056, ADR 0010). Every failure says what the vehicle may hold. */
+/**
+ * How an upload ended: exactly one per upload (REQ-056, ADR 0010). Every failure says what the vehicle may hold and
+ * what clearing its mission did.
+ */
 sealed interface UploadResult {
 
     /** The vehicle stored every item and said so. */
     data object Accepted : UploadResult
 
     /** The vehicle refused the count or an item with [result]. */
-    data class Rejected(val result: MissionResult, val vehicleMayHold: OnBoardMission) : UploadResult
+    data class Rejected(val result: MissionResult, val vehicleMayHold: OnBoardMission, val clear: MissionClear) :
+        UploadResult
 
     /** The vehicle asked for something this upload cannot answer, so it ended. */
-    data class Failed(val request: BadRequest, val vehicleMayHold: OnBoardMission) : UploadResult
+    data class Failed(val request: BadRequest, val vehicleMayHold: OnBoardMission, val clear: MissionClear) :
+        UploadResult
 
     /**
      * No answer once the vehicle's own timeout had passed; [stoppedBy] is why the sender stopped early, `null` when it
      * waited it out.
      */
-    data class NoAnswer(val stoppedBy: NotSentReason?, val vehicleMayHold: OnBoardMission) : UploadResult
+    data class NoAnswer(val stoppedBy: NotSentReason?, val vehicleMayHold: OnBoardMission, val clear: MissionClear) :
+        UploadResult
 
     /** Nothing left this GCS: the vehicle keeps its previous mission. */
     data class NotSent(val reason: UploadNotSentReason) : UploadResult
@@ -42,6 +48,34 @@ sealed interface OnBoardMission {
      * be home's placeholder until the route's item 1 replaces it.
      */
     data class Partial(val routeItems: IntRange, val count: Int) : OnBoardMission
+
+    /** No mission at all, its previous one gone too: the clear after the failure was accepted. */
+    data object Cleared : OnBoardMission
+}
+
+/**
+ * What the MISSION_CLEAR_ALL sent after a failed upload did (#165, ADR 0010). Unless [Cleared], the vehicle may still
+ * hold what the failure says.
+ */
+sealed interface MissionClear {
+
+    /** The vehicle kept its previous mission untouched, so nothing was cleared. */
+    data object NotNeeded : MissionClear
+
+    /** The vehicle accepted it: it holds no mission. */
+    data object Cleared : MissionClear
+
+    /** The vehicle refused it with [result]. */
+    data class Refused(val result: MissionResult) : MissionClear
+
+    /**
+     * No answer to any attempt, so it may have been cleared; [stoppedBy] is why the sender stopped early, `null` when
+     * every attempt was waited out.
+     */
+    data class NoAnswer(val stoppedBy: NotSentReason?) : MissionClear
+
+    /** The sender refused the first clear, so none left this GCS. */
+    data class NotSent(val reason: NotSentReason) : MissionClear
 }
 
 /** Why the vehicle refused an upload, from `MAV_MISSION_RESULT` (`common.xml`). */

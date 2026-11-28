@@ -1,0 +1,7 @@
+sender	seq	LEN	message	fields
+255/190	226	2	MISSION_CLEAR_ALL	target_system=1, target_component=1, mission_type=0
+255/190	227	3	MISSION_CLEAR_ALL	target_system=1, target_component=1, mission_type=1
+255/190	228	3	MISSION_CLEAR_ALL	target_system=1, target_component=1, mission_type=2
+1/1	46	2	MISSION_ACK	target_system=255, target_component=190, type=0, mission_type=0
+1/1	47	4	MISSION_ACK	target_system=255, target_component=190, type=0, mission_type=1
+1/1	48	4	MISSION_ACK	target_system=255, target_component=190, type=0, mission_type=2

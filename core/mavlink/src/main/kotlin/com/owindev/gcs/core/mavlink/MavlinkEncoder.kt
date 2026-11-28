@@ -3,6 +3,7 @@ package com.owindev.gcs.core.mavlink
 import com.owindev.gcs.core.mavlink.MavlinkMessage.CommandLong
 import com.owindev.gcs.core.mavlink.MavlinkMessage.Heartbeat
 import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionAck
+import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionClearAll
 import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionCount
 import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionItemInt
 import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionRequestInt
@@ -97,6 +98,7 @@ object MavlinkEncoder {
 
     private const val MISSION_REQUEST_LIST_ID = 43
     private const val MISSION_COUNT_ID = 44
+    private const val MISSION_CLEAR_ALL_ID = 45
     private const val MISSION_ACK_ID = 47
     private const val MISSION_REQUEST_INT_ID = 51
     private const val MISSION_ITEM_INT_ID = 73
@@ -106,6 +108,12 @@ object MavlinkEncoder {
     private const val REQUEST_LIST_TARGET_SYSTEM_OFFSET = 0
     private const val REQUEST_LIST_TARGET_COMPONENT_OFFSET = 1
     private const val REQUEST_LIST_MISSION_TYPE_OFFSET = 2
+
+    // MISSION_CLEAR_ALL: target_system, target_component, then the extension mission_type.
+    private const val CLEAR_ALL_LENGTH = 3
+    private const val CLEAR_ALL_TARGET_SYSTEM_OFFSET = 0
+    private const val CLEAR_ALL_TARGET_COMPONENT_OFFSET = 1
+    private const val CLEAR_ALL_MISSION_TYPE_OFFSET = 2
 
     // MISSION_COUNT: count (uint16) first, the targets, then the extensions mission_type and opaque_id (uint32), in
     // XML order.
@@ -208,6 +216,10 @@ object MavlinkEncoder {
     fun encode(sequence: Int, systemId: Int, componentId: Int, count: MissionCount): ByteArray =
         frame(sequence, systemId, componentId, MISSION_COUNT_ID, missionCountPayload(count))
 
+    /** Encodes [clear] as [encode] does a [MissionRequestList]. */
+    fun encode(sequence: Int, systemId: Int, componentId: Int, clear: MissionClearAll): ByteArray =
+        frame(sequence, systemId, componentId, MISSION_CLEAR_ALL_ID, missionClearAllPayload(clear))
+
     /** Encodes [ack] as [encode] does a [MissionRequestList]; `opaque_id` is a uint32. */
     fun encode(sequence: Int, systemId: Int, componentId: Int, ack: MissionAck): ByteArray =
         frame(sequence, systemId, componentId, MISSION_ACK_ID, missionAckPayload(ack))
@@ -273,6 +285,14 @@ object MavlinkEncoder {
         payload.putUint8(REQUEST_LIST_TARGET_SYSTEM_OFFSET, request.targetSystem, "target_system")
         payload.putUint8(REQUEST_LIST_TARGET_COMPONENT_OFFSET, request.targetComponent, "target_component")
         payload.putUint8(REQUEST_LIST_MISSION_TYPE_OFFSET, request.missionType, "mission_type")
+        return payload
+    }
+
+    private fun missionClearAllPayload(clear: MissionClearAll): ByteArray {
+        val payload = ByteArray(CLEAR_ALL_LENGTH)
+        payload.putUint8(CLEAR_ALL_TARGET_SYSTEM_OFFSET, clear.targetSystem, "target_system")
+        payload.putUint8(CLEAR_ALL_TARGET_COMPONENT_OFFSET, clear.targetComponent, "target_component")
+        payload.putUint8(CLEAR_ALL_MISSION_TYPE_OFFSET, clear.missionType, "mission_type")
         return payload
     }
 

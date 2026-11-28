@@ -440,6 +440,14 @@ sealed interface MavlinkMessage {
         MavlinkMessage
 
     /**
+     * MISSION_CLEAR_ALL (id 45, https://mavlink.io/en/messages/common.html#MISSION_CLEAR_ALL): deletes every
+     * [missionType] item at once, answered with a [MissionAck]. The codec only encodes it.
+     *
+     * @property missionType `MAV_MISSION_TYPE`, an extension: 0 (mission) is truncated on the wire.
+     */
+    data class MissionClearAll(val targetSystem: Int, val targetComponent: Int, val missionType: Int) : MavlinkMessage
+
+    /**
      * MISSION_COUNT (id 44, https://mavlink.io/en/messages/common.html#MISSION_COUNT): starts an upload, or answers a
      * [MissionRequestList], with the number of items.
      *

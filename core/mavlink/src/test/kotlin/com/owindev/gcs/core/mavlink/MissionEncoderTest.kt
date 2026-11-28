@@ -1,6 +1,7 @@
 package com.owindev.gcs.core.mavlink
 
 import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionAck
+import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionClearAll
 import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionCount
 import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionItemInt
 import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionRequestInt
@@ -18,7 +19,7 @@ import org.junit.jupiter.params.provider.CsvSource
 /**
  * Mission transfer encoder tests: each frame is byte-identical to what QGroundControl 5.0.8 sent to ArduCopter
  * 4.8.0-dev SITL through the relay (sequence, system 255 and component 190 as captured), or to a frame pymavlink
- * re-packed from one of them (see `src/test/resources/README.md`, "Mission transfer").
+ * re-packed from one of them (see `src/test/resources/README.md`, "Mission transfer" and "Mission clear").
  */
 @Tag("REQ-053")
 class MissionEncoderTest {
@@ -59,6 +60,24 @@ class MissionEncoderTest {
         missionType: Int,
     ) {
         val message = MissionRequestList(VEHICLE_SYSTEM_ID, VEHICLE_COMPONENT_ID, missionType)
+
+        val result = encoder.encode(sequence, GCS_SYSTEM_ID, GCS_COMPONENT_ID, message)
+
+        result shouldBeEqualTo readFixture(fixture)
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(
+        "mission/clear-all.bin, 226, 0",
+        "mission/clear-all-fence.bin, 227, 1",
+        "mission/clear-all-rally.bin, 228, 2",
+    )
+    fun `GIVEN QGroundControl's MISSION_CLEAR_ALL WHEN encoding it THEN the bytes are the captured frame`(
+        fixture: String,
+        sequence: Int,
+        missionType: Int,
+    ) {
+        val message = MissionClearAll(VEHICLE_SYSTEM_ID, VEHICLE_COMPONENT_ID, missionType)
 
         val result = encoder.encode(sequence, GCS_SYSTEM_ID, GCS_COMPONENT_ID, message)
 
@@ -189,6 +208,33 @@ class MissionEncoderTest {
         result shouldBeEqualTo readFixture("derived/mission-request-list-fields.bin")
     }
 
+    @Test
+    fun `GIVEN a MISSION_CLEAR_ALL with every field distinct WHEN encoding it THEN the bytes match pymavlink's`() {
+        val message = MissionClearAll(OTHER_SYSTEM_ID, OTHER_COMPONENT_ID, MAV_MISSION_TYPE_FENCE)
+
+        val result = encoder.encode(CLEAR_ALL_SEQUENCE, GCS_SYSTEM_ID, GCS_COMPONENT_ID, message)
+
+        result shouldBeEqualTo readFixture("derived/mission-clear-all-fields.bin")
+    }
+
+    @ParameterizedTest(name = "target {0}/{1}, mission_type {2}")
+    @CsvSource(
+        "256, 1, 0",
+        "1, -1, 0",
+        "1, 1, 256",
+    )
+    fun `GIVEN a MISSION_CLEAR_ALL field outside one byte WHEN encoding THEN it throws`(
+        targetSystem: Int,
+        targetComponent: Int,
+        missionType: Int,
+    ) {
+        val message = MissionClearAll(targetSystem, targetComponent, missionType)
+
+        val result = invoking { encoder.encode(0, GCS_SYSTEM_ID, GCS_COMPONENT_ID, message) }
+
+        result shouldThrow IllegalArgumentException::class
+    }
+
     @ParameterizedTest(name = "count {0}, mission_type {1}, opaque_id {2}")
     @CsvSource(
         "-1, 0, 0",
@@ -286,6 +332,7 @@ class MissionEncoderTest {
         const val MAV_MISSION_INVALID_SEQUENCE = 13
         const val COUNT_SEQUENCE = 89
         const val REQUEST_LIST_SEQUENCE = 133
+        const val CLEAR_ALL_SEQUENCE = 226
 
         // QGroundControl's frames in mission/session.tlog, as pymavlink decodes them.
         const val HOME_SEQUENCE = 90

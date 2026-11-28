@@ -2,7 +2,7 @@
 
 - Status: Proposed
 - Date: 2026-11-28
-- Issue: #151
+- Issue: #151, #165 (the clear)
 
 ## Context
 
@@ -37,6 +37,14 @@ asked for again 0.98 to 1.06 s apart and given up 7.99 s after it with `OPERATIO
 `DENIED`; a 3-item upload cut after item 1, over a 5-item mission, left home, the new take off and the old item 2; a
 count of 651 got `NO_SPACE` and left the mission untouched; MISSION_CLEAR_ALL got `ACCEPTED` and left no item, home
 included; item 0 sent at 584 m came back as the vehicle's home at 587.15 m.
+
+The clear (#165, master `5b556d3f`): `handle_mission_clear_all` answers MISSION_CLEAR_ALL with one MISSION_ACK carrying
+the protocol's `mission_type`: `ACCEPTED`, or `ERROR` when `AP_Mission::clear` refuses (armed with the mission running);
+while it receives another system's or component's upload it sends `DENIED` and then `ERROR` (`cancel_upload`), and a
+`mission_type` with no protocol gets `UNSUPPORTED`. A clear from the system and component uploading cancels that
+upload. `clear` truncates to 0, so a download after it counts 0 items, home included, and `present()` is false:
+`ModeAuto::init` refuses AUTO. Each `mission_type` has its own protocol, so a clear of the mission leaves the fence and
+the rally points.
 
 QGroundControl waits 1500 ms (`_ackTimeoutMilliseconds`) for each answer and sends the count up to 6 times
 (`_maxRetryCount` 5). If the vehicle then goes silent, QGroundControl fails the upload after 1500 ms.
@@ -73,9 +81,22 @@ stateDiagram-v2
     Outwaiting --> Failed: 9 s
     Outwaiting --> Rejected: 9 s
     NotSent --> [*]
-    NoAnswer --> [*]
-    Rejected --> [*]
-    Failed --> [*]
+    Rejected --> [*]: refused before truncate (its previous mission)
+    NoAnswer --> Clearing: send MISSION_CLEAR_ALL (mission_type 0)
+    Rejected --> Clearing: after truncate / send MISSION_CLEAR_ALL (mission_type 0)
+    Failed --> Clearing: send MISSION_CLEAR_ALL (mission_type 0)
+    Clearing --> Clearing: 1.5 s silence, attempt < 3, no refusal / send the clear again
+    Clearing --> Clearing: any other MISSION_ACK, of another mission_type included, or request / ignore
+    Clearing --> Clearing: MISSION_ACK ERROR, DENIED or UNSUPPORTED, mission_type 0 / note the first, keep the wait
+    Clearing --> Cleared: MISSION_ACK ACCEPTED, mission_type 0, a refusal noted or not
+    Clearing --> ClearRefused: 1.5 s pass after a refusal, or stopped by the sender after one
+    Clearing --> ClearNoAnswer: 1.5 s silence after attempt 3, no refusal
+    Clearing --> ClearNotSent: the first clear refused by the sender
+    Clearing --> ClearNoAnswer: a later clear refused, or stopped by the sender, no refusal
+    Cleared --> [*]
+    ClearRefused --> [*]
+    ClearNoAnswer --> [*]
+    ClearNotSent --> [*]
     Accepted --> [*]
 ```
 
@@ -116,12 +137,27 @@ keeping the running wait.
   - failed or no answer while transferring, or `OPERATION_CANCELLED`: the route's first items up to the highest one
     asked for (one more if it was sent), then what is left of the previous mission up to `count`; an item refused:
     the items before it only;
-  - failed is a request past the count or for another `mission_type`, which is no `MAV_MISSION_RESULT`.
-- **A mission left partial is cleared**, with MISSION_CLEAR_ALL after the failure, in a follow-up issue that adds
-  message 45 to the codec. `AP_Mission::clear` refuses only while armed with the mission running, and an upload goes
-  only disarmed; an empty mission makes `present()` false, so `ModeAuto::init` refuses AUTO while armed. The clear can
-  fail too, over the same link that just failed: the start from the app (#153, #155) still refuses a mission on board
-  that is not the validated route.
+  - failed is a request past the count or for another `mission_type`, which is no `MAV_MISSION_RESULT`;
+  - each failure also says what its clear did: not needed, cleared (the vehicle then holds no mission, the previous one
+    gone too), refused with its `MAV_MISSION_RESULT`, no answer (it may have been cleared), or not sent; unless
+    cleared, what the vehicle may hold stays as above.
+- **A mission the upload may have changed is cleared (#165).** Every failure that leaves more than the previous
+  mission untouched (`PreviousCut` or `Partial`) sends MISSION_CLEAR_ALL to the plan's target once its result is
+  decided, so after the outwait, when the vehicle has stopped receiving: the vehicle never meets this GCS's clear and
+  upload at once, and no late answer of the upload is taken for the clear's. A failure that left the previous mission
+  untouched (not sent, or the first count refused) clears nothing. The clear always names `mission_type` 0, the
+  mission: never 255 (all), which would also remove the fence and rally points, and never another plan. It goes
+  through the same sender as the upload, so the same gates and lock (#152), and like a command (ADR 0008) up to 3
+  times, 1.5 s apart: clearing twice is harmless. Only a MISSION_ACK of `mission_type` 0 answers it: `ACCEPTED` clears
+  it; `ERROR`, `DENIED` or `UNSUPPORTED` is noted and the attempt's wait runs on, so an `ACCEPTED` within it still
+  wins, and only when it passes does the clear end refused, with the first refusal (`DENIED` before the `ERROR` that
+  follows it). The upload's own late answer comes the same way: after a refused item, a copy of it sent again draws
+  `ERROR` (`handle_mission_item_int`, `!prot->receiving`) that can reach the GCS before the clear's `ACCEPTED`. Any
+  other MISSION_ACK, one of another `mission_type` included, a request or telemetry keeps the running wait. The
+  upload's limit does not bound it: its own attempts do, 4.5 s at most.
+  `AP_Mission::clear` refuses only while armed with the mission running, and an upload goes only disarmed; an empty
+  mission makes `present()` false, so `ModeAuto::init` refuses AUTO. The clear can fail too, over the same link that
+  just failed: the start from the app (#153, #155) still refuses a mission on board that is not the validated route.
 - **Gates and identity are the sender's (#152).** The machine knows nothing of the link: the sender checks every gate
   under its lock before each send and gives the machine only messages from the pinned route, the active system ID and
   this session.
@@ -147,6 +183,25 @@ keeping the running wait.
   `OPERATION_CANCELLED`.
 - Why not: ending after the vehicle keeps one rule for every result.
 
+### Take a clear's first refusal as final
+- Pros: a refused clear is reported at once, 16 ms after it is sent instead of 1.5 s.
+- Cons: a late `ERROR` to an item sent twice reads as the clear's refusal while the vehicle clears; the operator is
+  told a partial mission may be on board when there is none.
+- Why not: the clear's own `ACCEPTED` must win over any answer that came before it.
+
+### Send the clear again after a refusal, before its last attempt
+- Pros: a stale refusal is followed by a fresh exchange; ArduPilot's real refusals (armed with the mission running,
+  another system uploading) repeat.
+- Cons: a refusal answered at once triples the clears sent, and an `ACCEPTED` of the first one can then answer the
+  second, so the attempts no longer say which clear was answered.
+- Why not: waiting within the attempt reaches the same answer with one clear.
+
+### Outwait before the clear on every end
+- Pros: no late answer of the upload can come once the clear is sent.
+- Cons: a refused item or `OPERATION_CANCELLED` ends a vehicle that already stopped receiving, so the outwait adds
+  9 s for an `ERROR` that may never come; the race is bounded by the round trip, not by the vehicle's 8 s.
+- Why not: the attempt's own wait covers the round trip at no extra cost.
+
 ### Treat a partial mission as a known limit only
 - Pros: no new protocol code.
 - Cons: AUTO selected on the transmitter flies the partial mission, which may end without RTL or LAND and hold items
@@ -160,6 +215,9 @@ keeping the running wait.
 - Negative / costs we accept: an upload cut by a lost uplink takes 9 s to end, 12 s when no count was answered; a
   lost final `ACCEPTED` ends as no answer while the vehicle holds the whole route, so the mission is read back
   (#153); a stale error ACK from another upload of this GCS can reject a new one; the ACK is unsigned until v0.6
-  (`docs/security.md`, N-2), so a forged one from the pinned route can fake a result.
-- Follow-ups: MISSION_CLEAR_ALL after a failed upload (new issue, before #152); the sender's gates (#152); reading the
-  mission back and refusing a start on a mission that is not the route (#153, #155).
+  (`docs/security.md`, N-2), so a forged one from the pinned route can fake a result; a failed upload also removes the
+  previous mission, and the operator is told; a cleared failure takes up to 4.5 s more. The clear's ACK names no
+  request either: one answering after the clear's last attempt could reach the next upload, so #152 starts no upload
+  while a MISSION_CLEAR_ALL still awaits its answer.
+- Follow-ups: the sender's gates, and no upload while a clear awaits its answer (#152); reading the mission back and
+  refusing a start on a mission that is not the route (#153, #155).

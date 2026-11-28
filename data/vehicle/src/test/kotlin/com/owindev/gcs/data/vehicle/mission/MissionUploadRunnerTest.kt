@@ -1,12 +1,15 @@
 package com.owindev.gcs.data.vehicle.mission
 
 import com.owindev.gcs.core.domain.route.upload.BadRequest
+import com.owindev.gcs.core.domain.route.upload.MissionClear
+import com.owindev.gcs.core.domain.route.upload.MissionResult
 import com.owindev.gcs.core.domain.route.upload.OnBoardMission
 import com.owindev.gcs.core.domain.route.upload.UploadNotSentReason
 import com.owindev.gcs.core.domain.route.upload.UploadResult
 import com.owindev.gcs.core.domain.vehicle.command.NotSentReason
 import com.owindev.gcs.core.mavlink.MavlinkMessage
 import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionAck
+import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionClearAll
 import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionCount
 import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionItemInt
 import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionRequest
@@ -23,8 +26,15 @@ import org.amshove.kluent.shouldBeEqualTo
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
 
-/** The waits of ADR 0010 in virtual time, with every answer kept off a timeout's edge (#36). */
+/**
+ * The waits of ADR 0010 in virtual time, with every answer kept off a timeout's edge (#36). The vehicle accepts each
+ * clear unless a test says otherwise.
+ */
+// Real time, in a thread of its own: a broken condition can leave the runner looping without ever suspending, which no
+// coroutine timeout interrupts; a healthy test takes milliseconds.
+@Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 @OptIn(ExperimentalCoroutinesApi::class)
 @Tag("REQ-056")
 class MissionUploadRunnerTest {
@@ -67,9 +77,9 @@ class MissionUploadRunnerTest {
         val deferred = async(start = CoroutineStart.UNDISPATCHED) { runner.run(plan, vehicle, inputs) }
         val result = deferred.await()
 
-        result shouldBeEqualTo UploadResult.NoAnswer(stoppedBy = null, OnBoardMission.PreviousCut(count = 3))
-        sent.map { it.first } shouldBeEqualTo listOf(0L, 1_500L, 3_000L)
-        currentTime shouldBeEqualTo 12_000L
+        result shouldBeEqualTo cleared(noAnswer(stoppedBy = null, OnBoardMission.PreviousCut(count = 3)))
+        sent.map { it.first } shouldBeEqualTo listOf(0L, 1_500L, 3_000L, 12_000L)
+        currentTime shouldBeEqualTo 12_000L + VEHICLE_DELAY
     }
 
     @Test
@@ -85,8 +95,8 @@ class MissionUploadRunnerTest {
         val deferred = async(start = CoroutineStart.UNDISPATCHED) { runner.run(plan, vehicle, inputs) }
         val result = deferred.await()
 
-        result shouldBeEqualTo UploadResult.NoAnswer(stoppedBy = null, OnBoardMission.PreviousCut(count = 3))
-        currentTime shouldBeEqualTo 12_000L
+        result shouldBeEqualTo cleared(noAnswer(stoppedBy = null, OnBoardMission.PreviousCut(count = 3)))
+        currentTime shouldBeEqualTo 12_000L + VEHICLE_DELAY
     }
 
     @Test
@@ -103,8 +113,8 @@ class MissionUploadRunnerTest {
             val deferred = async(start = CoroutineStart.UNDISPATCHED) { runner.run(plan, vehicle, inputs) }
             val result = deferred.await()
 
-            result shouldBeEqualTo UploadResult.NoAnswer(stoppedBy = null, partial(0..1))
-            currentTime shouldBeEqualTo VEHICLE_DELAY + 9_000L
+            result shouldBeEqualTo cleared(noAnswer(stoppedBy = null, partial(0..1)))
+            currentTime shouldBeEqualTo VEHICLE_DELAY + 9_000L + VEHICLE_DELAY
         }
 
     @Test
@@ -119,8 +129,8 @@ class MissionUploadRunnerTest {
             val deferred = async(start = CoroutineStart.UNDISPATCHED) { runner.run(plan, vehicle, inputs) }
             val result = deferred.await()
 
-            result shouldBeEqualTo UploadResult.NoAnswer(stoppedBy = null, partial(0..1))
-            currentTime shouldBeEqualTo 13_000L
+            result shouldBeEqualTo cleared(noAnswer(stoppedBy = null, partial(0..1)))
+            currentTime shouldBeEqualTo 13_000L + VEHICLE_DELAY
         }
 
     @Test
@@ -135,8 +145,8 @@ class MissionUploadRunnerTest {
             val deferred = async(start = CoroutineStart.UNDISPATCHED) { runner.run(plan, vehicle, inputs) }
             val result = deferred.await()
 
-            result shouldBeEqualTo UploadResult.NoAnswer(stoppedBy = null, partial(0..1))
-            currentTime shouldBeEqualTo VEHICLE_DELAY + 9_000L
+            result shouldBeEqualTo cleared(noAnswer(stoppedBy = null, partial(0..1)))
+            currentTime shouldBeEqualTo VEHICLE_DELAY + 9_000L + VEHICLE_DELAY
         }
 
     @Test
@@ -153,9 +163,9 @@ class MissionUploadRunnerTest {
             val deferred = async(start = CoroutineStart.UNDISPATCHED) { runner.run(plan, vehicle, inputs) }
             val result = deferred.await()
 
-            result shouldBeEqualTo UploadResult.NoAnswer(NotSentReason.KeyChanged, partial(0..1))
-            sent.map { it.second } shouldBeEqualTo listOf(plan.countMessage(), items[0])
-            currentTime shouldBeEqualTo 11_000L
+            result shouldBeEqualTo cleared(noAnswer(NotSentReason.KeyChanged, partial(0..1)))
+            sent.map { it.second } shouldBeEqualTo listOf(plan.countMessage(), items[0], CLEAR)
+            currentTime shouldBeEqualTo 11_000L + VEHICLE_DELAY
         }
 
     @Test
@@ -167,9 +177,9 @@ class MissionUploadRunnerTest {
             val deferred = async(start = CoroutineStart.UNDISPATCHED) { runner.run(plan, vehicle, inputs) }
             val result = deferred.await()
 
-            result shouldBeEqualTo UploadResult.Failed(BadRequest.OutOfRange(3), OnBoardMission.PreviousCut(count = 3))
-            sent.map { it.second } shouldBeEqualTo listOf(plan.countMessage())
-            currentTime shouldBeEqualTo VEHICLE_DELAY + 9_000L
+            result shouldBeEqualTo cleared(failed(BadRequest.OutOfRange(3), OnBoardMission.PreviousCut(count = 3)))
+            sent.map { it.second } shouldBeEqualTo listOf(plan.countMessage(), CLEAR)
+            currentTime shouldBeEqualTo VEHICLE_DELAY + 9_000L + VEHICLE_DELAY
         }
 
     @Test
@@ -186,8 +196,8 @@ class MissionUploadRunnerTest {
             val deferred = async(start = CoroutineStart.UNDISPATCHED) { runner.run(plan, vehicle, inputs) }
             val result = deferred.await()
 
-            result shouldBeEqualTo UploadResult.NoAnswer(stoppedBy = null, partial(0..1))
-            currentTime shouldBeEqualTo 30_000L
+            result shouldBeEqualTo cleared(noAnswer(stoppedBy = null, partial(0..1)))
+            currentTime shouldBeEqualTo 30_000L + VEHICLE_DELAY
         }
 
     @Test
@@ -204,8 +214,8 @@ class MissionUploadRunnerTest {
         val deferred = async(start = CoroutineStart.UNDISPATCHED) { runner.run(plan, vehicle, inputs) }
         val result = deferred.await()
 
-        result shouldBeEqualTo UploadResult.NoAnswer(NotSentReason.KeyChanged, partial(0..1))
-        currentTime shouldBeEqualTo 29_000L
+        result shouldBeEqualTo cleared(noAnswer(NotSentReason.KeyChanged, partial(0..1)))
+        currentTime shouldBeEqualTo 29_000L + VEHICLE_DELAY
     }
 
     @Test
@@ -237,51 +247,126 @@ class MissionUploadRunnerTest {
     }
 
     @Test
-    fun `GIVEN item 1 refused WHEN uploaded THEN no answer 9 s later with item 1 not stored`() = scope.runTest {
-        val vehicle: suspend (MavlinkMessage) -> UploadSend = { message ->
-            when {
-                message is MissionItemInt && message.seq == 1 -> UploadSend.Refused(NotSentReason.RouteChanged)
+    fun `GIVEN item 1 refused and the clear unanswered WHEN uploaded THEN no answer with item 1 not stored`() =
+        scope.runTest {
+            val vehicle: suspend (MavlinkMessage) -> UploadSend = { message ->
+                when {
+                    message is MissionItemInt && message.seq == 1 -> UploadSend.Refused(NotSentReason.RouteChanged)
 
-                else -> {
-                    sent += testScheduler.currentTime to message
-                    val next = if (message is MissionCount) 0 else 1
-                    launch {
-                        delay(VEHICLE_DELAY)
-                        inputs.send(UploadInput.Received(request(next)))
+                    else -> {
+                        sent += testScheduler.currentTime to message
+                        val next = if (message is MissionCount) 0 else 1
+                        launch {
+                            delay(VEHICLE_DELAY)
+                            inputs.send(UploadInput.Received(request(next)))
+                        }
+                        UploadSend.Sent
                     }
-                    UploadSend.Sent
                 }
             }
+
+            val deferred = async(start = CoroutineStart.UNDISPATCHED) { runner.run(plan, vehicle, inputs) }
+            val result = deferred.await()
+
+            result shouldBeEqualTo UploadResult.NoAnswer(
+                NotSentReason.RouteChanged,
+                partial(1..1),
+                MissionClear.NoAnswer(stoppedBy = null),
+            )
+            currentTime shouldBeEqualTo 2 * VEHICLE_DELAY + 9_000L + 4_500L
         }
 
-        val deferred = async(start = CoroutineStart.UNDISPATCHED) { runner.run(plan, vehicle, inputs) }
-        val result = deferred.await()
-
-        result shouldBeEqualTo UploadResult.NoAnswer(NotSentReason.RouteChanged, partial(1..1))
-        currentTime shouldBeEqualTo 2 * VEHICLE_DELAY + 9_000L
-    }
-
     @Test
-    fun `GIVEN the inputs closed after the count WHEN uploaded THEN the counts go on and no answer at 12 s`() =
+    fun `GIVEN the inputs closed after the count WHEN uploaded THEN counts and clears go on, no answer at 16,5 s`() =
         scope.runTest {
-            val vehicle = answering { emptyList() }
+            val vehicle = answering(clearReply = emptyList()) { emptyList() }
             inputs.close()
 
             val deferred = async(start = CoroutineStart.UNDISPATCHED) { runner.run(plan, vehicle, inputs) }
             val result = deferred.await()
 
-            result shouldBeEqualTo UploadResult.NoAnswer(stoppedBy = null, OnBoardMission.PreviousCut(count = 3))
-            sent.map { it.first } shouldBeEqualTo listOf(0L, 1_500L, 3_000L)
-            currentTime shouldBeEqualTo 12_000L
+            result shouldBeEqualTo UploadResult.NoAnswer(
+                stoppedBy = null,
+                OnBoardMission.PreviousCut(count = 3),
+                MissionClear.NoAnswer(stoppedBy = null),
+            )
+            sent.map { it.first } shouldBeEqualTo listOf(0L, 1_500L, 3_000L, 12_000L, 13_500L, 15_000L)
+            currentTime shouldBeEqualTo 16_500L
         }
 
-    /** A vehicle that answers each message it gets, [delayMillis] later, with what [reply] says. */
+    @Test
+    fun `GIVEN a vehicle refusing the clear WHEN its wait passes THEN the refusal and what it may hold`() =
+        scope.runTest {
+            val vehicle = answering(clearReply = listOf(ack(ERROR))) { emptyList() }
+
+            val deferred = async(start = CoroutineStart.UNDISPATCHED) { runner.run(plan, vehicle, inputs) }
+            val result = deferred.await()
+
+            result shouldBeEqualTo UploadResult.NoAnswer(
+                stoppedBy = null,
+                OnBoardMission.PreviousCut(count = 3),
+                MissionClear.Refused(MissionResult.ERROR),
+            )
+            currentTime shouldBeEqualTo 12_000L + 1_500L
+        }
+
+    @Test
+    fun `GIVEN a late ERROR then the clear's ACCEPTED WHEN a failed upload clears THEN the ACCEPTED wins`() =
+        scope.runTest {
+            val vehicle = answering(clearReply = listOf(ack(ERROR), ack(ACCEPTED))) { emptyList() }
+
+            val deferred = async(start = CoroutineStart.UNDISPATCHED) { runner.run(plan, vehicle, inputs) }
+            val result = deferred.await()
+
+            result shouldBeEqualTo cleared(noAnswer(stoppedBy = null, OnBoardMission.PreviousCut(count = 3)))
+            currentTime shouldBeEqualTo 12_000L + VEHICLE_DELAY
+        }
+
+    @Test
+    fun `GIVEN DENIED then ERROR to the clear WHEN its wait passes THEN refused as DENIED, sent once`() =
+        scope.runTest {
+            val vehicle = answering(clearReply = listOf(ack(DENIED), ack(ERROR))) { emptyList() }
+
+            val deferred = async(start = CoroutineStart.UNDISPATCHED) { runner.run(plan, vehicle, inputs) }
+            val result = deferred.await()
+
+            result shouldBeEqualTo UploadResult.NoAnswer(
+                stoppedBy = null,
+                OnBoardMission.PreviousCut(count = 3),
+                MissionClear.Refused(MissionResult.DENIED),
+            )
+            sent.drop(COUNT_ATTEMPTS) shouldBeEqualTo listOf(12_000L to CLEAR)
+            currentTime shouldBeEqualTo 12_000L + 1_500L
+        }
+
+    @Test
+    fun `GIVEN a vehicle silent to the clear WHEN a failed upload clears THEN 3 clears 1,5 s apart, mission only`() =
+        scope.runTest {
+            val vehicle = answering(clearReply = emptyList()) { emptyList() }
+
+            val deferred = async(start = CoroutineStart.UNDISPATCHED) { runner.run(plan, vehicle, inputs) }
+            val result = deferred.await()
+
+            result shouldBeEqualTo UploadResult.NoAnswer(
+                stoppedBy = null,
+                OnBoardMission.PreviousCut(count = 3),
+                MissionClear.NoAnswer(stoppedBy = null),
+            )
+            sent.drop(COUNT_ATTEMPTS) shouldBeEqualTo listOf(12_000L to CLEAR, 13_500L to CLEAR, 15_000L to CLEAR)
+            currentTime shouldBeEqualTo 16_500L
+        }
+
+    /**
+     * A vehicle that answers each message it gets, [delayMillis] later, with what [reply] says, and each clear with
+     * [clearReply].
+     */
     private fun TestScope.answering(
         delayMillis: Long = VEHICLE_DELAY,
+        clearReply: List<MavlinkMessage> = listOf(ack(ACCEPTED)),
         reply: (MavlinkMessage) -> List<MavlinkMessage>,
     ): suspend (MavlinkMessage) -> UploadSend = { message ->
         sent += testScheduler.currentTime to message
-        val answers = reply(message)
+        val answers = if (message is MissionClearAll) clearReply else reply(message)
         launch {
             delay(delayMillis)
             answers.forEach { inputs.send(UploadInput.Received(it)) }
@@ -294,6 +379,14 @@ class MissionUploadRunnerTest {
 
     private fun partial(routeItems: IntRange) = OnBoardMission.Partial(routeItems, count = 3)
 
+    /** What the vehicle accepting the clear leaves: no mission at all. */
+    private fun cleared(failure: UploadResult): UploadResult = when (failure) {
+        is UploadResult.NoAnswer -> failure.copy(vehicleMayHold = OnBoardMission.Cleared, clear = MissionClear.Cleared)
+        is UploadResult.Failed -> failure.copy(vehicleMayHold = OnBoardMission.Cleared, clear = MissionClear.Cleared)
+        is UploadResult.Rejected -> failure.copy(vehicleMayHold = OnBoardMission.Cleared, clear = MissionClear.Cleared)
+        UploadResult.Accepted, is UploadResult.NotSent -> error("$failure is never cleared")
+    }
+
     private companion object {
         const val VEHICLE_DELAY = 20L
         const val TELEMETRY_FRAMES = 40
@@ -301,11 +394,22 @@ class MissionUploadRunnerTest {
         const val STOP_AT_SECOND = 19
         const val SLOW_VEHICLE_DELAY = 2_500L
         const val ACCEPTED = 0
+        const val ERROR = 1
+        const val DENIED = 14
+        const val COUNT_ATTEMPTS = 3
+
+        val CLEAR = MissionClearAll(targetSystem = 1, targetComponent = 1, missionType = 0)
         const val INVALID_SEQUENCE = 13
 
         fun request(seq: Int) = MissionRequest(255, 190, seq, missionType = 0)
 
         fun ack(type: Int) = MissionAck(255, 190, type, missionType = 0, opaqueId = 0)
+
+        fun noAnswer(stoppedBy: NotSentReason?, held: OnBoardMission) =
+            UploadResult.NoAnswer(stoppedBy, held, MissionClear.NotNeeded)
+
+        fun failed(request: BadRequest, held: OnBoardMission) =
+            UploadResult.Failed(request, held, MissionClear.NotNeeded)
 
         fun home() = item(seq = 0).copy(frame = 0, current = 1)
 

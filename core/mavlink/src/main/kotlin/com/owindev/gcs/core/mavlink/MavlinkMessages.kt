@@ -13,9 +13,9 @@ package com.owindev.gcs.core.mavlink
  * messages (#148) from `common.xml` on master too, whose MISSION_COUNT and MISSION_ACK carry the extension `opaque_id`
  * that pymavlink 2.4.50's bundled copy lacks (same CRC_EXTRA: extensions are not in it). MISSION_CURRENT and
  * MISSION_ITEM_REACHED (#149) from master too, whose MISSION_CURRENT carries `mission_id`, `fence_id` and
- * `rally_points_id`, also missing from 2.4.50's copy.
- * SERVO_OUTPUT_RAW and POWER_STATUS are only validated and restored so far. COMMAND_LONG, PARAM_REQUEST_READ and
- * MISSION_REQUEST_LIST are only sent by the codec, so a received one stays undecoded.
+ * `rally_points_id`, also missing from 2.4.50's copy. MISSION_CLEAR_ALL (#165) is identical in 2.4.50 and master.
+ * SERVO_OUTPUT_RAW and POWER_STATUS are only validated and restored so far. COMMAND_LONG, PARAM_REQUEST_READ,
+ * MISSION_REQUEST_LIST and MISSION_CLEAR_ALL are only sent by the codec, so a received one stays undecoded.
  */
 object MavlinkMessages : CrcExtraLookup {
 
@@ -38,6 +38,7 @@ object MavlinkMessages : CrcExtraLookup {
     private const val MISSION_CURRENT_ID = 42
     private const val MISSION_REQUEST_LIST_ID = 43
     private const val MISSION_COUNT_ID = 44
+    private const val MISSION_CLEAR_ALL_ID = 45
     private const val MISSION_ITEM_REACHED_ID = 46
     private const val MISSION_ACK_ID = 47
     private const val MISSION_REQUEST_INT_ID = 51
@@ -71,11 +72,12 @@ object MavlinkMessages : CrcExtraLookup {
     private val statusText = Definition(crcExtra = 83, fullLength = 54)
 
     // Without their extensions: MISSION_REQUEST and MISSION_REQUEST_INT 4 bytes (mission_type), MISSION_REQUEST_LIST
-    // 2 (mission_type), MISSION_COUNT 4 and MISSION_ACK 3 (mission_type, opaque_id), MISSION_ITEM_INT 37
-    // (mission_type).
+    // and MISSION_CLEAR_ALL 2 (mission_type), MISSION_COUNT 4 and MISSION_ACK 3 (mission_type, opaque_id),
+    // MISSION_ITEM_INT 37 (mission_type).
     private val missionRequest = Definition(crcExtra = 230, fullLength = 5)
     private val missionRequestList = Definition(crcExtra = 132, fullLength = 3)
     private val missionCount = Definition(crcExtra = 221, fullLength = 9)
+    private val missionClearAll = Definition(crcExtra = 232, fullLength = 3)
     private val missionAck = Definition(crcExtra = 153, fullLength = 8)
     private val missionRequestInt = Definition(crcExtra = 196, fullLength = 5)
     private val missionItemInt = Definition(crcExtra = 38, fullLength = 38)
@@ -111,6 +113,7 @@ object MavlinkMessages : CrcExtraLookup {
         MISSION_REQUEST_ID -> missionRequest
         MISSION_REQUEST_LIST_ID -> missionRequestList
         MISSION_COUNT_ID -> missionCount
+        MISSION_CLEAR_ALL_ID -> missionClearAll
         MISSION_ACK_ID -> missionAck
         MISSION_REQUEST_INT_ID -> missionRequestInt
         MISSION_ITEM_INT_ID -> missionItemInt

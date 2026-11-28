@@ -1,6 +1,7 @@
 package com.owindev.gcs.data.vehicle.mission
 
 import com.owindev.gcs.core.domain.route.upload.BadRequest
+import com.owindev.gcs.core.domain.route.upload.MissionClear
 import com.owindev.gcs.core.domain.route.upload.MissionResult
 import com.owindev.gcs.core.domain.route.upload.OnBoardMission
 import com.owindev.gcs.core.domain.route.upload.UploadNotSentReason
@@ -36,6 +37,13 @@ internal class MissionUploadMachine(private val plan: MissionUploadPlan) {
          */
         data class Outwaiting(val result: UploadResult) : State
 
+        /**
+         * The [attempt]th MISSION_CLEAR_ALL was asked for after [result], a failure that may have changed the
+         * vehicle's mission; its clear is said once this one ends. [refusal] is the first refusal of this attempt,
+         * final only if no ACCEPTED comes within its wait.
+         */
+        data class Clearing(val attempt: Int, val result: UploadResult, val refusal: MissionResult? = null) : State
+
         data class Ended(val result: UploadResult) : State
     }
 
@@ -57,6 +65,7 @@ internal class MissionUploadMachine(private val plan: MissionUploadPlan) {
             message.missionType != MAV_MISSION_TYPE_MISSION -> null
             state is State.SendingCount -> onCountAck(state, message.type)
             state is State.Transferring -> onTransferAck(state, message.type)
+            state is State.Clearing -> onClearAck(state, message.type)
             else -> null
         }
 
@@ -69,12 +78,21 @@ internal class MissionUploadMachine(private val plan: MissionUploadPlan) {
             val attempt = state.attempt + 1
             Step(State.SendingCount(attempt), plan.countMessage(), countWait(attempt))
         } else {
-            ended(UploadResult.NoAnswer(stoppedBy = null, OnBoardMission.PreviousCut(plan.count)))
+            end(noAnswer(stoppedBy = null, OnBoardMission.PreviousCut(plan.count)))
         }
 
-        is State.Transferring -> ended(UploadResult.NoAnswer(stoppedBy = null, partial(state, plan.count)))
+        is State.Transferring -> end(noAnswer(stoppedBy = null, partial(state, plan.count)))
 
-        is State.Outwaiting -> ended(state.result)
+        is State.Outwaiting -> end(state.result)
+
+        is State.Clearing -> when {
+            state.refusal != null -> cleared(state, MissionClear.Refused(state.refusal))
+
+            state.attempt < CLEAR_ATTEMPTS ->
+                Step(State.Clearing(state.attempt + 1, state.result), plan.clearMessage(), CLEAR_TIMEOUT)
+
+            else -> cleared(state, MissionClear.NoAnswer(stoppedBy = null))
+        }
 
         is State.Ended -> Step(state)
     }
@@ -82,15 +100,21 @@ internal class MissionUploadMachine(private val plan: MissionUploadPlan) {
     /** The sender refused the message [state]'s step asked for: it never left. */
     fun onSendRefused(state: State, reason: NotSentReason): Step = when (state) {
         is State.SendingCount -> if (state.attempt == 1) {
-            ended(UploadResult.NotSent(UploadNotSentReason.Refused(reason)))
+            end(UploadResult.NotSent(UploadNotSentReason.Refused(reason)))
         } else {
-            outwait(UploadResult.NoAnswer(reason, OnBoardMission.PreviousCut(plan.count)))
+            outwait(noAnswer(reason, OnBoardMission.PreviousCut(plan.count)))
         }
 
         // A refused repeat of an earlier item leaves the highest one as sent as it was.
         is State.Transferring -> {
             val sent = state.sent && state.asked != state.highest
-            outwait(UploadResult.NoAnswer(reason, partial(state.copy(sent = sent), plan.count)))
+            outwait(noAnswer(reason, partial(state.copy(sent = sent), plan.count)))
+        }
+
+        is State.Clearing -> if (state.attempt == 1) {
+            cleared(state, MissionClear.NotSent(reason))
+        } else {
+            cleared(state, MissionClear.NoAnswer(reason))
         }
 
         is State.Outwaiting, is State.Ended -> Step(state)
@@ -98,22 +122,23 @@ internal class MissionUploadMachine(private val plan: MissionUploadPlan) {
 
     /**
      * The whole upload outlasted [uploadLimit]: requests or `INVALID_SEQUENCE` that kept coming, unsigned until v0.6,
-     * no longer keep it open.
+     * no longer keep it open. The clear is bounded by its own attempts instead.
      */
     fun onUploadLimit(state: State): Step = when (state) {
         is State.SendingCount -> outwait(
-            UploadResult.NoAnswer(stoppedBy = null, OnBoardMission.PreviousCut(plan.count)),
+            noAnswer(stoppedBy = null, OnBoardMission.PreviousCut(plan.count)),
         )
 
-        is State.Transferring -> outwait(UploadResult.NoAnswer(stoppedBy = null, partial(state, plan.count)))
+        is State.Transferring -> outwait(noAnswer(stoppedBy = null, partial(state, plan.count)))
 
-        is State.Outwaiting, is State.Ended -> Step(state)
+        is State.Outwaiting, is State.Clearing, is State.Ended -> Step(state)
     }
 
     /** The sender stopped the upload for [reason] between sends. */
     fun onStop(state: State, reason: NotSentReason): Step = when (state) {
-        is State.SendingCount -> outwait(UploadResult.NoAnswer(reason, OnBoardMission.PreviousCut(plan.count)))
-        is State.Transferring -> outwait(UploadResult.NoAnswer(reason, partial(state, plan.count)))
+        is State.SendingCount -> outwait(noAnswer(reason, OnBoardMission.PreviousCut(plan.count)))
+        is State.Transferring -> outwait(noAnswer(reason, partial(state, plan.count)))
+        is State.Clearing -> cleared(state, state.refusal?.let(MissionClear::Refused) ?: MissionClear.NoAnswer(reason))
         is State.Outwaiting, is State.Ended -> Step(state)
     }
 
@@ -121,14 +146,14 @@ internal class MissionUploadMachine(private val plan: MissionUploadPlan) {
         val stored = when (state) {
             is State.SendingCount -> OnBoardMission.PreviousCut(plan.count)
             is State.Transferring -> partial(state, plan.count)
-            is State.Outwaiting, is State.Ended -> return null
+            is State.Outwaiting, is State.Clearing, is State.Ended -> return null
         }
         return when {
             // The vehicle may still be receiving this upload: it is outwaited before the result.
             missionType != MAV_MISSION_TYPE_MISSION ->
-                outwait(UploadResult.Failed(BadRequest.OtherMissionType(missionType), stored))
+                outwait(failed(BadRequest.OtherMissionType(missionType), stored))
 
-            seq !in plan.items.indices -> outwait(UploadResult.Failed(BadRequest.OutOfRange(seq), stored))
+            seq !in plan.items.indices -> outwait(failed(BadRequest.OutOfRange(seq), stored))
 
             else -> {
                 val highest = if (state is State.Transferring) maxOf(state.highest, seq) else seq
@@ -144,38 +169,54 @@ internal class MissionUploadMachine(private val plan: MissionUploadPlan) {
 
         // The vehicle gave up on a count that reached it, so it cut its mission (`MissionItemProtocol::update`).
         MAV_MISSION_OPERATION_CANCELLED ->
-            ended(UploadResult.Rejected(MissionResult.OPERATION_CANCELLED, OnBoardMission.PreviousCut(plan.count)))
+            end(rejected(MissionResult.OPERATION_CANCELLED, OnBoardMission.PreviousCut(plan.count)))
 
         // Refused before `truncate` (`handle_mission_count`); a later count may have reached the vehicle after the one
         // refused, so its refusal can come while the vehicle receives.
         else -> if (state.attempt == 1) {
-            ended(UploadResult.Rejected(missionResultOf(type), OnBoardMission.Previous))
+            end(rejected(missionResultOf(type), OnBoardMission.Previous))
         } else {
-            outwait(UploadResult.Rejected(missionResultOf(type), OnBoardMission.PreviousCut(plan.count)))
+            outwait(rejected(missionResultOf(type), OnBoardMission.PreviousCut(plan.count)))
         }
     }
 
     private fun onTransferAck(state: State.Transferring, type: Int): Step? = when (type) {
         MAV_MISSION_ACCEPTED ->
-            if (state.highest == plan.count - 1 && state.sent) ended(UploadResult.Accepted) else null
+            if (state.highest == plan.count - 1 && state.sent) end(UploadResult.Accepted) else null
 
         // ArduPilot answers an item it did not ask for with it and goes on (`MissionItemProtocol.cpp`).
         MAV_MISSION_INVALID_SEQUENCE -> Step(state, wait = SILENCE_TIMEOUT)
 
         // The vehicle's own timeout: the item sent before its silence may be stored.
         MAV_MISSION_OPERATION_CANCELLED ->
-            ended(UploadResult.Rejected(MissionResult.OPERATION_CANCELLED, partial(state, plan.count)))
+            end(rejected(MissionResult.OPERATION_CANCELLED, partial(state, plan.count)))
 
         // A refused item ends the upload unstored (`handle_mission_item`).
-        else -> ended(
-            UploadResult.Rejected(
+        else -> end(
+            rejected(
                 missionResultOf(type),
                 OnBoardMission.Partial(state.highest..state.highest, plan.count),
             ),
         )
     }
 
+    /**
+     * Ends with [result], after clearing the vehicle's mission when the failure may have left more than its previous
+     * one (ADR 0010): an outwaited result comes once the vehicle has stopped receiving, so the clear meets no upload.
+     */
+    private fun end(result: UploadResult): Step = if (result.mayHoldMoreThanPrevious()) {
+        Step(State.Clearing(attempt = 1, result), plan.clearMessage(), CLEAR_TIMEOUT)
+    } else {
+        Step(State.Ended(result))
+    }
+
     companion object {
+
+        /** MISSION_CLEAR_ALL is sent at most this many times, like RTL and land (ADR 0008): clearing again is safe. */
+        const val CLEAR_ATTEMPTS = 3
+
+        /** The wait for each clear's MISSION_ACK, as for a command (ADR 0008). */
+        val CLEAR_TIMEOUT: Duration = 1.5.seconds
 
         /** MISSION_COUNT is sent at most this many times (ADR 0010). */
         const val COUNT_ATTEMPTS = 3
@@ -191,12 +232,15 @@ internal class MissionUploadMachine(private val plan: MissionUploadPlan) {
 
         /** The last count is outwaited like any silence, since a count that arrived starts the vehicle's 8 s. */
         fun countWait(attempt: Int): Duration = if (attempt < COUNT_ATTEMPTS) COUNT_TIMEOUT else SILENCE_TIMEOUT
-
-        private const val MAV_MISSION_ACCEPTED = 0
-        private const val MAV_MISSION_INVALID_SEQUENCE = 13
-        private const val MAV_MISSION_OPERATION_CANCELLED = 15
     }
 }
+
+private const val MAV_MISSION_ACCEPTED = 0
+private const val MAV_MISSION_ERROR = 1
+private const val MAV_MISSION_UNSUPPORTED = 3
+private const val MAV_MISSION_INVALID_SEQUENCE = 13
+private const val MAV_MISSION_DENIED = 14
+private const val MAV_MISSION_OPERATION_CANCELLED = 15
 
 /** The longest the count can take: every attempt unanswered (1.5 s, 1.5 s, then 9 s). */
 private val COUNT_PHASE: Duration =
@@ -226,24 +270,20 @@ private fun outwait(result: UploadResult) = MissionUploadMachine.Step(
     wait = MissionUploadMachine.SILENCE_TIMEOUT,
 )
 
-private fun ended(result: UploadResult) = MissionUploadMachine.Step(MissionUploadMachine.State.Ended(result))
+/** Only `mission_type` 0 reaches here: an ACK for the fence or the rally points never answers this clear. */
+private fun onClearAck(state: MissionUploadMachine.State.Clearing, type: Int): MissionUploadMachine.Step? =
+    when (type) {
+        MAV_MISSION_ACCEPTED -> cleared(state, MissionClear.Cleared)
 
-private val MISSION_RESULTS = mapOf(
-    1 to MissionResult.ERROR,
-    2 to MissionResult.UNSUPPORTED_FRAME,
-    3 to MissionResult.UNSUPPORTED,
-    4 to MissionResult.NO_SPACE,
-    5 to MissionResult.INVALID,
-    6 to MissionResult.INVALID_PARAM1,
-    7 to MissionResult.INVALID_PARAM2,
-    8 to MissionResult.INVALID_PARAM3,
-    9 to MissionResult.INVALID_PARAM4,
-    10 to MissionResult.INVALID_PARAM5_X,
-    11 to MissionResult.INVALID_PARAM6_Y,
-    12 to MissionResult.INVALID_PARAM7,
-    14 to MissionResult.DENIED,
-    15 to MissionResult.OPERATION_CANCELLED,
-)
+        // `ERROR` when `AP_Mission::clear` refuses, `DENIED` (then `ERROR`) while another system uploads,
+        // `UNSUPPORTED` for a mission type without protocol (`MissionItemProtocol.cpp`, `GCS_Common.cpp`). A late
+        // `ERROR` to an item sent twice comes the same way (`handle_mission_item_int`), so the first refusal is kept
+        // and the wait runs on: an ACCEPTED within it still wins.
+        MAV_MISSION_ERROR, MAV_MISSION_DENIED, MAV_MISSION_UNSUPPORTED ->
+            if (state.refusal == null) MissionUploadMachine.Step(state.copy(refusal = missionResultOf(type))) else null
 
-/** `MAV_MISSION_RESULT` (`common.xml`, mavlink/mavlink master). */
-internal fun missionResultOf(type: Int): MissionResult = MISSION_RESULTS[type] ?: MissionResult.UNKNOWN
+        else -> null
+    }
+
+private fun cleared(state: MissionUploadMachine.State.Clearing, clear: MissionClear) =
+    MissionUploadMachine.Step(MissionUploadMachine.State.Ended(state.result.withClear(clear)))

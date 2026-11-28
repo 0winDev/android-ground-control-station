@@ -1,6 +1,7 @@
 package com.owindev.gcs.data.vehicle.mission
 
 import com.owindev.gcs.core.domain.route.upload.BadRequest
+import com.owindev.gcs.core.domain.route.upload.MissionClear
 import com.owindev.gcs.core.domain.route.upload.MissionResult
 import com.owindev.gcs.core.domain.route.upload.OnBoardMission
 import com.owindev.gcs.core.domain.route.upload.UploadNotSentReason
@@ -8,6 +9,7 @@ import com.owindev.gcs.core.domain.route.upload.UploadResult
 import com.owindev.gcs.core.domain.vehicle.command.NotSentReason
 import com.owindev.gcs.core.mavlink.MavlinkMessage
 import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionAck
+import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionClearAll
 import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionItemInt
 import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionRequest
 import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionRequestInt
@@ -21,6 +23,7 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.MethodSource
 
 /** One test per arrow of ADR 0010's diagram, on a plan of home, a take off and an RTL. */
 @Tag("REQ-056")
@@ -68,7 +71,7 @@ class MissionUploadMachineTest {
 
         val result = machine.onSilence(state)
 
-        result shouldBeEqualTo ended(UploadResult.NoAnswer(stoppedBy = null, OnBoardMission.PreviousCut(count = 3)))
+        result shouldBeEqualTo clearing(noAnswer(stoppedBy = null, OnBoardMission.PreviousCut(count = 3)))
     }
 
     @Test
@@ -113,7 +116,7 @@ class MissionUploadMachineTest {
 
         val result = machine.on(state, request(seq = 3))
 
-        result shouldBeEqualTo outwaiting(UploadResult.Failed(BadRequest.OutOfRange(3), partial(1..2)))
+        result shouldBeEqualTo outwaiting(failed(BadRequest.OutOfRange(3), partial(1..2)))
     }
 
     @Test
@@ -122,7 +125,7 @@ class MissionUploadMachineTest {
 
         val result = machine.on(state, requestInt(seq = 3))
 
-        result shouldBeEqualTo outwaiting(UploadResult.Failed(BadRequest.OutOfRange(3), OnBoardMission.PreviousCut(3)))
+        result shouldBeEqualTo outwaiting(failed(BadRequest.OutOfRange(3), OnBoardMission.PreviousCut(3)))
     }
 
     @Test
@@ -132,7 +135,7 @@ class MissionUploadMachineTest {
         val result = machine.on(state, request(seq = 2, missionType = MAV_MISSION_TYPE_FENCE))
 
         result shouldBeEqualTo outwaiting(
-            UploadResult.Failed(BadRequest.OtherMissionType(MAV_MISSION_TYPE_FENCE), partial(1..2)),
+            failed(BadRequest.OtherMissionType(MAV_MISSION_TYPE_FENCE), partial(1..2)),
         )
     }
 
@@ -178,7 +181,7 @@ class MissionUploadMachineTest {
 
         val result = machine.on(state, ack(type = MAV_MISSION_INVALID_PARAM1))
 
-        result shouldBeEqualTo ended(UploadResult.Rejected(MissionResult.INVALID_PARAM1, partial(1..1)))
+        result shouldBeEqualTo clearing(rejected(MissionResult.INVALID_PARAM1, partial(1..1)))
     }
 
     @Test
@@ -187,7 +190,7 @@ class MissionUploadMachineTest {
 
         val result = machine.on(state, ack(type = MAV_MISSION_NO_SPACE))
 
-        result shouldBeEqualTo ended(UploadResult.Rejected(MissionResult.NO_SPACE, OnBoardMission.Previous))
+        result shouldBeEqualTo ended(rejected(MissionResult.NO_SPACE, OnBoardMission.Previous))
     }
 
     @Test
@@ -196,8 +199,8 @@ class MissionUploadMachineTest {
 
         val result = machine.on(state, ack(type = MAV_MISSION_OPERATION_CANCELLED))
 
-        result shouldBeEqualTo ended(
-            UploadResult.Rejected(MissionResult.OPERATION_CANCELLED, OnBoardMission.PreviousCut(count = 3)),
+        result shouldBeEqualTo clearing(
+            rejected(MissionResult.OPERATION_CANCELLED, OnBoardMission.PreviousCut(count = 3)),
         )
     }
 
@@ -234,7 +237,7 @@ class MissionUploadMachineTest {
 
         val result = machine.onSilence(state)
 
-        result shouldBeEqualTo ended(UploadResult.NoAnswer(stoppedBy = null, partial(1..2)))
+        result shouldBeEqualTo clearing(noAnswer(stoppedBy = null, partial(1..2)))
     }
 
     @Test
@@ -243,7 +246,7 @@ class MissionUploadMachineTest {
 
         val result = machine.onSilence(state)
 
-        result shouldBeEqualTo ended(UploadResult.NoAnswer(stoppedBy = null, partial(2..3)))
+        result shouldBeEqualTo clearing(noAnswer(stoppedBy = null, partial(2..3)))
     }
 
     @Test
@@ -262,7 +265,7 @@ class MissionUploadMachineTest {
         val result = machine.onSendRefused(state, NotSentReason.RouteChanged)
 
         result shouldBeEqualTo outwaiting(
-            UploadResult.NoAnswer(NotSentReason.RouteChanged, OnBoardMission.PreviousCut(count = 3)),
+            noAnswer(NotSentReason.RouteChanged, OnBoardMission.PreviousCut(count = 3)),
         )
     }
 
@@ -272,7 +275,7 @@ class MissionUploadMachineTest {
 
         val result = machine.onSendRefused(state, NotSentReason.KeyChanged)
 
-        result shouldBeEqualTo outwaiting(UploadResult.NoAnswer(NotSentReason.KeyChanged, partial(1..1)))
+        result shouldBeEqualTo outwaiting(noAnswer(NotSentReason.KeyChanged, partial(1..1)))
     }
 
     @Test
@@ -282,7 +285,7 @@ class MissionUploadMachineTest {
         val result = machine.onStop(state, NotSentReason.Replay)
 
         result shouldBeEqualTo outwaiting(
-            UploadResult.NoAnswer(NotSentReason.Replay, OnBoardMission.PreviousCut(count = 3)),
+            noAnswer(NotSentReason.Replay, OnBoardMission.PreviousCut(count = 3)),
         )
     }
 
@@ -292,12 +295,12 @@ class MissionUploadMachineTest {
 
         val result = machine.onStop(state, NotSentReason.LinkLost)
 
-        result shouldBeEqualTo outwaiting(UploadResult.NoAnswer(NotSentReason.LinkLost, partial(1..2)))
+        result shouldBeEqualTo outwaiting(noAnswer(NotSentReason.LinkLost, partial(1..2)))
     }
 
     @Test
     fun `GIVEN an outwaited upload WHEN the vehicle asks or answers THEN nothing is sent nor ended`() {
-        val state = State.Outwaiting(UploadResult.NoAnswer(NotSentReason.LinkLost, partial(1..2)))
+        val state = State.Outwaiting(noAnswer(NotSentReason.LinkLost, partial(1..2)))
 
         val result = listOf(request(seq = 2), ack(MAV_MISSION_ACCEPTED)).map { machine.on(state, it) }
 
@@ -306,7 +309,7 @@ class MissionUploadMachineTest {
 
     @Test
     fun `GIVEN an outwaited upload WHEN a stop or a refusal comes THEN it keeps its result and wait`() {
-        val state = State.Outwaiting(UploadResult.NoAnswer(NotSentReason.LinkLost, partial(1..2)))
+        val state = State.Outwaiting(noAnswer(NotSentReason.LinkLost, partial(1..2)))
 
         val result = listOf(
             machine.onStop(state, NotSentReason.Replay),
@@ -317,12 +320,12 @@ class MissionUploadMachineTest {
     }
 
     @Test
-    fun `GIVEN an outwaited upload WHEN 9 s pass THEN its result comes`() {
-        val state = State.Outwaiting(UploadResult.NoAnswer(NotSentReason.LinkLost, partial(1..2)))
+    fun `GIVEN an outwaited upload WHEN 9 s pass THEN its result comes with its mission cleared`() {
+        val state = State.Outwaiting(noAnswer(NotSentReason.LinkLost, partial(1..2)))
 
         val result = machine.onSilence(state)
 
-        result shouldBeEqualTo ended(UploadResult.NoAnswer(NotSentReason.LinkLost, partial(1..2)))
+        result shouldBeEqualTo clearing(noAnswer(NotSentReason.LinkLost, partial(1..2)))
     }
 
     @Test
@@ -331,7 +334,7 @@ class MissionUploadMachineTest {
 
         val result = machine.on(state, ack(type = MAV_MISSION_OPERATION_CANCELLED))
 
-        result shouldBeEqualTo ended(UploadResult.Rejected(MissionResult.OPERATION_CANCELLED, partial(1..2)))
+        result shouldBeEqualTo clearing(rejected(MissionResult.OPERATION_CANCELLED, partial(1..2)))
     }
 
     @Test
@@ -341,7 +344,7 @@ class MissionUploadMachineTest {
         val result = machine.on(state, ack(type = MAV_MISSION_DENIED))
 
         result shouldBeEqualTo outwaiting(
-            UploadResult.Rejected(MissionResult.DENIED, OnBoardMission.PreviousCut(count = 3)),
+            rejected(MissionResult.DENIED, OnBoardMission.PreviousCut(count = 3)),
         )
     }
 
@@ -351,7 +354,7 @@ class MissionUploadMachineTest {
 
         val result = machine.onSendRefused(state, NotSentReason.LinkLost)
 
-        result shouldBeEqualTo outwaiting(UploadResult.NoAnswer(NotSentReason.LinkLost, partial(2..3)))
+        result shouldBeEqualTo outwaiting(noAnswer(NotSentReason.LinkLost, partial(2..3)))
     }
 
     @Test
@@ -376,7 +379,7 @@ class MissionUploadMachineTest {
         val result = machine.onUploadLimit(state)
 
         result shouldBeEqualTo
-            outwaiting(UploadResult.NoAnswer(stoppedBy = null, OnBoardMission.PreviousCut(count = 3)))
+            outwaiting(noAnswer(stoppedBy = null, OnBoardMission.PreviousCut(count = 3)))
     }
 
     @Test
@@ -385,16 +388,195 @@ class MissionUploadMachineTest {
 
         val result = machine.onUploadLimit(state)
 
-        result shouldBeEqualTo outwaiting(UploadResult.NoAnswer(stoppedBy = null, partial(1..2)))
+        result shouldBeEqualTo outwaiting(noAnswer(stoppedBy = null, partial(1..2)))
     }
 
     @Test
-    fun `GIVEN an outwaited or ended upload WHEN the upload limit passes THEN nothing changes`() {
-        val states = listOf(State.Outwaiting(UploadResult.Accepted), State.Ended(UploadResult.Accepted))
+    fun `GIVEN an outwaited, clearing or ended upload WHEN the upload limit passes THEN nothing changes`() {
+        val states = listOf(
+            State.Outwaiting(UploadResult.Accepted),
+            State.Clearing(attempt = 1, CUT),
+            State.Ended(UploadResult.Accepted),
+        )
 
         val result = states.map { machine.onUploadLimit(it) }
 
         result shouldBeEqualTo states.map { Step(it) }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("failuresThatMayHaveChangedTheMission")
+    fun `GIVEN an outwaited failure that may have changed the mission WHEN 9 s pass THEN only the mission is cleared`(
+        failure: UploadResult,
+    ) {
+        val state = State.Outwaiting(failure)
+
+        val result = machine.onSilence(state)
+
+        result shouldBeEqualTo Step(State.Clearing(attempt = 1, failure), CLEAR, 1.5.seconds)
+    }
+
+    @Test
+    fun `GIVEN the first clear unanswered WHEN its wait passes THEN the second is sent with 1,5 s`() {
+        val state = State.Clearing(attempt = 1, CUT)
+
+        val result = machine.onSilence(state)
+
+        result shouldBeEqualTo Step(State.Clearing(attempt = 2, CUT), CLEAR, 1.5.seconds)
+    }
+
+    @Test
+    fun `GIVEN the second clear unanswered WHEN its wait passes THEN the last is sent with 1,5 s`() {
+        val state = State.Clearing(attempt = 2, CUT)
+
+        val result = machine.onSilence(state)
+
+        result shouldBeEqualTo Step(State.Clearing(attempt = 3, CUT), CLEAR, 1.5.seconds)
+    }
+
+    @Test
+    fun `GIVEN the last clear unanswered WHEN its wait passes THEN no answer to it and the mission stays cut`() {
+        val state = State.Clearing(attempt = 3, CUT)
+
+        val result = machine.onSilence(state)
+
+        result shouldBeEqualTo ended(CUT.copy(clear = MissionClear.NoAnswer(stoppedBy = null)))
+    }
+
+    @Test
+    fun `GIVEN a clear sent WHEN the mission's ACCEPTED comes THEN the vehicle holds no mission`() {
+        val state = State.Clearing(attempt = 2, CUT)
+
+        val result = machine.on(state, ack(MAV_MISSION_ACCEPTED))
+
+        result shouldBeEqualTo ended(CUT.copy(vehicleMayHold = OnBoardMission.Cleared, clear = MissionClear.Cleared))
+    }
+
+    @ParameterizedTest(name = "type {0}")
+    @CsvSource(
+        "1, ERROR",
+        "14, DENIED",
+        "3, UNSUPPORTED",
+    )
+    fun `GIVEN a clear sent WHEN the mission's refusal comes THEN it is noted and the running wait goes on`(
+        type: Int,
+        expected: MissionResult,
+    ) {
+        val state = State.Clearing(attempt = 1, CUT)
+
+        val result = machine.on(state, ack(type))
+
+        result shouldBeEqualTo Step(State.Clearing(attempt = 1, CUT, refusal = expected))
+    }
+
+    @Test
+    fun `GIVEN a refusal noted WHEN the mission's ACCEPTED comes within the wait THEN the vehicle holds no mission`() {
+        val state = State.Clearing(attempt = 1, CUT, refusal = MissionResult.ERROR)
+
+        val result = machine.on(state, ack(MAV_MISSION_ACCEPTED))
+
+        result shouldBeEqualTo ended(CUT.copy(vehicleMayHold = OnBoardMission.Cleared, clear = MissionClear.Cleared))
+    }
+
+    @Test
+    fun `GIVEN DENIED noted WHEN the ERROR after it comes THEN the first refusal is kept`() {
+        val state = State.Clearing(attempt = 1, CUT, refusal = MissionResult.DENIED)
+
+        val result = machine.on(state, ack(MAV_MISSION_ERROR))
+
+        result.shouldBeNull()
+    }
+
+    @Test
+    fun `GIVEN a refusal noted on the first clear WHEN its wait passes THEN refused with it and nothing sent again`() {
+        val state = State.Clearing(attempt = 1, CUT, refusal = MissionResult.DENIED)
+
+        val result = machine.onSilence(state)
+
+        result shouldBeEqualTo ended(CUT.copy(clear = MissionClear.Refused(MissionResult.DENIED)))
+    }
+
+    @Test
+    fun `GIVEN a refusal noted WHEN the sender stops the clear THEN refused with it`() {
+        val state = State.Clearing(attempt = 2, CUT, refusal = MissionResult.ERROR)
+
+        val result = machine.onStop(state, NotSentReason.Replay)
+
+        result shouldBeEqualTo ended(CUT.copy(clear = MissionClear.Refused(MissionResult.ERROR)))
+    }
+
+    @Test
+    fun `GIVEN a rejected upload clearing WHEN the mission's ACCEPTED comes THEN the vehicle holds no mission`() {
+        val rejected = rejected(MissionResult.INVALID_PARAM1, partial(1..1))
+        val state = State.Clearing(attempt = 1, rejected)
+
+        val result = machine.on(state, ack(MAV_MISSION_ACCEPTED))
+
+        result shouldBeEqualTo ended(
+            rejected.copy(vehicleMayHold = OnBoardMission.Cleared, clear = MissionClear.Cleared),
+        )
+    }
+
+    @ParameterizedTest(name = "type {0}, mission_type {1}")
+    @CsvSource(
+        "0, 1",
+        "0, 2",
+        "1, 1",
+        "14, 2",
+        "3, 1",
+    )
+    fun `GIVEN a clear sent WHEN the fence's or rally points' answer comes THEN it is ignored`(
+        type: Int,
+        missionType: Int,
+    ) {
+        val state = State.Clearing(attempt = 1, CUT)
+
+        val result = machine.on(state, ack(type, missionType))
+
+        result.shouldBeNull()
+    }
+
+    @Test
+    fun `GIVEN a clear sent WHEN another of the mission's ACKs, a request or telemetry comes THEN it is ignored`() {
+        val state = State.Clearing(attempt = 1, CUT)
+        val messages = listOf(
+            ack(MAV_MISSION_INVALID_SEQUENCE),
+            ack(MAV_MISSION_OPERATION_CANCELLED),
+            ack(MAV_MISSION_NO_SPACE),
+            request(seq = 1),
+            requestInt(seq = 1),
+        ) + TELEMETRY
+
+        val result = messages.map { machine.on(state, it) }
+
+        result shouldBeEqualTo messages.map { null }
+    }
+
+    @Test
+    fun `GIVEN the first clear WHEN the sender refuses it THEN the clear is not sent and the mission stays cut`() {
+        val state = State.Clearing(attempt = 1, CUT)
+
+        val result = machine.onSendRefused(state, NotSentReason.LinkLost)
+
+        result shouldBeEqualTo ended(CUT.copy(clear = MissionClear.NotSent(NotSentReason.LinkLost)))
+    }
+
+    @Test
+    fun `GIVEN a later clear WHEN the sender refuses it THEN the clear has no answer with the reason`() {
+        val state = State.Clearing(attempt = 2, CUT)
+
+        val result = machine.onSendRefused(state, NotSentReason.LinkLost)
+
+        result shouldBeEqualTo ended(CUT.copy(clear = MissionClear.NoAnswer(NotSentReason.LinkLost)))
+    }
+
+    @Test
+    fun `GIVEN a clear sent WHEN the sender stops it THEN the clear has no answer with the reason`() {
+        val state = State.Clearing(attempt = 1, CUT)
+
+        val result = machine.onStop(state, NotSentReason.Replay)
+
+        result shouldBeEqualTo ended(CUT.copy(clear = MissionClear.NoAnswer(NotSentReason.Replay)))
     }
 
     @ParameterizedTest
@@ -437,12 +619,15 @@ class MissionUploadMachineTest {
 
     private fun ended(result: UploadResult) = Step(State.Ended(result))
 
+    private fun clearing(result: UploadResult) = Step(State.Clearing(attempt = 1, result), CLEAR, 1.5.seconds)
+
     private fun outwaiting(result: UploadResult) = Step(State.Outwaiting(result), wait = 9.seconds)
 
     private companion object {
         const val MAV_MISSION_TYPE_MISSION = 0
         const val MAV_MISSION_TYPE_FENCE = 1
         const val MAV_MISSION_ACCEPTED = 0
+        const val MAV_MISSION_ERROR = 1
         const val MAV_MISSION_NO_SPACE = 4
         const val MAV_MISSION_INVALID_PARAM1 = 6
         const val MAV_MISSION_INVALID_SEQUENCE = 13
@@ -450,6 +635,20 @@ class MissionUploadMachineTest {
         const val MAV_MISSION_OPERATION_CANCELLED = 15
         const val GCS_SYSTEM = 255
         const val GCS_COMPONENT = 190
+
+        /** The mission only, at the plan's target: never 255 (all), nor the fence or rally points. */
+        val CLEAR = MissionClearAll(targetSystem = 1, targetComponent = 1, missionType = 0)
+
+        /** A failure whose count may have reached the vehicle: its previous mission maybe cut. */
+        val CUT =
+            UploadResult.NoAnswer(stoppedBy = null, OnBoardMission.PreviousCut(count = 3), MissionClear.NotNeeded)
+
+        @JvmStatic
+        fun failuresThatMayHaveChangedTheMission(): List<UploadResult> = listOf(
+            CUT,
+            UploadResult.Failed(BadRequest.OutOfRange(3), OnBoardMission.Partial(1..2, 3), MissionClear.NotNeeded),
+            UploadResult.Rejected(MissionResult.DENIED, OnBoardMission.PreviousCut(count = 3), MissionClear.NotNeeded),
+        )
 
         val TELEMETRY: List<MavlinkMessage> =
             listOf(MavlinkMessage.MissionItemReached(seq = 1), MavlinkMessage.ExtendedSysState(0, 1))
@@ -461,6 +660,15 @@ class MissionUploadMachineTest {
 
         fun ack(type: Int, missionType: Int = MAV_MISSION_TYPE_MISSION) =
             MissionAck(GCS_SYSTEM, GCS_COMPONENT, type, missionType, opaqueId = 0)
+
+        fun rejected(result: MissionResult, held: OnBoardMission) =
+            UploadResult.Rejected(result, held, MissionClear.NotNeeded)
+
+        fun failed(request: BadRequest, held: OnBoardMission) =
+            UploadResult.Failed(request, held, MissionClear.NotNeeded)
+
+        fun noAnswer(stoppedBy: NotSentReason?, held: OnBoardMission) =
+            UploadResult.NoAnswer(stoppedBy, held, MissionClear.NotNeeded)
 
         fun home() = item(seq = 0).copy(frame = 0, command = 16, current = 1)
 
