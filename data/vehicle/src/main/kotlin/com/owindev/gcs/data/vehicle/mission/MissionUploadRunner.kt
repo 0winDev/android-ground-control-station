@@ -64,8 +64,8 @@ internal class MissionUploadRunner(private val timeSource: TimeSource.WithCompar
         waits: Waits,
         inputs: ReceiveChannel<UploadInput>,
     ): Step {
-        // The limit bounds the exchange only: an outwaited result keeps its full wait.
-        val limited = state !is State.Outwaiting && waits.limit < waits.deadline
+        // The limit bounds the exchange only: an outwaited result keeps its full wait, and the clear has its attempts.
+        val limited = state !is State.Outwaiting && state !is State.Clearing && waits.limit < waits.deadline
         val due = if (limited) waits.limit else waits.deadline
         val passed = { if (limited) machine.onUploadLimit(state) else machine.onSilence(state) }
         val received = withTimeoutOrNull(-due.elapsedNow()) { inputs.receiveCatching() } ?: return passed()

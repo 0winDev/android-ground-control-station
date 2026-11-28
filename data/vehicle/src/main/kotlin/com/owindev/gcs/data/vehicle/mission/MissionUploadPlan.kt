@@ -1,5 +1,6 @@
 package com.owindev.gcs.data.vehicle.mission
 
+import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionClearAll
 import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionCount
 import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionItemInt
 
@@ -39,6 +40,16 @@ internal class MissionUploadPlan private constructor(val items: List<MissionItem
         count = count,
         missionType = MAV_MISSION_TYPE_MISSION,
         opaqueId = 0,
+    )
+
+    /**
+     * Clears the mission only (`mission_type` 0): never 255 (all), which would also remove the fence and rally
+     * points (ADR 0010).
+     */
+    fun clearMessage(): MissionClearAll = MissionClearAll(
+        targetSystem = items.first().targetSystem,
+        targetComponent = items.first().targetComponent,
+        missionType = MAV_MISSION_TYPE_MISSION,
     )
 
     companion object {
