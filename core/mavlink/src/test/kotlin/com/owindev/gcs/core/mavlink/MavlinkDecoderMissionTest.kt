@@ -167,6 +167,15 @@ class MavlinkDecoderMissionTest {
     }
 
     @Test
+    fun `GIVEN QGroundControl's MISSION_CLEAR_ALL WHEN decoding THEN it stays undecoded, the codec only sends it`() {
+        val frame = parsedFrame("mission/clear-all.bin")
+
+        val result = decoder.decode(frame)
+
+        result shouldBeEqualTo Undecoded(MISSION_CLEAR_ALL_ID, byteArrayOf(1, 1, 0))
+    }
+
+    @Test
     fun `GIVEN the whole captured upload and download WHEN decoding THEN every message is the type pymavlink reads`() {
         val frames = TlogReader().read(readFixture("mission/session.tlog")).map { it.frame }
         val parser = MavlinkParser(MavlinkMessages)
@@ -174,6 +183,16 @@ class MavlinkDecoderMissionTest {
         val result = frames.flatMap { parser.parse(it) }.map { decoder.decode(it).kind() }.groupingBy { it }.eachCount()
 
         result.toSortedMap() shouldBeEqualTo SESSION_COUNTS
+    }
+
+    @Test
+    fun `GIVEN the whole captured clear WHEN decoding THEN every message is the type pymavlink reads`() {
+        val frames = TlogReader().read(readFixture("mission/clear-session.tlog")).map { it.frame }
+        val parser = MavlinkParser(MavlinkMessages)
+
+        val result = frames.flatMap { parser.parse(it) }.map { decoder.decode(it).kind() }.groupingBy { it }.eachCount()
+
+        result.toSortedMap() shouldBeEqualTo CLEAR_SESSION_COUNTS
     }
 
     private fun parsedFrame(fixture: String): MavlinkFrame =
@@ -199,6 +218,7 @@ class MavlinkDecoderMissionTest {
         fun acks(): List<Arguments> = listOf(
             arguments("mission/ack-accepted.bin", MissionAck(255, 190, 0, 0, 0)),
             arguments("mission/ack-accepted-fence.bin", MissionAck(255, 190, 0, 1, 0)),
+            arguments("mission/ack-clear-accepted.bin", MissionAck(255, 190, 0, 0, 0)),
             arguments("derived/mission-ack-opaque-id.bin", MissionAck(255, 190, 0, 1, OPAQUE_ID)),
             arguments("derived/mission-ack-invalid-sequence.bin", MissionAck(255, 190, 13, 0, 0)),
             arguments("derived/mission-ack-type-past-enum.bin", MissionAck(255, 190, 16, 0, 0)),
@@ -223,6 +243,7 @@ class MavlinkDecoderMissionTest {
         const val HOME_LONGITUDE = 1491652412
         const val HOME_ALTITUDE_AMSL = 585f
         const val MISSION_REQUEST_LIST_ID = 43
+        const val MISSION_CLEAR_ALL_ID = 45
 
         // mission-item-full.bin: frame 255 is past the last MAV_FRAME and command 0x0304 (772) is no MAV_CMD.
         const val UNKNOWN_FRAME = 255
@@ -235,6 +256,12 @@ class MavlinkDecoderMissionTest {
             "MissionAck" to 6,
             "MissionRequestInt" to 5,
             "Undecoded $MISSION_REQUEST_LIST_ID" to 3,
+        )
+
+        // mission/clear-session.tsv: QGroundControl's three clears, undecoded, and the vehicle's three ACKs.
+        val CLEAR_SESSION_COUNTS = sortedMapOf(
+            "MissionAck" to 3,
+            "Undecoded $MISSION_CLEAR_ALL_ID" to 3,
         )
 
         fun fullItem() = MissionItemInt(

@@ -47,6 +47,7 @@ class MavlinkCrcTest {
         "mission/request-seq-0.bin, 230",
         "mission/request-list.bin, 132",
         "mission/count-upload.bin, 221",
+        "mission/clear-all.bin, 232",
         "mission/ack-accepted.bin, 153",
         "mission/request-int-seq-0.bin, 196",
         "mission/item-home.bin, 38",
