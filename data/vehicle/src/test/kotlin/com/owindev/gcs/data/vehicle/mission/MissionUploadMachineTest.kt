@@ -458,7 +458,7 @@ class MissionUploadMachineTest {
         "14, DENIED",
         "3, UNSUPPORTED",
     )
-    fun `GIVEN a clear sent WHEN the mission's refusal comes THEN the clear is refused and the mission stays cut`(
+    fun `GIVEN a clear sent WHEN the mission's refusal comes THEN it is noted and the running wait goes on`(
         type: Int,
         expected: MissionResult,
     ) {
@@ -466,7 +466,55 @@ class MissionUploadMachineTest {
 
         val result = machine.on(state, ack(type))
 
-        result shouldBeEqualTo ended(CUT.copy(clear = MissionClear.Refused(expected)))
+        result shouldBeEqualTo Step(State.Clearing(attempt = 1, CUT, refusal = expected))
+    }
+
+    @Test
+    fun `GIVEN a refusal noted WHEN the mission's ACCEPTED comes within the wait THEN the vehicle holds no mission`() {
+        val state = State.Clearing(attempt = 1, CUT, refusal = MissionResult.ERROR)
+
+        val result = machine.on(state, ack(MAV_MISSION_ACCEPTED))
+
+        result shouldBeEqualTo ended(CUT.copy(vehicleMayHold = OnBoardMission.Cleared, clear = MissionClear.Cleared))
+    }
+
+    @Test
+    fun `GIVEN DENIED noted WHEN the ERROR after it comes THEN the first refusal is kept`() {
+        val state = State.Clearing(attempt = 1, CUT, refusal = MissionResult.DENIED)
+
+        val result = machine.on(state, ack(MAV_MISSION_ERROR))
+
+        result.shouldBeNull()
+    }
+
+    @Test
+    fun `GIVEN a refusal noted on the first clear WHEN its wait passes THEN refused with it and nothing sent again`() {
+        val state = State.Clearing(attempt = 1, CUT, refusal = MissionResult.DENIED)
+
+        val result = machine.onSilence(state)
+
+        result shouldBeEqualTo ended(CUT.copy(clear = MissionClear.Refused(MissionResult.DENIED)))
+    }
+
+    @Test
+    fun `GIVEN a refusal noted WHEN the sender stops the clear THEN refused with it`() {
+        val state = State.Clearing(attempt = 2, CUT, refusal = MissionResult.ERROR)
+
+        val result = machine.onStop(state, NotSentReason.Replay)
+
+        result shouldBeEqualTo ended(CUT.copy(clear = MissionClear.Refused(MissionResult.ERROR)))
+    }
+
+    @Test
+    fun `GIVEN a rejected upload clearing WHEN the mission's ACCEPTED comes THEN the vehicle holds no mission`() {
+        val rejected = rejected(MissionResult.INVALID_PARAM1, partial(1..1))
+        val state = State.Clearing(attempt = 1, rejected)
+
+        val result = machine.on(state, ack(MAV_MISSION_ACCEPTED))
+
+        result shouldBeEqualTo ended(
+            rejected.copy(vehicleMayHold = OnBoardMission.Cleared, clear = MissionClear.Cleared),
+        )
     }
 
     @ParameterizedTest(name = "type {0}, mission_type {1}")
@@ -579,6 +627,7 @@ class MissionUploadMachineTest {
         const val MAV_MISSION_TYPE_MISSION = 0
         const val MAV_MISSION_TYPE_FENCE = 1
         const val MAV_MISSION_ACCEPTED = 0
+        const val MAV_MISSION_ERROR = 1
         const val MAV_MISSION_NO_SPACE = 4
         const val MAV_MISSION_INVALID_PARAM1 = 6
         const val MAV_MISSION_INVALID_SEQUENCE = 13

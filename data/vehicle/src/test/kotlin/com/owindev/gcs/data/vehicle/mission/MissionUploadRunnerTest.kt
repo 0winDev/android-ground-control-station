@@ -295,7 +295,7 @@ class MissionUploadRunnerTest {
         }
 
     @Test
-    fun `GIVEN a vehicle refusing the clear WHEN a failed upload clears THEN the refusal and what it may hold`() =
+    fun `GIVEN a vehicle refusing the clear WHEN its wait passes THEN the refusal and what it may hold`() =
         scope.runTest {
             val vehicle = answering(clearReply = listOf(ack(ERROR))) { emptyList() }
 
@@ -307,7 +307,36 @@ class MissionUploadRunnerTest {
                 OnBoardMission.PreviousCut(count = 3),
                 MissionClear.Refused(MissionResult.ERROR),
             )
+            currentTime shouldBeEqualTo 12_000L + 1_500L
+        }
+
+    @Test
+    fun `GIVEN a late ERROR then the clear's ACCEPTED WHEN a failed upload clears THEN the ACCEPTED wins`() =
+        scope.runTest {
+            val vehicle = answering(clearReply = listOf(ack(ERROR), ack(ACCEPTED))) { emptyList() }
+
+            val deferred = async(start = CoroutineStart.UNDISPATCHED) { runner.run(plan, vehicle, inputs) }
+            val result = deferred.await()
+
+            result shouldBeEqualTo cleared(noAnswer(stoppedBy = null, OnBoardMission.PreviousCut(count = 3)))
             currentTime shouldBeEqualTo 12_000L + VEHICLE_DELAY
+        }
+
+    @Test
+    fun `GIVEN DENIED then ERROR to the clear WHEN its wait passes THEN refused as DENIED, sent once`() =
+        scope.runTest {
+            val vehicle = answering(clearReply = listOf(ack(DENIED), ack(ERROR))) { emptyList() }
+
+            val deferred = async(start = CoroutineStart.UNDISPATCHED) { runner.run(plan, vehicle, inputs) }
+            val result = deferred.await()
+
+            result shouldBeEqualTo UploadResult.NoAnswer(
+                stoppedBy = null,
+                OnBoardMission.PreviousCut(count = 3),
+                MissionClear.Refused(MissionResult.DENIED),
+            )
+            sent.drop(COUNT_ATTEMPTS) shouldBeEqualTo listOf(12_000L to CLEAR)
+            currentTime shouldBeEqualTo 12_000L + 1_500L
         }
 
     @Test
@@ -354,7 +383,8 @@ class MissionUploadRunnerTest {
     private fun cleared(failure: UploadResult): UploadResult = when (failure) {
         is UploadResult.NoAnswer -> failure.copy(vehicleMayHold = OnBoardMission.Cleared, clear = MissionClear.Cleared)
         is UploadResult.Failed -> failure.copy(vehicleMayHold = OnBoardMission.Cleared, clear = MissionClear.Cleared)
-        else -> failure
+        is UploadResult.Rejected -> failure.copy(vehicleMayHold = OnBoardMission.Cleared, clear = MissionClear.Cleared)
+        UploadResult.Accepted, is UploadResult.NotSent -> error("$failure is never cleared")
     }
 
     private companion object {
@@ -365,6 +395,7 @@ class MissionUploadRunnerTest {
         const val SLOW_VEHICLE_DELAY = 2_500L
         const val ACCEPTED = 0
         const val ERROR = 1
+        const val DENIED = 14
         const val COUNT_ATTEMPTS = 3
 
         val CLEAR = MissionClearAll(targetSystem = 1, targetComponent = 1, missionType = 0)

@@ -85,13 +85,14 @@ stateDiagram-v2
     NoAnswer --> Clearing: send MISSION_CLEAR_ALL (mission_type 0)
     Rejected --> Clearing: after truncate / send MISSION_CLEAR_ALL (mission_type 0)
     Failed --> Clearing: send MISSION_CLEAR_ALL (mission_type 0)
-    Clearing --> Clearing: 1.5 s silence, attempt < 3 / send the clear again
+    Clearing --> Clearing: 1.5 s silence, attempt < 3, no refusal / send the clear again
     Clearing --> Clearing: any other MISSION_ACK, of another mission_type included, or request / ignore
-    Clearing --> Cleared: MISSION_ACK ACCEPTED, mission_type 0
-    Clearing --> ClearRefused: MISSION_ACK ERROR, DENIED or UNSUPPORTED, mission_type 0
-    Clearing --> ClearNoAnswer: 1.5 s silence after attempt 3
+    Clearing --> Clearing: MISSION_ACK ERROR, DENIED or UNSUPPORTED, mission_type 0 / note the first, keep the wait
+    Clearing --> Cleared: MISSION_ACK ACCEPTED, mission_type 0, a refusal noted or not
+    Clearing --> ClearRefused: 1.5 s pass after a refusal, or stopped by the sender after one
+    Clearing --> ClearNoAnswer: 1.5 s silence after attempt 3, no refusal
     Clearing --> ClearNotSent: the first clear refused by the sender
-    Clearing --> ClearNoAnswer: a later clear refused, or stopped by the sender
+    Clearing --> ClearNoAnswer: a later clear refused, or stopped by the sender, no refusal
     Cleared --> [*]
     ClearRefused --> [*]
     ClearNoAnswer --> [*]
@@ -148,8 +149,12 @@ keeping the running wait.
   mission: never 255 (all), which would also remove the fence and rally points, and never another plan. It goes
   through the same sender as the upload, so the same gates and lock (#152), and like a command (ADR 0008) up to 3
   times, 1.5 s apart: clearing twice is harmless. Only a MISSION_ACK of `mission_type` 0 answers it: `ACCEPTED` clears
-  it; `ERROR`, `DENIED` or `UNSUPPORTED` refuse it (the second ACK after a `DENIED` is ignored once the clear has
-  ended); any other MISSION_ACK, one of another `mission_type` included, a request or telemetry keeps the running wait. The upload's limit does not bound it: its own attempts do, 4.5 s at most.
+  it; `ERROR`, `DENIED` or `UNSUPPORTED` is noted and the attempt's wait runs on, so an `ACCEPTED` within it still
+  wins, and only when it passes does the clear end refused, with the first refusal (`DENIED` before the `ERROR` that
+  follows it). The upload's own late answer comes the same way: after a refused item, a copy of it sent again draws
+  `ERROR` (`handle_mission_item_int`, `!prot->receiving`) that can reach the GCS before the clear's `ACCEPTED`. Any
+  other MISSION_ACK, one of another `mission_type` included, a request or telemetry keeps the running wait. The
+  upload's limit does not bound it: its own attempts do, 4.5 s at most.
   `AP_Mission::clear` refuses only while armed with the mission running, and an upload goes only disarmed; an empty
   mission makes `present()` false, so `ModeAuto::init` refuses AUTO. The clear can fail too, over the same link that
   just failed: the start from the app (#153, #155) still refuses a mission on board that is not the validated route.
@@ -177,6 +182,25 @@ keeping the running wait.
   must then tell a `DENIED` for this reason from one for another GCS's upload, and the next upload can meet the late
   `OPERATION_CANCELLED`.
 - Why not: ending after the vehicle keeps one rule for every result.
+
+### Take a clear's first refusal as final
+- Pros: a refused clear is reported at once, 16 ms after it is sent instead of 1.5 s.
+- Cons: a late `ERROR` to an item sent twice reads as the clear's refusal while the vehicle clears; the operator is
+  told a partial mission may be on board when there is none.
+- Why not: the clear's own `ACCEPTED` must win over any answer that came before it.
+
+### Send the clear again after a refusal, before its last attempt
+- Pros: a stale refusal is followed by a fresh exchange; ArduPilot's real refusals (armed with the mission running,
+  another system uploading) repeat.
+- Cons: a refusal answered at once triples the clears sent, and an `ACCEPTED` of the first one can then answer the
+  second, so the attempts no longer say which clear was answered.
+- Why not: waiting within the attempt reaches the same answer with one clear.
+
+### Outwait before the clear on every end
+- Pros: no late answer of the upload can come once the clear is sent.
+- Cons: a refused item or `OPERATION_CANCELLED` ends a vehicle that already stopped receiving, so the outwait adds
+  9 s for an `ERROR` that may never come; the race is bounded by the round trip, not by the vehicle's 8 s.
+- Why not: the attempt's own wait covers the round trip at no extra cost.
 
 ### Treat a partial mission as a known limit only
 - Pros: no new protocol code.
