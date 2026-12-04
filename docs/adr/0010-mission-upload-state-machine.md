@@ -2,7 +2,7 @@
 
 - Status: Proposed
 - Date: 2026-11-28
-- Issue: #151, #165 (the clear)
+- Issue: #151, #165 (the clear), #152 (the sender)
 
 ## Context
 
@@ -88,11 +88,12 @@ stateDiagram-v2
     Clearing --> Clearing: 1.5 s silence, attempt < 3, no refusal / send the clear again
     Clearing --> Clearing: any other MISSION_ACK, of another mission_type included, or request / ignore
     Clearing --> Clearing: MISSION_ACK ERROR, DENIED or UNSUPPORTED, mission_type 0 / note the first, keep the wait
+    Clearing --> Clearing: stopped by the operator or a key change / ignore, keep the wait
     Clearing --> Cleared: MISSION_ACK ACCEPTED, mission_type 0, a refusal noted or not
-    Clearing --> ClearRefused: 1.5 s pass after a refusal, or stopped by the sender after one
+    Clearing --> ClearRefused: 1.5 s pass after a refusal, or a clear stop after one
     Clearing --> ClearNoAnswer: 1.5 s silence after attempt 3, no refusal
     Clearing --> ClearNotSent: the first clear refused by the sender
-    Clearing --> ClearNoAnswer: a later clear refused, or stopped by the sender, no refusal
+    Clearing --> ClearNoAnswer: a later clear refused, or a clear stop, no refusal
     Cleared --> [*]
     ClearRefused --> [*]
     ClearNoAnswer --> [*]
@@ -147,7 +148,7 @@ keeping the running wait.
   upload at once, and no late answer of the upload is taken for the clear's. A failure that left the previous mission
   untouched (not sent, or the first count refused) clears nothing. The clear always names `mission_type` 0, the
   mission: never 255 (all), which would also remove the fence and rally points, and never another plan. It goes
-  through the same sender as the upload, so the same gates and lock (#152), and like a command (ADR 0008) up to 3
+  through the same sender and lock as the upload, behind the link's gates only (#152), and like a command (ADR 0008) up to 3
   times, 1.5 s apart: clearing twice is harmless. Only a MISSION_ACK of `mission_type` 0 answers it: `ACCEPTED` clears
   it; `ERROR`, `DENIED` or `UNSUPPORTED` is noted and the attempt's wait runs on, so an `ACCEPTED` within it still
   wins, and only when it passes does the clear end refused, with the first refusal (`DENIED` before the `ERROR` that
@@ -158,9 +159,26 @@ keeping the running wait.
   `AP_Mission::clear` refuses only while armed with the mission running, and an upload goes only disarmed; an empty
   mission makes `present()` false, so `ModeAuto::init` refuses AUTO. The clear can fail too, over the same link that
   just failed: the start from the app (#153, #155) still refuses a mission on board that is not the validated route.
-- **Gates and identity are the sender's (#152).** The machine knows nothing of the link: the sender checks every gate
-  under its lock before each send and gives the machine only messages from the pinned route, the active system ID and
-  this session.
+- **Gates and identity are the sender's (#152).** The machine knows nothing of the link. Under the sender's lock,
+  before MISSION_COUNT and before every item: not a replay, the active system ID, not LOST, the route the upload
+  started on (REQ-043), the key it was confirmed on (REQ-050), disarmed, a fresh ON_GROUND (REQ-052), and the route
+  judged valid again (REQ-055) against a fresh home equal in value to the one it was first judged on: home arrives
+  about once a second, so its arrival is never compared. Before a clear only the first four: a clear is still worth
+  sending after a key change, a route edit, an arm or a take off, since it removes a partial mission.
+- **A clear stop.** A stop from the sender ends the upload in every state but the clear, which ends only on a stop
+  that makes it unsafe or pointless: the link lost, a replay, the session ending, another active vehicle or the
+  route changing. An operator's stop or a key change keeps the clear's wait, so a partial mission is never left on
+  board because the operator edited the route.
+- **What reaches the machine.** Only MISSION_REQUEST, MISSION_REQUEST_INT and MISSION_ACK from the active vehicle's
+  autopilot (component 1), from the route the upload started on, in this session, addressed to this GCS (255/190):
+  another GCS's requests or `ACCEPTED` on a shared link never reach it. They go through an unlimited channel, so the
+  receive loop never waits and no MISSION_ACK is dropped; the channel closes only after a stop.
+- **One exchange at a time.** No upload starts while a command waits or listens for a late answer, while another
+  upload runs, or for 1.5 s (ADR 0008's late window) after a clear left without answer. While an upload runs, its
+  outwait and clear included, arm and take off are refused as busy; RTL and land never wait.
+- **Clocks.** The runner's waits run on the dispatcher's clock (monotonic, virtual in tests). The validator and the
+  telemetry store share the pipeline's clock that home's arrival is marked on, so a verdict's `judgedAt` and home's
+  mark compare.
 
 ## Alternatives considered
 
@@ -217,7 +235,8 @@ keeping the running wait.
   (#153); a stale error ACK from another upload of this GCS can reject a new one; the ACK is unsigned until v0.6
   (`docs/security.md`, N-2), so a forged one from the pinned route can fake a result; a failed upload also removes the
   previous mission, and the operator is told; a cleared failure takes up to 4.5 s more. The clear's ACK names no
-  request either: one answering after the clear's last attempt could reach the next upload, so #152 starts no upload
-  while a MISSION_CLEAR_ALL still awaits its answer.
-- Follow-ups: the sender's gates, and no upload while a clear awaits its answer (#152); reading the mission back and
-  refusing a start on a mission that is not the route (#153, #155).
+  request either: one answering after the clear's last attempt could reach the next upload, as an `ERROR` that
+  rejects it or as an `ACCEPTED` of `mission_type` 0 that, arriving after its last item, reads as its success. No
+  upload starts for 1.5 s after a clear without answer, and an `ACCEPTED` before the last item is sent is never taken;
+  a later one is covered only because the mission is read back before a flight (#153, #155).
+- Follow-ups: reading the mission back and refusing a start on a mission that is not the route (#153, #155).
