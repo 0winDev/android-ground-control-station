@@ -313,6 +313,8 @@ private fun Rejection.text(): Int = when (this) {
     Rejection.UNKNOWN -> R.string.hud_rejection_unknown
 }
 
+// One string per reason; splitting the table would only hide which reasons it covers.
+@Suppress("CyclomaticComplexMethod")
 @StringRes
 private fun NotSentReason.text(otherPending: Boolean): Int = when (this) {
     NotSentReason.Replay -> R.string.hud_not_sent_replay
@@ -322,6 +324,10 @@ private fun NotSentReason.text(otherPending: Boolean): Int = when (this) {
     NotSentReason.KeyChanged -> R.string.hud_not_sent_key_changed
     NotSentReason.NotArmed -> R.string.hud_not_sent_not_armed
     NotSentReason.NotLanded -> R.string.hud_not_sent_not_landed
+    NotSentReason.Armed -> R.string.hud_not_sent_armed
+    NotSentReason.VehicleStateStale -> R.string.hud_not_sent_vehicle_state_stale
+    NotSentReason.RouteNotValid -> R.string.hud_not_sent_route_not_valid
+    NotSentReason.HomeMoved -> R.string.hud_not_sent_home_moved
     NotSentReason.AltitudeOutOfRange -> R.string.hud_not_sent_altitude
     NotSentReason.Busy -> if (otherPending) R.string.hud_not_sent_busy else R.string.hud_not_sent_late_window
     NotSentReason.SendFailed -> R.string.hud_not_sent_send_failed

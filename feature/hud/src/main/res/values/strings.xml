@@ -225,6 +225,10 @@
     <string name="hud_not_sent_key_changed">the vehicle or its link changed</string>
     <string name="hud_not_sent_not_armed">not armed</string>
     <string name="hud_not_sent_not_landed">not known to be on the ground</string>
+    <string name="hud_not_sent_armed">armed</string>
+    <string name="hud_not_sent_vehicle_state_stale">no recent HEARTBEAT: armed or not is unknown</string>
+    <string name="hud_not_sent_route_not_valid">the flight route is not valid</string>
+    <string name="hud_not_sent_home_moved">the vehicle\'s home moved</string>
     <string name="hud_not_sent_altitude">altitude out of range</string>
     <string name="hud_not_sent_busy">another command is pending</string>
     <string name="hud_not_sent_send_failed">this device could not send it</string>

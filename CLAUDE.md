@@ -340,7 +340,7 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - A screen holding MapLibre content needs `@UiComposable`, or callers get MapLibre's applier (#73).
 - Never `--no-verify` a split commit: the hooks check the files as staged (#73).
 - A mutant whose pattern ktlint rewrapped never applies: a mutation script reports every pattern it did not find (#151).
-- A Windows `subprocess` timeout waits on grandchildren's pipes: run mutants `--no-daemon`, kill with `taskkill /T` (#165).
+- A Windows `subprocess` timeout waits on grandchildren's pipes: kill a mutant's process tree with `taskkill /T` (#165, #152).
 - No coroutine timeout stops a loop that never suspends: guard a test that could hang with `@Timeout(SEPARATE_THREAD)` (#165).
 - detekt counts a file's top-level functions too: split a file by what its functions do, not by moving them out (#165).
 - OSM's attribution may fold into a button only after it has shown (5 s or a gesture): never start it folded (#138).
