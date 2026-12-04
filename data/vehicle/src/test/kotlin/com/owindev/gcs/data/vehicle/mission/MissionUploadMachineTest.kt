@@ -570,13 +570,37 @@ class MissionUploadMachineTest {
         result shouldBeEqualTo ended(CUT.copy(clear = MissionClear.NoAnswer(NotSentReason.LinkLost)))
     }
 
+    @Tag("REQ-057")
     @Test
-    fun `GIVEN a clear sent WHEN the sender stops it THEN the clear has no answer with the reason`() {
+    fun `GIVEN a clear sent WHEN a link, session, vehicle or route stop comes THEN no answer with the reason`() {
         val state = State.Clearing(attempt = 1, CUT)
+        val reasons = listOf(
+            NotSentReason.LinkLost,
+            NotSentReason.Replay,
+            NotSentReason.NotActiveVehicle,
+            NotSentReason.RouteChanged,
+        )
 
-        val result = machine.onStop(state, NotSentReason.Replay)
+        val result = reasons.map { machine.onStop(state, it) }
 
-        result shouldBeEqualTo ended(CUT.copy(clear = MissionClear.NoAnswer(NotSentReason.Replay)))
+        result shouldBeEqualTo reasons.map { ended(CUT.copy(clear = MissionClear.NoAnswer(it))) }
+    }
+
+    @Tag("REQ-057")
+    @Test
+    fun `GIVEN a clear sent WHEN a key change or another gate stops it THEN its wait runs on`() {
+        val state = State.Clearing(attempt = 2, CUT, refusal = MissionResult.ERROR)
+        val reasons = listOf(
+            NotSentReason.KeyChanged,
+            NotSentReason.NotArmed,
+            NotSentReason.NotLanded,
+            NotSentReason.Busy,
+            NotSentReason.SendFailed,
+        )
+
+        val result = reasons.map { machine.onStop(state, it) }
+
+        result shouldBeEqualTo reasons.map { Step(state) }
     }
 
     @ParameterizedTest

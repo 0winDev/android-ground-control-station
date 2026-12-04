@@ -134,11 +134,21 @@ internal class MissionUploadMachine(private val plan: MissionUploadPlan) {
         is State.Outwaiting, is State.Clearing, is State.Ended -> Step(state)
     }
 
-    /** The sender stopped the upload for [reason] between sends. */
+    /**
+     * The sender stopped the upload for [reason] between sends. The clear ends only on a [CLEAR_STOPS] reason: after
+     * an operator's stop or a key change it still removes a partial mission (ADR 0010).
+     */
     fun onStop(state: State, reason: NotSentReason): Step = when (state) {
         is State.SendingCount -> outwait(noAnswer(reason, OnBoardMission.PreviousCut(plan.count)))
+
         is State.Transferring -> outwait(noAnswer(reason, partial(state, plan.count)))
-        is State.Clearing -> cleared(state, state.refusal?.let(MissionClear::Refused) ?: MissionClear.NoAnswer(reason))
+
+        is State.Clearing -> if (reason in CLEAR_STOPS) {
+            cleared(state, state.refusal?.let(MissionClear::Refused) ?: MissionClear.NoAnswer(reason))
+        } else {
+            Step(state)
+        }
+
         is State.Outwaiting, is State.Ended -> Step(state)
     }
 
@@ -211,6 +221,14 @@ internal class MissionUploadMachine(private val plan: MissionUploadPlan) {
     }
 
     companion object {
+
+        /** Why a clear stops: its message could no longer reach the vehicle, or would reach another one (ADR 0010). */
+        val CLEAR_STOPS: Set<NotSentReason> = setOf(
+            NotSentReason.LinkLost,
+            NotSentReason.Replay,
+            NotSentReason.NotActiveVehicle,
+            NotSentReason.RouteChanged,
+        )
 
         /** MISSION_CLEAR_ALL is sent at most this many times, like RTL and land (ADR 0008): clearing again is safe. */
         const val CLEAR_ATTEMPTS = 3
