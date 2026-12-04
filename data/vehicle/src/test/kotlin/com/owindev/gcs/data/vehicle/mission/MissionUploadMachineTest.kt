@@ -572,13 +572,14 @@ class MissionUploadMachineTest {
 
     @Tag("REQ-057")
     @Test
-    fun `GIVEN a clear sent WHEN a link, session, vehicle or route stop comes THEN no answer with the reason`() {
+    fun `GIVEN a clear sent WHEN a link, session, vehicle, route or key stop comes THEN no answer with the reason`() {
         val state = State.Clearing(attempt = 1, CUT)
         val reasons = listOf(
             NotSentReason.LinkLost,
             NotSentReason.Replay,
             NotSentReason.NotActiveVehicle,
             NotSentReason.RouteChanged,
+            NotSentReason.KeyChanged,
         )
 
         val result = reasons.map { machine.onStop(state, it) }
@@ -588,10 +589,13 @@ class MissionUploadMachineTest {
 
     @Tag("REQ-057")
     @Test
-    fun `GIVEN a clear sent WHEN a key change or another gate stops it THEN its wait runs on`() {
+    fun `GIVEN a clear sent WHEN an upload gate stops it THEN its wait runs on`() {
         val state = State.Clearing(attempt = 2, CUT, refusal = MissionResult.ERROR)
         val reasons = listOf(
-            NotSentReason.KeyChanged,
+            NotSentReason.Armed,
+            NotSentReason.VehicleStateStale,
+            NotSentReason.RouteNotValid,
+            NotSentReason.HomeMoved,
             NotSentReason.NotArmed,
             NotSentReason.NotLanded,
             NotSentReason.Busy,

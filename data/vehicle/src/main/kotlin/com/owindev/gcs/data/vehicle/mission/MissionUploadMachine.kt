@@ -136,7 +136,7 @@ internal class MissionUploadMachine(private val plan: MissionUploadPlan) {
 
     /**
      * The sender stopped the upload for [reason] between sends. The clear ends only on a [CLEAR_STOPS] reason: after
-     * an operator's stop or a key change it still removes a partial mission (ADR 0010).
+     * an operator's stop or an upload gate it still removes a partial mission (ADR 0010).
      */
     fun onStop(state: State, reason: NotSentReason): Step = when (state) {
         is State.SendingCount -> outwait(noAnswer(reason, OnBoardMission.PreviousCut(plan.count)))
@@ -222,12 +222,16 @@ internal class MissionUploadMachine(private val plan: MissionUploadPlan) {
 
     companion object {
 
-        /** Why a clear stops: its message could no longer reach the vehicle, or would reach another one (ADR 0010). */
+        /**
+         * Why a clear stops: its message could no longer reach the vehicle, or could reach another one. A key change
+         * comes with a LOST, a new session or a reboot: the read-back before a start covers what it leaves (ADR 0010).
+         */
         val CLEAR_STOPS: Set<NotSentReason> = setOf(
             NotSentReason.LinkLost,
             NotSentReason.Replay,
             NotSentReason.NotActiveVehicle,
             NotSentReason.RouteChanged,
+            NotSentReason.KeyChanged,
         )
 
         /** MISSION_CLEAR_ALL is sent at most this many times, like RTL and land (ADR 0008): clearing again is safe. */

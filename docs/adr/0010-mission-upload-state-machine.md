@@ -88,7 +88,7 @@ stateDiagram-v2
     Clearing --> Clearing: 1.5 s silence, attempt < 3, no refusal / send the clear again
     Clearing --> Clearing: any other MISSION_ACK, of another mission_type included, or request / ignore
     Clearing --> Clearing: MISSION_ACK ERROR, DENIED or UNSUPPORTED, mission_type 0 / note the first, keep the wait
-    Clearing --> Clearing: stopped by the operator or a key change / ignore, keep the wait
+    Clearing --> Clearing: stopped by the operator or an upload gate / ignore, keep the wait
     Clearing --> Cleared: MISSION_ACK ACCEPTED, mission_type 0, a refusal noted or not
     Clearing --> ClearRefused: 1.5 s pass after a refusal, or a clear stop after one
     Clearing --> ClearNoAnswer: 1.5 s silence after attempt 3, no refusal
@@ -161,14 +161,19 @@ keeping the running wait.
   just failed: the start from the app (#153, #155) still refuses a mission on board that is not the validated route.
 - **Gates and identity are the sender's (#152).** The machine knows nothing of the link. Under the sender's lock,
   before MISSION_COUNT and before every item: not a replay, the active system ID, not LOST, the route the upload
-  started on (REQ-043), the key it was confirmed on (REQ-050), disarmed, a fresh ON_GROUND (REQ-052), and the route
-  judged valid again (REQ-055) against a fresh home equal in value to the one it was first judged on: home arrives
-  about once a second, so its arrival is never compared. Before a clear only the first four: a clear is still worth
-  sending after a key change, a route edit, an arm or a take off, since it removes a partial mission.
+  started on (REQ-043), the key it was confirmed on (REQ-050), a live HEARTBEAT under 1.5 s old showing the
+  vehicle disarmed (an older one says nothing: ArduCopter stays ON_GROUND once armed, so only the HEARTBEAT shows an
+  arm), a fresh ON_GROUND (REQ-052), and the route judged valid again (REQ-055) against a fresh home equal in value
+  to the one it was first judged on: home arrives about once a second, so its arrival is never compared. Before a
+  clear only the first four: a clear is still worth sending after a route edit, an arm or a take off, since it
+  removes a partial mission. The plan, the gates and the clear all come from one record of the confirmed upload, so
+  what is judged is what is sent, to the system ID and address it names.
 - **A clear stop.** A stop from the sender ends the upload in every state but the clear, which ends only on a stop
-  that makes it unsafe or pointless: the link lost, a replay, the session ending, another active vehicle or the
-  route changing. An operator's stop or a key change keeps the clear's wait, so a partial mission is never left on
-  board because the operator edited the route.
+  that makes it unsafe or pointless: the link lost, a replay, the session ending, another active vehicle, the route
+  or the key changing. A key change comes with a LOST, a new session or a reboot: a clear sent after it could reach
+  another vehicle behind the same address, or come right after a reconnection, before the mission is read back. An
+  operator's stop or an upload gate keeps the clear's wait, so a partial mission is never left on board because the
+  operator edited the route; one a reboot leaves is caught by the read-back before a start (#153, #155).
 - **What reaches the machine.** Only MISSION_REQUEST, MISSION_REQUEST_INT and MISSION_ACK from the active vehicle's
   autopilot (component 1), from the route the upload started on, in this session, addressed to this GCS (255/190):
   another GCS's requests or `ACCEPTED` on a shared link never reach it. They go through an unlimited channel, so the

@@ -18,12 +18,19 @@ private const val DEFAULT_YAW = Float.NaN
 
 private const val NO_POSITION = 0
 
+private const val MAX_LATITUDE = 90.0
+private const val MAX_LONGITUDE = 180.0
+
 /**
- * The plan uploading [route] to [target]'s autopilot, home's placeholder first at [home], the home the route was judged
- * on; `null` if the items break the protocol's rules. Items go as QGroundControl 5.0.8 sent them (#148), positions in
- * degrees × 10⁷ exactly as [RouteItem.Waypoint.latitudeE7] judged them.
+ * The plan uploading [upload]'s route to its vehicle's autopilot, home's placeholder first at the home it was judged on;
+ * `null` if a position is off the globe, a value is not finite or the items break the protocol's rules, never a throw.
+ * Items go as QGroundControl 5.0.8 sent them (#148), positions in degrees × 10⁷ exactly as
+ * [RouteItem.Waypoint.latitudeE7] judged them.
  */
-internal fun missionPlanOf(route: Route, home: Home, target: SystemId): MissionUploadPlan? {
+internal fun missionPlanOf(upload: GatedUpload): MissionUploadPlan? =
+    if (isEncodable(upload.route, upload.home)) missionPlanOf(upload.route, upload.home, upload.key.systemId) else null
+
+private fun missionPlanOf(route: Route, home: Home, target: SystemId): MissionUploadPlan? {
     val homeX = degreesE7(home.latitude)
     val homeY = degreesE7(home.longitude)
     val placeholder = item(target, seq = 0, MAV_CMD_NAV_WAYPOINT, frame = MAV_FRAME_GLOBAL)
@@ -73,3 +80,20 @@ private fun item(target: SystemId, seq: Int, command: Int, frame: Int = MAV_FRAM
     z = 0f,
     missionType = MAV_MISSION_TYPE_MISSION,
 )
+
+/** Within ±90° and ±180° (NaN never is) and finite, so degrees × 10⁷ fits an Int and nothing reaches the wire as 0. */
+private fun isEncodable(route: Route, home: Home): Boolean =
+    isOnGlobe(home.latitude, home.longitude) && home.altitudeMsl.isFinite() && route.items.all { item ->
+        when (item) {
+            is RouteItem.TakeOff -> item.altitudeMetres.isFinite()
+
+            is RouteItem.Waypoint -> isOnGlobe(item.latitude, item.longitude) &&
+                item.altitudeMetres.isFinite() &&
+                item.holdSeconds.isFinite()
+
+            RouteItem.ReturnToLaunch, RouteItem.Land -> true
+        }
+    }
+
+private fun isOnGlobe(latitude: Double, longitude: Double): Boolean =
+    latitude in -MAX_LATITUDE..MAX_LATITUDE && longitude in -MAX_LONGITUDE..MAX_LONGITUDE
