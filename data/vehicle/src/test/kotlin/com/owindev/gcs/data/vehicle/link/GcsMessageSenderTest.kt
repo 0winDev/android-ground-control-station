@@ -3,6 +3,9 @@ package com.owindev.gcs.data.vehicle.link
 import com.owindev.gcs.core.domain.link.DataOrigin
 import com.owindev.gcs.core.domain.vehicle.command.NotSentReason
 import com.owindev.gcs.core.mavlink.MavlinkMessage.CommandLong
+import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionClearAll
+import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionCount
+import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionItemInt
 import com.owindev.gcs.core.mavlink.MavlinkMessage.ParamRequestRead
 import com.owindev.gcs.core.mavlink.MavlinkMessages
 import com.owindev.gcs.core.mavlink.MavlinkParser
@@ -294,6 +297,82 @@ class GcsMessageSenderTest {
             sent.map { headerOf(it).sequence } shouldBeEqualTo listOf(0, 1)
         }
 
+    @Tag("REQ-057")
+    @Test
+    fun `GIVEN an open route WHEN a count, an item and a clear are sent THEN they leave in turn and are recorded`() =
+        runTest {
+            val recorded = mutableListOf<ByteArray>()
+            every { recorder.sent(capture(recorded)) } just runs
+            sender.send(COMMAND) { OPEN_ROUTE }
+
+            val result = listOf(
+                sender.sendMission(MISSION_COUNT) { OPEN_ROUTE },
+                sender.sendMission(MISSION_ITEM) { OPEN_ROUTE },
+                sender.sendMission(MISSION_CLEAR) { OPEN_ROUTE },
+            )
+
+            result shouldBeEqualTo List(3) { CommandSendResult.Sent }
+            sent.map(::headerOf) shouldBeEqualTo listOf(
+                Header(sequence = 0, messageId = COMMAND_LONG_ID),
+                Header(sequence = 1, messageId = MISSION_COUNT_ID),
+                Header(sequence = 2, messageId = MISSION_ITEM_INT_ID),
+                Header(sequence = 3, messageId = MISSION_CLEAR_ALL_ID),
+            )
+            recorded.map { it.asList() } shouldBeEqualTo sent.map { it.asList() }
+        }
+
+    @Tag("REQ-057")
+    @Test
+    fun `GIVEN a closed route WHEN a count, an item and a clear are sent THEN nothing leaves and each says why`() =
+        runTest {
+            val closed = CommandRoute.Closed(NotSentReason.NotLanded)
+
+            val result = listOf(
+                sender.sendMission(MISSION_COUNT) { closed },
+                sender.sendMission(MISSION_ITEM) { closed },
+                sender.sendMission(MISSION_CLEAR) { closed },
+            )
+
+            result shouldBeEqualTo List(3) { CommandSendResult.NotSent(NotSentReason.NotLanded) }
+            coVerifyNever {
+                transport.send(any(), any())
+            }
+        }
+
+    @Tag("REQ-037")
+    @Tag("REQ-057")
+    @Test
+    fun `GIVEN the link plays a replay WHEN an item is sent THEN nothing leaves and the route is never read`() =
+        runTest {
+            var routeReads = 0
+            val replaying = GcsMessageSender(transport, recorder, sessionOn(MutableStateFlow(REPLAY_SESSION)))
+
+            val result = replaying.sendMission(MISSION_ITEM) {
+                routeReads++
+                OPEN_ROUTE
+            }
+
+            result shouldBeEqualTo CommandSendResult.NotSent(NotSentReason.Replay)
+            routeReads shouldBeEqualTo 0
+            coVerifyNever {
+                transport.send(any(), any())
+            }
+        }
+
+    @Tag("REQ-057")
+    @Test
+    fun `GIVEN a closed socket and then a failure WHEN items are sent THEN neither is sent and each says why`() =
+        runTest {
+            results = mutableListOf(SendResult.NotOpen, SendResult.Failed(IOException()))
+
+            val result = List(2) { sender.sendMission(MISSION_ITEM) { OPEN_ROUTE } }
+
+            result shouldBeEqualTo listOf(
+                CommandSendResult.NotSent(NotSentReason.LinkLost),
+                CommandSendResult.NotSent(NotSentReason.SendFailed),
+            )
+        }
+
     /** The header fields this test checks, as the codec's parser reads them. */
     private data class Header(val sequence: Int, val messageId: Int)
 
@@ -306,6 +385,9 @@ class GcsMessageSenderTest {
         const val HEARTBEAT_ID = 0
         const val COMMAND_LONG_ID = 76
         const val PARAM_REQUEST_READ_ID = 20
+        const val MISSION_COUNT_ID = 44
+        const val MISSION_CLEAR_ALL_ID = 45
+        const val MISSION_ITEM_INT_ID = 73
         const val SENDS_AT_ONCE = 10
         const val SEND_TIME = 10L
         const val SEQUENCE_NUMBERS = 256
@@ -315,6 +397,26 @@ class GcsMessageSenderTest {
         val OPEN_ROUTE = CommandRoute.Open(PEER)
         val HEARTBEAT = GcsHeartbeatSender.GCS_HEARTBEAT
         val PARAM_REQUEST = ParamRequestRead(targetSystem = 1, targetComponent = 1, paramId = "BATT_MONITOR")
+        val MISSION_COUNT =
+            MissionCount(targetSystem = 1, targetComponent = 1, count = 3, missionType = 0, opaqueId = 0)
+        val MISSION_CLEAR = MissionClearAll(targetSystem = 1, targetComponent = 1, missionType = 0)
+        val MISSION_ITEM = MissionItemInt(
+            targetSystem = 1,
+            targetComponent = 1,
+            seq = 1,
+            frame = 3,
+            command = 22,
+            current = 0,
+            autocontinue = 1,
+            param1 = 0f,
+            param2 = 0f,
+            param3 = 0f,
+            param4 = Float.NaN,
+            x = -353_633_515,
+            y = 1_491_652_412,
+            z = 10f,
+            missionType = 0,
+        )
         val COMMAND = CommandLong(
             targetSystem = 1,
             targetComponent = 1,

@@ -3,9 +3,13 @@ package com.owindev.gcs.data.vehicle.link
 import com.owindev.gcs.core.domain.link.DataOrigin
 import com.owindev.gcs.core.domain.vehicle.command.NotSentReason
 import com.owindev.gcs.core.mavlink.MavlinkEncoder
+import com.owindev.gcs.core.mavlink.MavlinkMessage
 import com.owindev.gcs.core.mavlink.MavlinkMessage.CommandAck
 import com.owindev.gcs.core.mavlink.MavlinkMessage.CommandLong
 import com.owindev.gcs.core.mavlink.MavlinkMessage.Heartbeat
+import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionClearAll
+import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionCount
+import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionItemInt
 import com.owindev.gcs.core.mavlink.MavlinkMessage.ParamRequestRead
 import com.owindev.gcs.core.transport.SendResult
 import com.owindev.gcs.core.transport.UdpTransport
@@ -66,13 +70,31 @@ internal class GcsMessageSender @Inject constructor(
      * Sends a vehicle command to the address [route] gives, read under the lock (REQ-043): a frame waiting for the
      * lock while the link is lost, a replay starts or the route changes never leaves.
      */
-    suspend fun send(commandLong: CommandLong, route: () -> CommandRoute): CommandSendResult = lock.withLock {
-        if (!isLive()) return@withLock CommandSendResult.NotSent(NotSentReason.Replay)
-        when (val current = route()) {
-            is CommandRoute.Closed -> CommandSendResult.NotSent(current.reason)
-            is CommandRoute.Open -> sendCommandHoldingLock(commandLong, current.address)
+    suspend fun send(commandLong: CommandLong, route: () -> CommandRoute): CommandSendResult =
+        sendRouted(route) { sequence -> MavlinkEncoder.encode(sequence, GCS_SYSTEM_ID, GCS_COMPONENT_ID, commandLong) }
+
+    /**
+     * Sends a MISSION_COUNT, MISSION_ITEM_INT or MISSION_CLEAR_ALL as a command is sent, its [route] and gates read
+     * under the lock (REQ-057); any other message is a bug.
+     */
+    suspend fun sendMission(message: MavlinkMessage, route: () -> CommandRoute): CommandSendResult =
+        sendRouted(route) { sequence ->
+            when (message) {
+                is MissionCount -> MavlinkEncoder.encode(sequence, GCS_SYSTEM_ID, GCS_COMPONENT_ID, message)
+                is MissionItemInt -> MavlinkEncoder.encode(sequence, GCS_SYSTEM_ID, GCS_COMPONENT_ID, message)
+                is MissionClearAll -> MavlinkEncoder.encode(sequence, GCS_SYSTEM_ID, GCS_COMPONENT_ID, message)
+                else -> error("Not a mission upload message: ${message::class.simpleName}")
+            }
         }
-    }
+
+    private suspend fun sendRouted(route: () -> CommandRoute, encode: (sequence: Int) -> ByteArray): CommandSendResult =
+        lock.withLock {
+            if (!isLive()) return@withLock CommandSendResult.NotSent(NotSentReason.Replay)
+            when (val current = route()) {
+                is CommandRoute.Closed -> CommandSendResult.NotSent(current.reason)
+                is CommandRoute.Open -> sendRoutedHoldingLock(current.address, encode)
+            }
+        }
 
     private suspend fun send(to: InetSocketAddress, encode: (sequence: Int) -> ByteArray): SendResult = lock.withLock {
         if (!isLive()) return@withLock SendResult.NotOpen
@@ -81,15 +103,13 @@ internal class GcsMessageSender @Inject constructor(
 
     private fun isLive(): Boolean = session.session.value.origin == DataOrigin.LIVE
 
-    private suspend fun sendCommandHoldingLock(commandLong: CommandLong, to: InetSocketAddress): CommandSendResult {
-        val result = sendHoldingLock(to) { sequence ->
-            MavlinkEncoder.encode(sequence, GCS_SYSTEM_ID, GCS_COMPONENT_ID, commandLong)
-        }
-        return when (result) {
-            SendResult.Sent -> CommandSendResult.Sent
-            SendResult.NotOpen -> CommandSendResult.NotSent(NotSentReason.LinkLost)
-            is SendResult.Failed -> CommandSendResult.NotSent(NotSentReason.SendFailed)
-        }
+    private suspend fun sendRoutedHoldingLock(
+        to: InetSocketAddress,
+        encode: (sequence: Int) -> ByteArray,
+    ): CommandSendResult = when (sendHoldingLock(to, encode)) {
+        SendResult.Sent -> CommandSendResult.Sent
+        SendResult.NotOpen -> CommandSendResult.NotSent(NotSentReason.LinkLost)
+        is SendResult.Failed -> CommandSendResult.NotSent(NotSentReason.SendFailed)
     }
 
     private suspend fun sendHoldingLock(to: InetSocketAddress, encode: (sequence: Int) -> ByteArray): SendResult {
