@@ -42,7 +42,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * judged now, as the operator would on the checklist (#106); red items still refuse it.
  *
  * `--es command upload` uploads a route through the [RouteUploadRepository] (#152): a take off to 10 m, five
- * waypoints 30 m around the vehicle's home at 20 m, then RTL; `--es command stop-upload` stops it as the operator.
+ * waypoints (or `--ei waypoints <n>`) 30 m around the vehicle's home at 20 m, then RTL; `--es command stop-upload`
+ * stops it as the operator.
  */
 @AndroidEntryPoint
 class SitlCommandReceiver : BroadcastReceiver() {
@@ -86,13 +87,10 @@ class SitlCommandReceiver : BroadcastReceiver() {
                 val home = withTimeoutOrNull(HOME_WAIT) {
                     telemetry.activeTelemetry.first { it?.home != null }
                 }?.home?.value
-                if (home ==
-                    null
-                ) {
-                    Log.w(TAG, "No home to build the route around")
-                } else {
-                    uploads.upload(key, routeAround(home))
-                }
+                val waypoints = intent.getIntExtra(EXTRA_WAYPOINTS, WAYPOINTS)
+                // Not awaited: the system delivers the next broadcast, a stop-upload, only once this one finishes.
+                home?.let { scope.launch { uploads.upload(key, routeAround(it, waypoints)) } }
+                    ?: Log.w(TAG, "No home to build the route around")
                 null
             }
 
@@ -134,10 +132,10 @@ class SitlCommandReceiver : BroadcastReceiver() {
     }
 
     /** Five waypoints on a circle around [home], each leg well inside REQ-055's 500 m geofence. */
-    private fun routeAround(home: Home): Route {
+    private fun routeAround(home: Home, count: Int): Route {
         val metresPerDegreeLongitude = METRES_PER_DEGREE * cos(Math.toRadians(home.latitude))
-        val waypoints = List(WAYPOINTS) { index ->
-            val bearing = 2 * PI * index / WAYPOINTS
+        val waypoints = List(count) { index ->
+            val bearing = 2 * PI * index / count
             RouteItem.Waypoint(
                 latitude = home.latitude + RADIUS_METRES * cos(bearing) / METRES_PER_DEGREE,
                 longitude = home.longitude + RADIUS_METRES * sin(bearing) / metresPerDegreeLongitude,
@@ -160,6 +158,7 @@ class SitlCommandReceiver : BroadcastReceiver() {
         const val EXTRA_SYSTEM_ID = "systemId"
         const val EXTRA_ALTITUDE = "altitude"
         const val EXTRA_ACKNOWLEDGE = "acknowledgeAmbers"
+        const val EXTRA_WAYPOINTS = "waypoints"
         const val NO_SYSTEM_ID = 0
         const val NO_CONNECTION = -1L
         val SYSTEM_IDS = 1..255
