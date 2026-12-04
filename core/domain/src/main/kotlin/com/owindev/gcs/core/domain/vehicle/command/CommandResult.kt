@@ -88,6 +88,12 @@ sealed interface NotSentReason {
     /** An upload whose vehicle's home is no longer the one its route was judged on (REQ-057). */
     data object HomeMoved : NotSentReason
 
+    /** An upload the operator stopped (REQ-057). */
+    data object StoppedByOperator : NotSentReason
+
+    /** An arm or a take off while a route upload runs, its clear included (REQ-057). */
+    data object UploadRunning : NotSentReason
+
     /** A take off altitude outside [TakeOffAltitudeRule]'s range. */
     data object AltitudeOutOfRange : NotSentReason
 

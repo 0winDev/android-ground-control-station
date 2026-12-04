@@ -229,6 +229,8 @@
     <string name="hud_not_sent_vehicle_state_stale">no recent HEARTBEAT: armed or not is unknown</string>
     <string name="hud_not_sent_route_not_valid">the flight route is not valid</string>
     <string name="hud_not_sent_home_moved">the vehicle\'s home moved</string>
+    <string name="hud_not_sent_stopped_by_operator">stopped by the operator</string>
+    <string name="hud_not_sent_upload_running">a route is being uploaded to the vehicle</string>
     <string name="hud_not_sent_altitude">altitude out of range</string>
     <string name="hud_not_sent_busy">another command is pending</string>
     <string name="hud_not_sent_send_failed">this device could not send it</string>

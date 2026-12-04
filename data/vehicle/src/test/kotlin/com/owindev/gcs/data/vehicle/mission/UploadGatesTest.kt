@@ -68,163 +68,223 @@ class UploadGatesTest {
     }
 
     @Test
-    fun `GIVEN every gate open WHEN an upload's message is about to leave THEN its route is open`() {
+    fun `GIVEN every gate open WHEN a count is about to leave THEN its route is open`() {
         val upload = UPLOAD
 
-        val result = gates.uploadRoute(upload)
+        val result = gates.countRoute(upload)
 
         result shouldBeEqualTo CommandRoute.Open(VEHICLE_ADDRESS)
     }
 
     @Tag("REQ-043")
     @Test
-    fun `GIVEN the link's route closed WHEN an upload's message is about to leave THEN closed with its reason`() {
+    fun `GIVEN the link's route closed WHEN a count is about to leave THEN closed with its reason`() {
         route = CommandRoute.Closed(NotSentReason.LinkLost)
 
-        val result = gates.uploadRoute(UPLOAD)
+        val result = gates.countRoute(UPLOAD)
 
         result shouldBeEqualTo CommandRoute.Closed(NotSentReason.LinkLost)
     }
 
     @Tag("REQ-043")
     @Test
-    fun `GIVEN the vehicle on another address WHEN an upload's message is about to leave THEN the route changed`() {
+    fun `GIVEN the vehicle on another address WHEN a count is about to leave THEN the route changed`() {
         route = CommandRoute.Open(OTHER_ADDRESS)
 
-        val result = gates.uploadRoute(UPLOAD)
+        val result = gates.countRoute(UPLOAD)
 
         result shouldBeEqualTo CommandRoute.Closed(NotSentReason.RouteChanged)
     }
 
     @Tag("REQ-050")
     @Test
-    fun `GIVEN another key WHEN an upload's message is about to leave THEN the key changed`() {
+    fun `GIVEN another key WHEN a count is about to leave THEN the key changed`() {
         currentKey = KEY.copy(connection = KEY.connection + 1)
 
-        val result = gates.uploadRoute(UPLOAD)
+        val result = gates.countRoute(UPLOAD)
 
         result shouldBeEqualTo CommandRoute.Closed(NotSentReason.KeyChanged)
     }
 
     @Test
-    fun `GIVEN the vehicle armed WHEN an upload's message is about to leave THEN armed`() {
+    fun `GIVEN the vehicle armed WHEN a count is about to leave THEN armed`() {
         vehicles.value = mapOf(SYSTEM to vehicle(armed = true))
 
-        val result = gates.uploadRoute(UPLOAD)
+        val result = gates.countRoute(UPLOAD)
 
         result shouldBeEqualTo CommandRoute.Closed(NotSentReason.Armed)
     }
 
     @Test
-    fun `GIVEN no HEARTBEAT of the vehicle WHEN an upload's message is about to leave THEN its state is unknown`() {
+    fun `GIVEN no HEARTBEAT of the vehicle WHEN a count is about to leave THEN its state is unknown`() {
         vehicles.value = emptyMap()
 
-        val result = gates.uploadRoute(UPLOAD)
+        val result = gates.countRoute(UPLOAD)
 
         result shouldBeEqualTo CommandRoute.Closed(NotSentReason.VehicleStateStale)
     }
 
     @Test
-    fun `GIVEN a disarmed HEARTBEAT 1,5 s old WHEN an upload's message is about to leave THEN its state is unknown`() {
+    fun `GIVEN a disarmed HEARTBEAT 1,5 s old WHEN a count is about to leave THEN its state is unknown`() {
         clock += UploadGates.MAX_HEARTBEAT_AGE
         telemetry.value = mapOf(SYSTEM to telemetryOf(HOME, LandedState.ON_GROUND))
 
-        val result = gates.uploadRoute(UPLOAD)
+        val result = gates.countRoute(UPLOAD)
 
         result shouldBeEqualTo CommandRoute.Closed(NotSentReason.VehicleStateStale)
     }
 
     @Test
-    fun `GIVEN a disarmed HEARTBEAT just under 1,5 s old WHEN an upload's message is about to leave THEN it is open`() {
+    fun `GIVEN a disarmed HEARTBEAT just under 1,5 s old WHEN a count is about to leave THEN it is open`() {
         clock += UploadGates.MAX_HEARTBEAT_AGE - 1.milliseconds
         telemetry.value = mapOf(SYSTEM to telemetryOf(HOME, LandedState.ON_GROUND))
 
-        val result = gates.uploadRoute(UPLOAD)
+        val result = gates.countRoute(UPLOAD)
 
         result shouldBeEqualTo CommandRoute.Open(VEHICLE_ADDRESS)
     }
 
     @Tag("REQ-037")
     @Test
-    fun `GIVEN a disarmed HEARTBEAT from a replay WHEN an upload's message is about to leave THEN state unknown`() {
+    fun `GIVEN a disarmed HEARTBEAT from a replay WHEN a count is about to leave THEN state unknown`() {
         vehicles.value = mapOf(SYSTEM to vehicle(armed = false).copy(origin = DataOrigin.REPLAY))
 
-        val result = gates.uploadRoute(UPLOAD)
+        val result = gates.countRoute(UPLOAD)
 
         result shouldBeEqualTo CommandRoute.Closed(NotSentReason.VehicleStateStale)
     }
 
     @Tag("REQ-043")
     @Test
-    fun `GIVEN an upload for another system ID WHEN its messages and its clear are about to leave THEN neither goes`() {
+    fun `GIVEN an upload for another system ID WHEN its count and its clear are about to leave THEN neither goes`() {
         val upload = UPLOAD.copy(key = CommandKey(SystemId(2), KEY.connection))
 
-        val result = listOf(gates.uploadRoute(upload), gates.clearRoute(upload))
+        val result = listOf(gates.countRoute(upload), gates.clearRoute(upload))
 
         result shouldBeEqualTo List(2) { CommandRoute.Closed(NotSentReason.NotActiveVehicle) }
     }
 
     @Tag("REQ-052")
     @Test
-    fun `GIVEN the vehicle in the air WHEN an upload's message is about to leave THEN not landed`() {
-        telemetry.value = mapOf(SYSTEM to telemetryOf(HOME, LandedState.IN_AIR))
+    fun `GIVEN an ON_GROUND 1 s old during a transfer WHEN an item is about to leave THEN it is open`() {
+        val landed = Timed(LandedState.ON_GROUND, clock.markNow())
+        clock += ONE_SECOND
+        vehicles.value = mapOf(SYSTEM to vehicle(armed = false))
+        telemetry.value = mapOf(SYSTEM to telemetryOf(HOME, LandedState.ON_GROUND).copy(landed = landed))
 
-        val result = gates.uploadRoute(UPLOAD)
+        val result = gates.itemRoute(UPLOAD)
 
-        result shouldBeEqualTo CommandRoute.Closed(NotSentReason.NotLanded)
+        result shouldBeEqualTo CommandRoute.Open(VEHICLE_ADDRESS)
     }
 
-    @Tag("REQ-052")
     @Test
-    fun `GIVEN an ON_GROUND 0,5 s old WHEN an upload's message is about to leave THEN not landed`() {
-        clock += LANDED_MAX_AGE
+    fun `GIVEN a HEARTBEAT showing an arm during a transfer WHEN an item is about to leave THEN armed`() {
+        vehicles.value = mapOf(SYSTEM to vehicle(armed = true))
 
-        val result = gates.uploadRoute(UPLOAD)
+        val result = gates.itemRoute(UPLOAD)
 
-        result shouldBeEqualTo CommandRoute.Closed(NotSentReason.NotLanded)
+        result shouldBeEqualTo CommandRoute.Closed(NotSentReason.Armed)
     }
 
     @Tag("REQ-055")
     @Test
-    fun `GIVEN a home 3 s old and a fresh ON_GROUND WHEN an upload's message is about to leave THEN not valid`() {
+    fun `GIVEN the same home 4 s old during a transfer WHEN an item is about to leave THEN it is open`() {
         val home = Timed(HOME, clock.markNow())
-        clock += HOME_MAX_AGE
+        clock += HOME_SLOWED
         vehicles.value = mapOf(SYSTEM to vehicle(armed = false))
         telemetry.value = mapOf(SYSTEM to telemetryOf(HOME, LandedState.ON_GROUND).copy(home = home))
 
-        val result = gates.uploadRoute(UPLOAD)
+        val result = gates.itemRoute(UPLOAD)
 
-        result shouldBeEqualTo CommandRoute.Closed(NotSentReason.RouteNotValid)
+        result shouldBeEqualTo CommandRoute.Open(VEHICLE_ADDRESS)
     }
 
     @Tag("REQ-055")
     @Test
-    fun `GIVEN a route no longer valid WHEN an upload's message is about to leave THEN not valid`() {
-        val tooHigh = Route(listOf(RouteItem.TakeOff(altitudeMetres = 121.0), RouteItem.ReturnToLaunch))
-
-        val result = gates.uploadRoute(UPLOAD.copy(route = tooHigh))
-
-        result shouldBeEqualTo CommandRoute.Closed(NotSentReason.RouteNotValid)
-    }
-
-    @Tag("REQ-055")
-    @Test
-    fun `GIVEN home moved 1 m with the route still valid WHEN an upload's message is about to leave THEN home moved`() {
+    fun `GIVEN home moved 1 m during a transfer WHEN an item is about to leave THEN home moved`() {
         val moved = HOME.copy(latitude = HOME.latitude + ONE_METRE_NORTH)
         telemetry.value = mapOf(SYSTEM to telemetryOf(moved, LandedState.ON_GROUND))
 
-        val result = gates.uploadRoute(UPLOAD)
+        val result = gates.itemRoute(UPLOAD)
 
         result shouldBeEqualTo CommandRoute.Closed(NotSentReason.HomeMoved)
     }
 
     @Tag("REQ-055")
     @Test
-    fun `GIVEN the same home arriving again WHEN an upload's message is about to leave THEN its route is open`() {
+    fun `GIVEN home forgotten or from a replay during a transfer WHEN an item is about to leave THEN home moved`() {
+        val forgotten = telemetryOf(HOME, LandedState.ON_GROUND).copy(home = null)
+        val replayed = telemetryOf(HOME, LandedState.ON_GROUND).copy(origin = DataOrigin.REPLAY)
+
+        val result = listOf(forgotten, replayed).map {
+            telemetry.value = mapOf(SYSTEM to it)
+            gates.itemRoute(UPLOAD)
+        }
+
+        result shouldBeEqualTo List(2) { CommandRoute.Closed(NotSentReason.HomeMoved) }
+    }
+
+    @Tag("REQ-052")
+    @Test
+    fun `GIVEN the vehicle in the air WHEN a count is about to leave THEN not landed`() {
+        telemetry.value = mapOf(SYSTEM to telemetryOf(HOME, LandedState.IN_AIR))
+
+        val result = gates.countRoute(UPLOAD)
+
+        result shouldBeEqualTo CommandRoute.Closed(NotSentReason.NotLanded)
+    }
+
+    @Tag("REQ-052")
+    @Test
+    fun `GIVEN an ON_GROUND 0,5 s old WHEN a count is about to leave THEN not landed`() {
+        clock += LANDED_MAX_AGE
+
+        val result = gates.countRoute(UPLOAD)
+
+        result shouldBeEqualTo CommandRoute.Closed(NotSentReason.NotLanded)
+    }
+
+    @Tag("REQ-055")
+    @Test
+    fun `GIVEN a home 3 s old and a fresh ON_GROUND WHEN a count is about to leave THEN not valid`() {
+        val home = Timed(HOME, clock.markNow())
+        clock += HOME_MAX_AGE
+        vehicles.value = mapOf(SYSTEM to vehicle(armed = false))
+        telemetry.value = mapOf(SYSTEM to telemetryOf(HOME, LandedState.ON_GROUND).copy(home = home))
+
+        val result = gates.countRoute(UPLOAD)
+
+        result shouldBeEqualTo CommandRoute.Closed(NotSentReason.RouteNotValid)
+    }
+
+    @Tag("REQ-055")
+    @Test
+    fun `GIVEN a route no longer valid WHEN a count is about to leave THEN not valid`() {
+        val tooHigh = Route(listOf(RouteItem.TakeOff(altitudeMetres = 121.0), RouteItem.ReturnToLaunch))
+
+        val result = gates.countRoute(UPLOAD.copy(route = tooHigh))
+
+        result shouldBeEqualTo CommandRoute.Closed(NotSentReason.RouteNotValid)
+    }
+
+    @Tag("REQ-055")
+    @Test
+    fun `GIVEN home moved 1 m with the route still valid WHEN a count is about to leave THEN home moved`() {
+        val moved = HOME.copy(latitude = HOME.latitude + ONE_METRE_NORTH)
+        telemetry.value = mapOf(SYSTEM to telemetryOf(moved, LandedState.ON_GROUND))
+
+        val result = gates.countRoute(UPLOAD)
+
+        result shouldBeEqualTo CommandRoute.Closed(NotSentReason.HomeMoved)
+    }
+
+    @Tag("REQ-055")
+    @Test
+    fun `GIVEN the same home arriving again WHEN a count is about to leave THEN its route is open`() {
         clock += HOME_PERIOD
         telemetry.value = mapOf(SYSTEM to telemetryOf(HOME, LandedState.ON_GROUND))
 
-        val result = gates.uploadRoute(UPLOAD)
+        val result = gates.countRoute(UPLOAD)
 
         result shouldBeEqualTo CommandRoute.Open(VEHICLE_ADDRESS)
     }
@@ -238,6 +298,16 @@ class UploadGatesTest {
         val result = gates.clearRoute(UPLOAD)
 
         result shouldBeEqualTo CommandRoute.Open(VEHICLE_ADDRESS)
+    }
+
+    @Tag("REQ-050")
+    @Test
+    fun `GIVEN another key WHEN a clear is about to leave THEN the key changed`() {
+        currentKey = KEY.copy(connection = KEY.connection + 1)
+
+        val result = gates.clearRoute(UPLOAD)
+
+        result shouldBeEqualTo CommandRoute.Closed(NotSentReason.KeyChanged)
     }
 
     @Tag("REQ-043")
@@ -282,6 +352,8 @@ class UploadGatesTest {
         val LANDED_MAX_AGE = 500.milliseconds
         val HOME_MAX_AGE = 3.seconds
         val HOME_PERIOD = 400.milliseconds
+        val ONE_SECOND = 1.seconds
+        val HOME_SLOWED = 4.seconds
         val LOITER = FlightMode.Named("Loiter")
         const val ONE_METRE_NORTH = 0.000009
         const val FIFTY_METRES_NORTH = 0.00045
