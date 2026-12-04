@@ -133,6 +133,11 @@ These tests are written **before** the code under test (test-first) and start re
 A green test proves its rule only once a mutation of that rule turns it red (#68, #71, #74, #98, #99, #104, #139,
 #143).
 
+Mutate only safety and protocol conditions: gates, filters, the machine's rules and the codec; never string tables,
+Hilt wiring or debug code. Run each mutant in its own `git worktree`, so the repository stays free while they run; with
+the Gradle daemon (never `--no-daemon`); on the one test class guarding that condition (`--tests`); and under a timeout
+that kills the whole process tree (`taskkill /T /F` on Windows) (#152).
+
 1. Copy the file aside before mutating it: `git checkout -- <file>` also drops the uncommitted fix.
 2. Mutate one condition at a time: in a gate of two checks, one failing hides the other.
 3. Run the narrow task without `--rerun` and read the build output: a mutant that does not compile, or a task that is
