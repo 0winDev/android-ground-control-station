@@ -20,6 +20,8 @@ import com.owindev.gcs.core.domain.recording.RecordingRepository
 import com.owindev.gcs.core.domain.recording.RecordingRule
 import com.owindev.gcs.core.domain.replay.ReplayRepository
 import com.owindev.gcs.core.domain.replay.ReplayRule
+import com.owindev.gcs.core.domain.route.RouteValidator
+import com.owindev.gcs.core.domain.route.upload.RouteUploadRepository
 import com.owindev.gcs.core.domain.telemetry.GroundPositionRule
 import com.owindev.gcs.core.domain.telemetry.LandedRule
 import com.owindev.gcs.core.domain.telemetry.StalenessRule
@@ -39,11 +41,14 @@ import com.owindev.gcs.data.vehicle.command.CommandRoutes
 import com.owindev.gcs.data.vehicle.command.DefaultCommandRepository
 import com.owindev.gcs.data.vehicle.command.PreflightGate
 import com.owindev.gcs.data.vehicle.command.PreflightVeto
+import com.owindev.gcs.data.vehicle.command.UploadAdmission
 import com.owindev.gcs.data.vehicle.link.DefaultLinkRepository
 import com.owindev.gcs.data.vehicle.link.DefaultUplinkRepository
 import com.owindev.gcs.data.vehicle.link.LinkSession
 import com.owindev.gcs.data.vehicle.message.DefaultMessageRepository
 import com.owindev.gcs.data.vehicle.message.MessageStore
+import com.owindev.gcs.data.vehicle.mission.DefaultRouteUploadRepository
+import com.owindev.gcs.data.vehicle.mission.MissionUploadRunner
 import com.owindev.gcs.data.vehicle.parameter.DefaultBatteryThresholdRepository
 import com.owindev.gcs.data.vehicle.recording.DefaultRecordingRepository
 import com.owindev.gcs.data.vehicle.recording.FlightRecorder
@@ -121,6 +126,12 @@ abstract class VehicleDataModule {
     internal abstract fun bindLiveSource(transport: UdpTransport): DatagramSource
 
     @Binds
+    internal abstract fun bindRouteUploadRepository(impl: DefaultRouteUploadRepository): RouteUploadRepository
+
+    @Binds
+    internal abstract fun bindUploadAdmission(impl: DefaultCommandRepository): UploadAdmission
+
+    @Binds
     internal abstract fun bindTimeSource(clock: PipelineClock): TimeSource.WithComparableMarks
 
     // One provider per object of a pure Kotlin module, each where its configuration is decided.
@@ -149,6 +160,18 @@ abstract class VehicleDataModule {
         /** The device's own time, for what a paused replay must not stop (REQ-037). */
         @Provides
         fun provideDeviceClock(): DeviceClock = DeviceClock(ElapsedRealtimeTimeSource)
+
+        /**
+         * On the pipeline's clock, the one home's arrival is marked on, so a verdict's judgedAt and home's mark compare
+         * (REQ-055, ADR 0010).
+         */
+        @Provides
+        fun provideRouteValidator(timeSource: TimeSource.WithComparableMarks): RouteValidator =
+            RouteValidator(timeSource)
+
+        /** The upload's waits on the dispatcher's clock, monotonic as delay is (ADR 0010). */
+        @Provides
+        internal fun provideMissionUploadRunner(): MissionUploadRunner = MissionUploadRunner(TimeSource.Monotonic)
 
         /** REQ-017's default timeout (3 s); change it here to configure the link-loss watchdog. */
         @Provides

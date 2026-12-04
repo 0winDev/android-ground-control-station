@@ -328,6 +328,8 @@ private fun NotSentReason.text(otherPending: Boolean): Int = when (this) {
     NotSentReason.VehicleStateStale -> R.string.hud_not_sent_vehicle_state_stale
     NotSentReason.RouteNotValid -> R.string.hud_not_sent_route_not_valid
     NotSentReason.HomeMoved -> R.string.hud_not_sent_home_moved
+    NotSentReason.StoppedByOperator -> R.string.hud_not_sent_stopped_by_operator
+    NotSentReason.UploadRunning -> R.string.hud_not_sent_upload_running
     NotSentReason.AltitudeOutOfRange -> R.string.hud_not_sent_altitude
     NotSentReason.Busy -> if (otherPending) R.string.hud_not_sent_busy else R.string.hud_not_sent_late_window
     NotSentReason.SendFailed -> R.string.hud_not_sent_send_failed

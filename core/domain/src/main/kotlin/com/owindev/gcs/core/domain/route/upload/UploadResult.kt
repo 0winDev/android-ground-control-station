@@ -1,5 +1,6 @@
 package com.owindev.gcs.core.domain.route.upload
 
+import com.owindev.gcs.core.domain.route.RouteVerdict
 import com.owindev.gcs.core.domain.vehicle.command.NotSentReason
 
 /**
@@ -115,4 +116,7 @@ sealed interface UploadNotSentReason {
 
     /** The sender's checks refused the first count (#152). */
     data class Refused(val reason: NotSentReason) : UploadNotSentReason
+
+    /** The route was not valid against the vehicle's home when the upload was asked for (REQ-055). */
+    data class NotValid(val verdict: RouteVerdict) : UploadNotSentReason
 }

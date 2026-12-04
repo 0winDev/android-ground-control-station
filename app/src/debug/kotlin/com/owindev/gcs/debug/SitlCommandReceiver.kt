@@ -6,6 +6,11 @@ import android.content.Intent
 import android.util.Log
 import com.owindev.gcs.core.domain.preflight.PreflightAcknowledgements
 import com.owindev.gcs.core.domain.preflight.PreflightRepository
+import com.owindev.gcs.core.domain.route.Route
+import com.owindev.gcs.core.domain.route.RouteItem
+import com.owindev.gcs.core.domain.route.upload.RouteUploadRepository
+import com.owindev.gcs.core.domain.telemetry.Home
+import com.owindev.gcs.core.domain.telemetry.TelemetryRepository
 import com.owindev.gcs.core.domain.vehicle.SystemId
 import com.owindev.gcs.core.domain.vehicle.command.CommandKey
 import com.owindev.gcs.core.domain.vehicle.command.CommandRepository
@@ -14,9 +19,15 @@ import com.owindev.gcs.core.domain.vehicle.command.TakeOffAltitudeRule
 import com.owindev.gcs.data.vehicle.di.ApplicationScope
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Sends one command from adb for the SITL check, through the same [CommandRepository] and vetoes as the app; the
@@ -29,6 +40,10 @@ import kotlinx.coroutines.launch
  * A take off is `--es command takeoff --ef altitude 10`; without `--ef altitude` it goes to the rule's default. An
  * arm acknowledges nothing unless `--ez acknowledgeAmbers true` acknowledges every amber pre-flight item of the check
  * judged now, as the operator would on the checklist (#106); red items still refuse it.
+ *
+ * `--es command upload` uploads a route through the [RouteUploadRepository] (#152): a take off to 10 m, five
+ * waypoints (or `--ei waypoints <n>`) 30 m around the vehicle's home at 20 m, then RTL; `--es command stop-upload`
+ * stops it as the operator.
  */
 @AndroidEntryPoint
 class SitlCommandReceiver : BroadcastReceiver() {
@@ -43,13 +58,19 @@ class SitlCommandReceiver : BroadcastReceiver() {
     lateinit var preflight: PreflightRepository
 
     @Inject
+    lateinit var uploads: RouteUploadRepository
+
+    @Inject
+    lateinit var telemetry: TelemetryRepository
+
+    @Inject
     @ApplicationScope
     lateinit var scope: CoroutineScope
 
     override fun onReceive(context: Context, intent: Intent) {
         val command = intent.getStringExtra(EXTRA_COMMAND)
         val systemId = intent.getIntExtra(EXTRA_SYSTEM_ID, NO_SYSTEM_ID)
-        val send: (suspend (CommandKey) -> CommandResult)? = when (command) {
+        val send: (suspend (CommandKey) -> CommandResult?)? = when (command) {
             "arm" -> { key ->
                 commands.arm(key, acknowledgementsFor(key.systemId, intent.getBooleanExtra(EXTRA_ACKNOWLEDGE, false)))
             }
@@ -62,10 +83,29 @@ class SitlCommandReceiver : BroadcastReceiver() {
                 commands.takeOff(key, intent.getFloatExtra(EXTRA_ALTITUDE, altitudeRule.defaultMetres))
             }
 
+            "upload" -> { key ->
+                val home = withTimeoutOrNull(HOME_WAIT) {
+                    telemetry.activeTelemetry.first { it?.home != null }
+                }?.home?.value
+                val waypoints = intent.getIntExtra(EXTRA_WAYPOINTS, WAYPOINTS).coerceIn(WAYPOINT_RANGE)
+                // Not awaited: the system delivers the next broadcast, a stop-upload, only once this one finishes.
+                home?.let { scope.launch { uploads.upload(key, routeAround(it, waypoints)) } }
+                    ?: Log.w(TAG, "No home to build the route around")
+                null
+            }
+
+            "stop-upload" -> { _ ->
+                uploads.stop()
+                null
+            }
+
             else -> null
         }
         if (send == null || systemId !in SYSTEM_IDS) {
-            Log.w(TAG, "Expected --es $EXTRA_COMMAND arm|rtl|land|takeoff --ei $EXTRA_SYSTEM_ID 1..255")
+            Log.w(
+                TAG,
+                "Expected --es $EXTRA_COMMAND arm|rtl|land|takeoff|upload|stop-upload --ei $EXTRA_SYSTEM_ID 1..255",
+            )
             return
         }
         val broadcast = goAsync()
@@ -91,12 +131,37 @@ class SitlCommandReceiver : BroadcastReceiver() {
         }
     }
 
+    /** Five waypoints on a circle around [home], each leg well inside REQ-055's 500 m geofence. */
+    private fun routeAround(home: Home, count: Int): Route {
+        val metresPerDegreeLongitude = METRES_PER_DEGREE * cos(Math.toRadians(home.latitude))
+        val waypoints = List(count) { index ->
+            val bearing = 2 * PI * index / count
+            RouteItem.Waypoint(
+                latitude = home.latitude + RADIUS_METRES * cos(bearing) / METRES_PER_DEGREE,
+                longitude = home.longitude + RADIUS_METRES * sin(bearing) / metresPerDegreeLongitude,
+                altitudeMetres = WAYPOINT_ALTITUDE_METRES,
+                holdSeconds = 0.0,
+            )
+        }
+        return Route(listOf(RouteItem.TakeOff(TAKE_OFF_METRES)) + waypoints + RouteItem.ReturnToLaunch)
+    }
+
     private companion object {
         const val TAG = "SitlCommandReceiver"
+        const val WAYPOINTS = 5
+
+        /** A take off and an RTL besides them make REQ-055's 160 items at most. */
+        val WAYPOINT_RANGE = 1..158
+        const val RADIUS_METRES = 30.0
+        const val TAKE_OFF_METRES = 10.0
+        const val WAYPOINT_ALTITUDE_METRES = 20.0
+        const val METRES_PER_DEGREE = 111_320.0
+        val HOME_WAIT = 3.seconds
         const val EXTRA_COMMAND = "command"
         const val EXTRA_SYSTEM_ID = "systemId"
         const val EXTRA_ALTITUDE = "altitude"
         const val EXTRA_ACKNOWLEDGE = "acknowledgeAmbers"
+        const val EXTRA_WAYPOINTS = "waypoints"
         const val NO_SYSTEM_ID = 0
         const val NO_CONNECTION = -1L
         val SYSTEM_IDS = 1..255

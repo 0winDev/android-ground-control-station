@@ -163,10 +163,14 @@ keeping the running wait.
   before MISSION_COUNT and before every item: not a replay, the active system ID, not LOST, the route the upload
   started on (REQ-043), the key it was confirmed on (REQ-050), a live HEARTBEAT under 1.5 s old showing the
   vehicle disarmed (an older one says nothing: ArduCopter stays ON_GROUND once armed, so only the HEARTBEAT shows an
-  arm), a fresh ON_GROUND (REQ-052), and the route judged valid again (REQ-055) against a fresh home equal in value
-  to the one it was first judged on: home arrives about once a second, so its arrival is never compared. Before a
-  clear only the first four: a clear is still worth sending after a route edit, an arm or a take off, since it
-  removes a partial mission. The plan, the gates and the clear all come from one record of the confirmed upload, so
+  arm). Before the first count only, a fresh ON_GROUND (REQ-052) and the route judged valid again (REQ-055) against a
+  fresh home equal in value to the one it was first judged on (home arrives about once a second, so its arrival is
+  never compared); before each item and a count sent again, the vehicle's last live home still that value. While it receives a mission,
+  ArduCopter slows EXTENDED_SYS_STATE from 4 Hz to about one a second and HOME_POSITION to one in 4 s (measured in
+  SITL, #152) while HEARTBEAT keeps 1 Hz. The route is a fixed copy, so only another home can judge it otherwise, and
+  a vehicle on the ground can neither leave it nor move its home by arming without a HEARTBEAT showing the arm. Before a
+  clear only the first five, the key included: a clear is still worth sending after a route edit, an arm or a take
+  off, since it removes a partial mission, but not after a key change, which a stop during the upload can precede. The plan, the gates and the clear all come from one record of the confirmed upload, so
   what is judged is what is sent, to the system ID and address it names.
 - **A clear stop.** A stop from the sender ends the upload in every state but the clear, which ends only on a stop
   that makes it unsafe or pointless: the link lost, a replay, the session ending, another active vehicle, the route

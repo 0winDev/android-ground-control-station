@@ -242,6 +242,8 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - ArduPilot ignores a GCS's MISSION_ACK and refuses a download while receiving: outwait its 8 s before a result (#151).
 - An item sent twice after a refusal draws a late ERROR for the mission: a clear's refusal waits for an ACCEPTED (#165).
 - ArduPilot refuses a clear during another system's upload with DENIED, then ERROR: keep the first refusal (#165).
+- Receiving a mission, ArduCopter sends ON_GROUND at 1 Hz and home every 4 s: gate the items on HEARTBEAT (#152).
+- An uplink cut mid-upload ends as the vehicle's OPERATION_CANCELLED over the live downlink, not as no answer (#152).
 
 **Test data and references**
 - Edge-case frames, expected LENs and MGRS letters come from pymavlink and reference tools, not by hand (#9, #37, #40).
@@ -296,6 +298,7 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - A request kept after its sheet hid comes back when its command does: drop it the first time it cannot show (#104).
 - NaN fails every comparison: write a limit as what is allowed (`in`, `<=`), so NaN and ±∞ fall outside (#150).
 - A clear of `mission_type` 255 also removes the fence and rally points: name the mission, 0, and test that it does (#165).
+- A stop during a transfer comes before its clear, 9 s later: a clear's own gate checks the key too (#152).
 
 **SITL and QGroundControl**
 - Mission Planner's simulator on Windows is enough; QGroundControl connects to SITL directly on TCP 5762 (#5).
@@ -314,6 +317,8 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - A receiver's own app passes its permission: prove the guard from another UID or by the installed manifest (#98).
 - To capture what QGroundControl sends, point the relay's `--app` at its UDP 14550 and turn its TCP link off (#148).
 - QGroundControl 5.0.8 clears the vehicle only from Plan > File > Vehicle > Clear; other clears empty the editor (#165).
+- Inject link loss at random, never periodically: a 1 s period locks onto 1 Hz HEARTBEATs and requests (#152).
+- A reader of a growing .tlog can stop at a partial record, then match an old one: filter by its own start (#152).
 
 **Emulator, Windows and tooling**
 - `adb emu redir` rules die with the emulator and stale ones keep feeding it: run `adb emu redir list` first (#13, #14).
@@ -340,8 +345,10 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - A screen holding MapLibre content needs `@UiComposable`, or callers get MapLibre's applier (#73).
 - Never `--no-verify` a split commit: the hooks check the files as staged (#73).
 - A mutant whose pattern ktlint rewrapped never applies: a mutation script reports every pattern it did not find (#151).
-- A Windows `subprocess` timeout waits on grandchildren's pipes: kill a mutant's process tree with `taskkill /T` (#165, #152).
+- A Windows `subprocess` timeout waits on grandchildren's pipes: kill a mutant's tree with `taskkill /T` (#165, #152).
 - No coroutine timeout stops a loop that never suspends: guard a test that could hang with `@Timeout(SEPARATE_THREAD)` (#165).
 - detekt counts a file's top-level functions too: split a file by what its functions do, not by moving them out (#165).
 - OSM's attribution may fold into a button only after it has shown (5 s or a gesture): never start it folded (#138).
 - `input motionevent` gives each event its own down time, so no gesture is held: use root `sendevent` on the emulator (#103).
+- `git worktree remove` fails on a build's long paths and leaves the folder: empty it with `robocopy /MIR` (#152).
+- A receiver holding `goAsync()` delays the app's next broadcast until it finishes: never await a long job in it (#152).

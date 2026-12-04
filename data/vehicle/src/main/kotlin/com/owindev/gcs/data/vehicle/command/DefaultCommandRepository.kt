@@ -28,6 +28,8 @@ import kotlinx.coroutines.launch
  * Each command runs in the application [scope], so cancelling its caller never stops it or its retries. Results are
  * logged with the system ID, never the vehicle's address (MASVS-PRIVACY).
  */
+// One function per command, plus the upload admission: it decides under the same lock, so it cannot move out.
+@Suppress("TooManyFunctions")
 @Singleton
 internal class DefaultCommandRepository @Inject constructor(
     private val exchange: CommandExchange,
@@ -36,7 +38,8 @@ internal class DefaultCommandRepository @Inject constructor(
     private val routes: CommandKeys,
     private val preflight: PreflightVeto,
     @param:ApplicationScope private val scope: CoroutineScope,
-) : CommandRepository {
+) : CommandRepository,
+    UploadAdmission {
 
     private val lock = Any()
 
@@ -48,6 +51,12 @@ internal class DefaultCommandRepository @Inject constructor(
      * command, to its request or that take off's own token; guarded by [lock].
      */
     private val lateWindows = mutableMapOf<VehicleCommand, Any>()
+
+    /** The running upload's token; guarded by [lock]. */
+    private var upload: Any? = null
+
+    /** The upload whose clear left without answer moments ago; guarded by [lock]. */
+    private var clearWindow: Any? = null
 
     override val commandKey: StateFlow<CommandKey?> = routes.commandKey
 
@@ -89,10 +98,11 @@ internal class DefaultCommandRepository @Inject constructor(
         request.job = scope.launch(start = CoroutineStart.LAZY) { run(request) }
         request.job.invokeOnCompletion { cause -> if (cause != null) request.result.completeExceptionally(cause) }
         when (val admission = synchronized(lock) { admit(request) }) {
-            Admission.Refused -> {
+            is Admission.Refused -> {
                 request.job.cancel()
-                report(request.systemId, request.command, CommandResult.NotSent(NotSentReason.Busy))
-                return CommandResult.NotSent(NotSentReason.Busy)
+                val result = CommandResult.NotSent(admission.reason)
+                report(request.systemId, request.command, result)
+                return result
             }
 
             is Admission.Admitted -> admission.superseded?.let { superseded ->
@@ -116,7 +126,12 @@ internal class DefaultCommandRepository @Inject constructor(
     private fun admit(request: Request): Admission {
         val current = active
         val supersedes = current == null || (request.command in INTERRUPTERS && current.command in INTERRUPTIBLE)
-        if (request.command in lateWindows || !supersedes) return Admission.Refused
+        val refusal = when {
+            upload != null && request.command !in INTERRUPTERS -> NotSentReason.UploadRunning
+            request.command in lateWindows || !supersedes -> NotSentReason.Busy
+            else -> null
+        }
+        if (refusal != null) return Admission.Refused(refusal)
         active = request
         mutablePending.value = null
         // A take off's late answer could otherwise answer the next take off while it climbs: its window outlives it.
@@ -150,6 +165,24 @@ internal class DefaultCommandRepository @Inject constructor(
         }
     }
 
+    override fun admitUpload(): Any? = synchronized(lock) {
+        val free = active == null && lateWindows.isEmpty() && upload == null && clearWindow == null
+        if (free) Any().also { upload = it } else null
+    }
+
+    override fun uploadEnded(token: Any, clearUnanswered: Boolean) {
+        synchronized(lock) {
+            if (upload === token) upload = null
+            if (clearUnanswered) clearWindow = token
+        }
+        if (clearUnanswered) {
+            scope.launch {
+                delay(CommandExchange.LATE_WINDOW)
+                synchronized(lock) { if (clearWindow === token) clearWindow = null }
+            }
+        }
+    }
+
     private fun finish(request: Request, result: CommandResult) {
         synchronized(lock) {
             if (active !== request) return
@@ -159,11 +192,6 @@ internal class DefaultCommandRepository @Inject constructor(
         }
         request.result.complete(result)
         report(request.systemId, request.command, result)
-    }
-
-    private fun report(systemId: SystemId, command: VehicleCommand, result: CommandResult) {
-        val line = "$command to system ${systemId.value}: $result"
-        if (result == CommandResult.Accepted) Log.i(TAG, line) else Log.w(TAG, line)
     }
 
     /** One command from [submit] to its result; [job] is set before anyone else sees it. */
@@ -180,14 +208,12 @@ internal class DefaultCommandRepository @Inject constructor(
     }
 
     private sealed interface Admission {
-        data object Refused : Admission
+        data class Refused(val reason: NotSentReason) : Admission
 
         data class Admitted(val superseded: Request?, val heldWindow: Any?) : Admission
     }
 
     private companion object {
-        const val TAG = "CommandRepository"
-
         /** RTL and land supersede RTL, land and take off, even while the vehicle works on it; arm never (ADR 0008). */
         val INTERRUPTERS = setOf(VehicleCommand.RETURN_TO_LAUNCH, VehicleCommand.LAND)
         val INTERRUPTIBLE = INTERRUPTERS + VehicleCommand.TAKE_OFF
@@ -197,4 +223,11 @@ internal class DefaultCommandRepository @Inject constructor(
             get() = this is CommandResult.NoAnswer ||
                 (this is CommandResult.ModeNotChanged && modeChange is CommandResult.NoAnswer)
     }
+}
+
+private const val TAG = "CommandRepository"
+
+private fun report(systemId: SystemId, command: VehicleCommand, result: CommandResult) {
+    val line = "$command to system ${systemId.value}: $result"
+    if (result == CommandResult.Accepted) Log.i(TAG, line) else Log.w(TAG, line)
 }

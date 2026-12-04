@@ -48,6 +48,7 @@ import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TestTimeSource
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -62,6 +63,7 @@ import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.amshove.kluent.shouldBeEmpty
 import org.amshove.kluent.shouldBeEqualTo
+import org.amshove.kluent.shouldNotBeNull
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
@@ -1477,6 +1479,91 @@ class DefaultCommandRepositoryTest {
         }
     }
 
+    @Tag("REQ-057")
+    @Test
+    fun `GIVEN an upload running WHEN arming or taking off THEN neither is sent and the upload is the reason`() =
+        testScope.runTest {
+            vehicleAnswers { command -> ack(MAV_RESULT_ACCEPTED, command.command) }
+            repository.admitUpload()
+
+            val result = listOf(repository.arm(KEY, NO_ACKNOWLEDGEMENTS), repository.takeOff(KEY, altitudeMetres = 10f))
+
+            result shouldBeEqualTo List(2) { CommandResult.NotSent(NotSentReason.UploadRunning) }
+            sent.shouldBeEmpty()
+        }
+
+    @Tag("REQ-057")
+    @Test
+    fun `GIVEN an upload running WHEN sending an RTL and a land THEN both go, never waiting for it`() =
+        testScope.runTest {
+            vehicleAnswers { command -> ack(MAV_RESULT_ACCEPTED, command.command) }
+            repository.admitUpload()
+
+            val result = listOf(repository.returnToLaunch(KEY), repository.land(KEY))
+
+            result shouldBeEqualTo List(2) { CommandResult.Accepted }
+        }
+
+    @Tag("REQ-057")
+    @Test
+    fun `GIVEN an RTL waiting for its answer WHEN an upload asks to start THEN it is not admitted`() =
+        testScope.runTest {
+            vehicleAnswers { null }
+            async(start = CoroutineStart.UNDISPATCHED) { repository.returnToLaunch(KEY) }
+
+            val result = repository.admitUpload()
+
+            result shouldBeEqualTo null
+        }
+
+    @Tag("REQ-057")
+    @Test
+    fun `GIVEN an RTL left without answer moments ago WHEN an upload asks to start THEN it is not admitted`() =
+        testScope.runTest {
+            vehicleAnswers { null }
+            repository.returnToLaunch(KEY)
+
+            val result = repository.admitUpload()
+
+            result shouldBeEqualTo null
+        }
+
+    @Tag("REQ-057")
+    @Test
+    fun `GIVEN an upload running WHEN another asks to start THEN it is not admitted`() = testScope.runTest {
+        repository.admitUpload()
+
+        val result = repository.admitUpload()
+
+        result shouldBeEqualTo null
+    }
+
+    @Tag("REQ-057")
+    @Test
+    fun `GIVEN an upload ended with its clear answered WHEN the next asks to start THEN it is admitted at once`() =
+        testScope.runTest {
+            repository.uploadEnded(checkNotNull(repository.admitUpload()), clearUnanswered = false)
+
+            val result = repository.admitUpload()
+
+            result.shouldNotBeNull()
+        }
+
+    @Tag("REQ-057")
+    @Test
+    fun `GIVEN an upload whose clear had no answer WHEN the next asks within 1,5 s and after THEN only after`() =
+        testScope.runTest {
+            repository.uploadEnded(checkNotNull(repository.admitUpload()), clearUnanswered = true)
+            delay(CommandExchange.LATE_WINDOW - ONE_MILLISECOND)
+            val within = repository.admitUpload()
+            delay(ONE_MILLISECOND)
+
+            val result = within to repository.admitUpload()
+
+            result.first shouldBeEqualTo null
+            result.second.shouldNotBeNull()
+        }
+
     private fun vehicle(mode: FlightMode, armed: Boolean) = Vehicle(
         state = VehicleState(SYSTEM, VehicleType.COPTER, mode, armed),
         link = VehicleLink.CONNECTED,
@@ -1619,6 +1706,7 @@ class DefaultCommandRepositoryTest {
         const val WITHIN_ARM_LATE_WINDOW = 5_000L
         const val PAST_ARM_LATE_WINDOW = 10_500L
         const val LONG_AFTER = 20_000L
+        val ONE_MILLISECOND = 1.milliseconds
         const val HEARTBEAT_DELAY = 1_000L
         const val TELEMETRY_PERIOD = 100L
         const val GUIDED_CONFIRM_TIMEOUT = 2_500L
