@@ -217,6 +217,9 @@
     <string name="hud_not_sent_key_changed">el dron o su enlace cambiaron</string>
     <string name="hud_not_sent_not_armed">no está armado</string>
     <string name="hud_not_sent_not_landed">no consta que esté en tierra</string>
+    <string name="hud_not_sent_armed">está armado</string>
+    <string name="hud_not_sent_route_not_valid">la ruta de vuelo no es válida</string>
+    <string name="hud_not_sent_home_moved">el home del dron se movió</string>
     <string name="hud_not_sent_altitude">altura fuera de rango</string>
     <string name="hud_not_sent_busy">otra orden está pendiente</string>
     <string name="hud_not_sent_send_failed">este dispositivo no pudo enviarla</string>

@@ -76,6 +76,15 @@ sealed interface NotSentReason {
     /** A take off for a vehicle not known to be on the ground, by its landed state and its position both. */
     data object NotLanded : NotSentReason
 
+    /** An upload to a vehicle whose HEARTBEAT does not show it disarmed (REQ-057). */
+    data object Armed : NotSentReason
+
+    /** An upload whose flight route is no longer valid against the vehicle's home now (REQ-055, REQ-057). */
+    data object RouteNotValid : NotSentReason
+
+    /** An upload whose vehicle's home is no longer the one its route was judged on (REQ-057). */
+    data object HomeMoved : NotSentReason
+
     /** A take off altitude outside [TakeOffAltitudeRule]'s range. */
     data object AltitudeOutOfRange : NotSentReason
 

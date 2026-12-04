@@ -9,8 +9,8 @@ sealed interface RouteVerdict {
 
     /**
      * Valid against [home], as received, when judged at [judgedAt]. It holds only for the send it gates: the upload
-     * (#152) and the start (#155) judge again under the sender's lock and send only while the vehicle's home is still
-     * [home], the same value with the same arrival.
+     * (#152) and the start (#155) judge again under the sender's lock and send only while the vehicle's fresh home is
+     * still [home]'s value; home arrives about once a second, so its arrival is never compared.
      */
     data class Valid(val home: Timed<Home>, val judgedAt: ComparableTimeMark) : RouteVerdict
 
