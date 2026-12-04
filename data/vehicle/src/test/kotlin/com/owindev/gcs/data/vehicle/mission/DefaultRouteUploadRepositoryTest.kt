@@ -275,6 +275,54 @@ internal class DefaultRouteUploadRepositoryTest {
             sent.shouldBeEmpty()
         }
 
+    @Test
+    fun `GIVEN the operator stops before the upload's job has run WHEN it runs THEN nothing leaves`() =
+        testScope.runTest {
+            val upload = async(start = CoroutineStart.UNDISPATCHED) { repository.upload(KEY, ROUTE) }
+            repository.stop()
+
+            val result = upload.await()
+
+            result shouldBeEqualTo UploadResult.NotSent(UploadNotSentReason.Refused(NotSentReason.StoppedByOperator))
+            sent.shouldBeEmpty()
+        }
+
+    @Tag("REQ-052")
+    @Test
+    fun `GIVEN a count that arrived but went unanswered WHEN sent again with streams slowed THEN it goes on`() =
+        testScope.runTest {
+            var counts = 0
+            answer = { message ->
+                when {
+                    message is MissionCount && counts++ == 0 -> null.also { slowedByTransfer = true }
+                    else -> vehicleUploads(message)
+                }
+            }
+
+            val result = repository.upload(KEY, ROUTE)
+
+            result shouldBeEqualTo UploadResult.Accepted
+            sent shouldBeEqualTo listOf<MavlinkMessage>(COUNT, COUNT) + PLAN_ITEMS
+        }
+
+    @Tag("REQ-051")
+    @Test
+    fun `GIVEN the route held after the count WHEN the vehicle asks from its address THEN the request is dropped`() =
+        testScope.runTest {
+            answer = { message ->
+                if (message is MissionCount) route = CommandRoute.Closed(NotSentReason.RouteChanged)
+                vehicleUploads(message)
+            }
+
+            val result = repository.upload(KEY, ROUTE)
+
+            result shouldBeEqualTo UploadResult.NoAnswer(
+                stoppedBy = NotSentReason.RouteChanged,
+                vehicleMayHold = OnBoardMission.PreviousCut(count = 4),
+                clear = MissionClear.NotSent(NotSentReason.RouteChanged),
+            )
+        }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("strangers")
     fun `GIVEN requests that are not this upload's WHEN uploading THEN none is answered`(request: ReceivedMessage) =

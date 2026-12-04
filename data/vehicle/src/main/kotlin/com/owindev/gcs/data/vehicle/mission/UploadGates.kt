@@ -69,8 +69,12 @@ internal class UploadGates @Inject constructor(
     fun itemRoute(upload: GatedUpload): CommandRoute {
         val route = disarmedRoute(upload)
         if (route !is CommandRoute.Open) return route
-        val known = telemetry.telemetry.value[upload.key.systemId]?.takeIf { it.origin == DataOrigin.LIVE }
-        return if (known?.home?.value == upload.home) route else CommandRoute.Closed(NotSentReason.HomeMoved)
+        val home = telemetry.telemetry.value[upload.key.systemId]?.takeIf { it.origin == DataOrigin.LIVE }?.home?.value
+        return when (home) {
+            null -> CommandRoute.Closed(NotSentReason.VehicleStateStale)
+            upload.home -> route
+            else -> CommandRoute.Closed(NotSentReason.HomeMoved)
+        }
     }
 
     /** The link's gates, the key, and a live HEARTBEAT under [MAX_HEARTBEAT_AGE] showing the vehicle disarmed. */

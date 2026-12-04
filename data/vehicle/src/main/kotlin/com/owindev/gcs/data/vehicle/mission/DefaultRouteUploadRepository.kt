@@ -66,18 +66,22 @@ internal class DefaultRouteUploadRepository @Inject constructor(
 
     private val lock = Any()
 
-    /** The running upload's inputs, for the operator's stop; guarded by [lock]. */
-    private var running: Channel<UploadInput>? = null
+    /** The running upload, published when it is admitted, before its job starts; guarded by [lock]. */
+    private var running: Running? = null
 
     override suspend fun upload(key: CommandKey, route: Route): UploadResult = when (val start = admit(key, route)) {
         is Start.Refused -> UploadResult.NotSent(start.reason).also { report(key, it) }
 
         // In the application scope, so the admission is released and the result logged even if the caller is gone.
-        is Start.Admitted -> scope.async { runAdmitted(start) }.await()
+        is Start.Admitted -> scope.async { runAdmitted(start.running) }.await()
     }
 
+    /** No count or item leaves after it, a stop already queued included; a clear the upload needs still does. */
     override fun stop() {
-        synchronized(lock) { running }?.trySend(UploadInput.Stop(NotSentReason.StoppedByOperator))
+        synchronized(lock) { running }?.let { upload ->
+            upload.stopped = true
+            upload.inputs.trySend(UploadInput.Stop(NotSentReason.StoppedByOperator))
+        }
     }
 
     /** Judged, routed, planned and admitted now, or why not, in that order. */
@@ -95,21 +99,20 @@ internal class DefaultRouteUploadRepository @Inject constructor(
 
             upload == null || plan == null -> Start.Refused(UploadNotSentReason.InvalidPlan)
 
-            else -> admission.admitUpload()?.let { Start.Admitted(upload, plan, it) }
-                ?: Start.Refused(UploadNotSentReason.Refused(NotSentReason.Busy))
+            else -> admission.admitUpload()?.let { token ->
+                Start.Admitted(Running(upload, plan, token).also { synchronized(lock) { running = it } })
+            } ?: Start.Refused(UploadNotSentReason.Refused(NotSentReason.Busy))
         }
     }
 
-    private suspend fun runAdmitted(start: Start.Admitted): UploadResult {
-        val inputs = Channel<UploadInput>(Channel.UNLIMITED)
-        synchronized(lock) { running = inputs }
+    private suspend fun runAdmitted(upload: Running): UploadResult {
         var result: UploadResult? = null
         try {
-            return run(start.upload, start.plan, inputs).also { result = it }
+            return run(upload).also { result = it }
         } finally {
-            synchronized(lock) { if (running === inputs) running = null }
-            admission.uploadEnded(start.token, clearUnanswered = result?.clear is MissionClear.NoAnswer)
-            result?.let { report(start.upload.key, it) }
+            synchronized(lock) { if (running === upload) running = null }
+            admission.uploadEnded(upload.token, clearUnanswered = result?.clear is MissionClear.NoAnswer)
+            result?.let { report(upload.gated.key, it) }
         }
     }
 
@@ -117,19 +120,19 @@ internal class DefaultRouteUploadRepository @Inject constructor(
      * Inputs are never closed: a stop the clear keeps waiting through must still let its MISSION_ACK arrive, and once
      * the session ends nothing of it does.
      */
-    private suspend fun run(upload: GatedUpload, plan: MissionUploadPlan, inputs: Channel<UploadInput>): UploadResult =
-        coroutineScope {
-            val current = session.session.value
-            launch(start = CoroutineStart.UNDISPATCHED) {
-                session.messages.collect { received ->
-                    if (received.belongsTo(upload, current)) inputs.trySend(UploadInput.Received(received.message))
-                }
+    private suspend fun run(upload: Running): UploadResult = coroutineScope {
+        val current = session.session.value
+        val inputs = upload.inputs
+        launch(start = CoroutineStart.UNDISPATCHED) {
+            session.messages.collect { received ->
+                if (received.belongsTo(upload.gated, current)) inputs.trySend(UploadInput.Received(received.message))
             }
-            stopsOn(upload, current, inputs)
-            val result = runner.run(plan, send = { message -> send(message, upload) }, inputs)
-            coroutineContext.cancelChildren()
-            result
         }
+        stopsOn(upload.gated, current, inputs)
+        val result = runner.run(upload.plan, send = { message -> send(message, upload) }, inputs)
+        coroutineContext.cancelChildren()
+        result
+    }
 
     private fun CoroutineScope.stopsOn(upload: GatedUpload, current: SessionId, inputs: Channel<UploadInput>) {
         launch(start = CoroutineStart.UNDISPATCHED) {
@@ -147,12 +150,20 @@ internal class DefaultRouteUploadRepository @Inject constructor(
         }
     }
 
-    private suspend fun send(message: MavlinkMessage, upload: GatedUpload): UploadSend {
+    /**
+     * Only the first count needs the landed state and the full judgement: once it may have reached the vehicle,
+     * ArduCopter slows both streams, so a count sent again passes the items' gates. A stop is read under the sender's
+     * lock, so no count or item leaves after it.
+     */
+    private suspend fun send(message: MavlinkMessage, upload: Running): UploadSend {
+        val firstCount = message is MissionCount && upload.countsAsked++ == 0
+        val gated = upload.gated
         val sent = sender.sendMission(message) {
-            when (message) {
-                is MissionCount -> gates.countRoute(upload)
-                is MissionClearAll -> gates.clearRoute(upload)
-                else -> gates.itemRoute(upload)
+            when {
+                message is MissionClearAll -> gates.clearRoute(gated)
+                upload.stopped -> CommandRoute.Closed(NotSentReason.StoppedByOperator)
+                firstCount -> gates.countRoute(gated)
+                else -> gates.itemRoute(gated)
             }
         }
         return when (sent) {
@@ -200,8 +211,19 @@ internal class DefaultRouteUploadRepository @Inject constructor(
         if (result == UploadResult.Accepted) Log.i(TAG, line) else Log.w(TAG, line)
     }
 
+    /** One admitted upload: what was confirmed, its plan, its admission and its inputs. */
+    private class Running(val gated: GatedUpload, val plan: MissionUploadPlan, val token: Any) {
+        val inputs = Channel<UploadInput>(Channel.UNLIMITED)
+
+        @Volatile
+        var stopped = false
+
+        /** Touched only by the upload's own runner. */
+        var countsAsked = 0
+    }
+
     private sealed interface Start {
-        data class Admitted(val upload: GatedUpload, val plan: MissionUploadPlan, val token: Any) : Start
+        data class Admitted(val running: Running) : Start
 
         data class Refused(val reason: UploadNotSentReason) : Start
     }

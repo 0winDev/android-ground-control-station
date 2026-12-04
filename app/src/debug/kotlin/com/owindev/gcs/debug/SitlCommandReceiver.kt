@@ -87,7 +87,7 @@ class SitlCommandReceiver : BroadcastReceiver() {
                 val home = withTimeoutOrNull(HOME_WAIT) {
                     telemetry.activeTelemetry.first { it?.home != null }
                 }?.home?.value
-                val waypoints = intent.getIntExtra(EXTRA_WAYPOINTS, WAYPOINTS)
+                val waypoints = intent.getIntExtra(EXTRA_WAYPOINTS, WAYPOINTS).coerceIn(WAYPOINT_RANGE)
                 // Not awaited: the system delivers the next broadcast, a stop-upload, only once this one finishes.
                 home?.let { scope.launch { uploads.upload(key, routeAround(it, waypoints)) } }
                     ?: Log.w(TAG, "No home to build the route around")
@@ -149,6 +149,9 @@ class SitlCommandReceiver : BroadcastReceiver() {
     private companion object {
         const val TAG = "SitlCommandReceiver"
         const val WAYPOINTS = 5
+
+        /** A take off and an RTL besides them make REQ-055's 160 items at most. */
+        val WAYPOINT_RANGE = 1..158
         const val RADIUS_METRES = 30.0
         const val TAKE_OFF_METRES = 10.0
         const val WAYPOINT_ALTITUDE_METRES = 20.0

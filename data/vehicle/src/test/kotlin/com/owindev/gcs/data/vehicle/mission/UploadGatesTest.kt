@@ -212,7 +212,7 @@ class UploadGatesTest {
 
     @Tag("REQ-055")
     @Test
-    fun `GIVEN home forgotten or from a replay during a transfer WHEN an item is about to leave THEN home moved`() {
+    fun `GIVEN home forgotten or from a replay during a transfer WHEN an item is about to leave THEN state unknown`() {
         val forgotten = telemetryOf(HOME, LandedState.ON_GROUND).copy(home = null)
         val replayed = telemetryOf(HOME, LandedState.ON_GROUND).copy(origin = DataOrigin.REPLAY)
 
@@ -221,7 +221,7 @@ class UploadGatesTest {
             gates.itemRoute(UPLOAD)
         }
 
-        result shouldBeEqualTo List(2) { CommandRoute.Closed(NotSentReason.HomeMoved) }
+        result shouldBeEqualTo List(2) { CommandRoute.Closed(NotSentReason.VehicleStateStale) }
     }
 
     @Tag("REQ-052")
