@@ -2,7 +2,7 @@
 
 - Status: Proposed
 - Date: 2026-11-28
-- Issue: #151, #165 (the clear), #152 (the sender)
+- Issue: #151, #165 (the clear), #152 (the sender), #153 (the read-back)
 
 ## Context
 
@@ -45,6 +45,13 @@ while it receives another system's or component's upload it sends `DENIED` and t
 upload. `clear` truncates to 0, so a download after it counts 0 items, home included, and `present()` is false:
 `ModeAuto::init` refuses AUTO. Each `mission_type` has its own protocol, so a clear of the mission leaves the fence and
 the rally points.
+
+The download (#153, read in master `6034266b5a`, to be confirmed in SITL before it is relied on): the vehicle keeps no
+state of it. `handle_mission_request_list` answers with MISSION_COUNT and `handle_mission_request_int` each item on its
+own, so a read may start at seq 1. While it receives an upload both answer `DENIED`; a seq past the end gets
+MISSION_COUNT and then `INVALID_SEQUENCE`. Altitudes are stored in whole cm, cut (`packet.z * 100.0f` into an integer):
+2.1 m is stored as 209 cm. Holds are stored in whole seconds. No plan id is sent (#149), and "Flight plan
+received" goes only to the channel that uploaded, so another GCS's change is not announced to this one.
 
 QGroundControl waits 1500 ms (`_ackTimeoutMilliseconds`) for each answer and sends the count up to 6 times
 (`_maxRetryCount` 5). If the vehicle then goes silent, QGroundControl fails the upload after 1500 ms.
@@ -189,6 +196,101 @@ keeping the running wait.
   telemetry store share the pipeline's clock that home's arrival is marked on, so a verdict's `judgedAt` and home's
   mark compare.
 
+### Reading the mission back (#153)
+
+The read is a second pure machine in `:data:vehicle`, driven by this GCS, since the vehicle only answers:
+
+```mermaid
+stateDiagram-v2
+    [*] --> AskingCount: send MISSION_REQUEST_LIST (mission_type 0)
+    AskingCount --> AskingCount: 1.5 s, attempt < 3 / ask again
+    AskingCount --> AskingCount: MISSION_ACK error / note the first, keep the wait
+    AskingCount --> AskingCount: MISSION_ITEM_INT / ignore, keep the wait
+    AskingCount --> Read: MISSION_COUNT 0 or 1, empty / send MISSION_ACK
+    AskingCount --> Read: MISSION_COUNT > 161, too long / send MISSION_ACK
+    AskingCount --> AskingItem: MISSION_COUNT 2 to 161 / ask for seq 1
+    AskingCount --> Failed: 1.5 s after attempt 3 (refused if an error was noted, else no answer)
+    AskingCount --> Failed: a request refused by the sender
+    AskingItem --> AskingItem: the item asked for, not the last / ask for the next, attempt 1
+    AskingItem --> AskingItem: 1.5 s, attempt < 3 / ask for it again
+    AskingItem --> AskingItem: MISSION_COUNT with the same count / ignore, keep the wait
+    AskingItem --> AskingItem: MISSION_ITEM_INT of another seq / ignore, keep the wait
+    AskingItem --> Read: the last item / send MISSION_ACK
+    AskingItem --> Failed: MISSION_COUNT with another count (changed meanwhile)
+    AskingItem --> Failed: MISSION_ACK error (refused)
+    AskingItem --> Failed: 1.5 s after attempt 3 (no answer)
+    AskingItem --> Failed: the read limit passed (no answer)
+    AskingItem --> Failed: a request refused by the sender
+    Read --> [*]
+    Failed --> [*]
+```
+
+Any message that matches no arrow of this diagram is ignored and keeps the running wait: one of another
+`mission_type`, MISSION_ACK `ACCEPTED`, a MISSION_REQUEST, telemetry.
+
+- **Home is never asked for.** Item 0 is the vehicle's home, which moves with it and is not part of the route, so a
+  count of 0 (ArduPilot's clear) and of 1 (home only, #165) are both an empty mission.
+- **At most 161 items**, home included, REQ-055's limit: a longer mission cannot be a route of this app, so it is read
+  as too long without asking for its items, and a forged count costs no memory.
+- **Each request: 3 attempts, 1.5 s each**, as a command (ADR 0008). Only the item asked for starts a new wait.
+- **A whole read is bounded**: 4.5 s for the count (every attempt unanswered), then 3 s per item asked for, counted from
+  the first request, so 484.5 s for REQ-055's 160 items. 3 s is the upload's share per item: a link slow enough to need
+  it that still uploaded the route can also read it back. Attempts alone would allow 4.5 s per item, 724.5 s.
+- **An error while asking for the count is only noted**: it can be the late answer of an upload or a clear, so a count
+  within the attempts still wins. While asking for items it ends the read: `DENIED` says another upload is changing the
+  mission, and the items already read may be gone.
+- **The final MISSION_ACK** is the protocol's; ArduPilot does not use it, so the read is complete without it.
+
+When it reads is the repository's:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Unknown: no key
+    Unknown --> Reading: a key / failures = 0
+    Reading --> Reading: a new key or readAgain() / drop the read, failures = 0
+    Reading --> Read: the mission was read
+    Reading --> Retrying: failed, fewer than 5 in a row / failures + 1
+    Retrying --> Reading: 10 s
+    Retrying --> Reading: a new key or readAgain() / failures = 0
+    Reading --> Stopped: the 5th failure in a row on this key
+    Stopped --> Reading: a new key or readAgain() / failures = 0
+    Read --> Reading: a new key or readAgain() / forget the mission, failures = 0
+    Unknown --> Uploading: an upload is admitted
+    Reading --> Uploading: an upload is admitted / drop the read
+    Retrying --> Uploading: an upload is admitted
+    Stopped --> Uploading: an upload is admitted
+    Read --> Uploading: an upload is admitted / forget the mission
+    Uploading --> Uploading: a new key or readAgain() / read once the upload ends
+    Uploading --> Reading: the upload ended, whatever its result / failures = 0
+    Reading --> Unknown: no key
+    Retrying --> Unknown: no key
+    Stopped --> Unknown: no key
+    Read --> Unknown: no key
+    Uploading --> Unknown: the upload ended, no key
+```
+
+- **The mission is known only in `Read`**, for the key it was read on; every other state is "unknown" and never matches.
+  A new key comes with each connection, LOST, reboot and live session (REQ-050), and when the operator accepts the
+  vehicle's new network address (REQ-051); a replay has none. No upload result or clear says what is on board: only a
+  read does.
+- **A failed read is asked for again 10 s later, up to 5 reads in a row** on one key. With no answer at all that is
+  62.5 s, enough for a short fade or for another GCS's upload to end or time out (8 s). Then it stops, so a vehicle that
+  never answers is not asked forever, until `readAgain()`, a new key or the end of an upload. Every new trigger
+  (`readAgain()`, a new key, the end of an upload) sets the count of failures to 0; only the 10 s retry keeps it.
+- **A read and an upload never interleave.** Once an upload is admitted no request leaves, checked under the sender's
+  lock. If a read was running, the upload waits 1.5 s before it listens and sends its count, so that a late MISSION_ACK
+  to the read does not reject it; its gates are checked after that wait. A read does not delay any command.
+- **Gates.** Every request goes through the sender's lock with the link's gates (REQ-043) and the key the read started
+  on; armed or not, since it changes nothing. What reaches the machine is filtered as the upload's is.
+- **What is equal.** Items are compared one by one, home excluded: the same kind, position equal in degrees × 10⁷, hold
+  equal in whole seconds, and altitude compared in whole cm, the route's cut as ArduPilot cuts it (float32 × 100),
+  within ±1 cm. A take off's position and an RTL's fields are not used by ArduCopter and not compared, nor is the RTL's
+  frame, which comes back as 0. Any other item whose altitude is not relative to home is a difference, a LAND included:
+  the waypoint before it reads its frame (`ModeAuto::set_next_wp`). A LAND with a position flies there first, so it is
+  a difference. `param4` is not compared: NaN is sent and comes back as 0, or 1 for LAND.
+- **A read is dated when it starts**: a change made after that may not be in it. The start of a route (#155) reads again
+  and needs a recent one.
+
 ## Alternatives considered
 
 ### QGroundControl's timings (1.5 s for every answer, count sent up to 6 times)
@@ -235,6 +337,12 @@ keeping the running wait.
   of an earlier mission judged against another home.
 - Why not: it stays the fallback when the clear fails, not the plan.
 
+### Read the mission again every 30 s while disarmed
+- Pros: another GCS's change shows by itself.
+- Cons: up to 161 requests each time on a link shared with telemetry and commands, and the mission can still change
+  between the last read and the start.
+- Why not: only a read right before the start protects it, and `readAgain()` gives that.
+
 ## Consequences
 
 - Positive: every upload ends in one result the operator can read, with what the vehicle may hold; the GCS never
@@ -248,4 +356,10 @@ keeping the running wait.
   rejects it or as an `ACCEPTED` of `mission_type` 0 that, arriving after its last item, reads as its success. No
   upload starts for 1.5 s after a clear without answer, and an `ACCEPTED` before the last item is sent is never taken;
   a later one is covered only because the mission is read back before a flight (#153, #155).
-- Follow-ups: reading the mission back and refusing a start on a mission that is not the route (#153, #155).
+- Costs of the read-back: another GCS's change is not seen until the next read; one made between two requests, by a
+  whole upload or a partial write, that leaves at least the items still to be asked for is not seen either and leaves a
+  read mixed from both missions, since the vehicle sends a new count only for a seq past its end. Asking for the count
+  again after the last item would only see a growth, and was left out because the start (#155) reads again right before
+  it opens. An altitude under 2 cm from the route's can read as equal (the cut, then ±1 cm); MISSION_COUNT and
+  MISSION_ITEM_INT are unsigned until v0.6, so forged ones can fake a match.
+- Follow-ups: refusing a start on a mission that is not the route, by a new read (#155).
