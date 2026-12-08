@@ -358,7 +358,8 @@ stateDiagram-v2
   a later one is covered only because the mission is read back before a flight (#153, #155).
 - Costs of the read-back: another GCS's change is not seen until the next read; one made between two requests, by a
   whole upload or a partial write, that leaves at least the items still to be asked for is not seen either and leaves a
-  read mixed from both missions, since the vehicle sends a new count only for a seq past its end; an altitude under 2
-  cm from the route's can read as equal (the cut, then ±1 cm); MISSION_COUNT and MISSION_ITEM_INT are unsigned until
-  v0.6, so forged ones can fake a match.
+  read mixed from both missions, since the vehicle sends a new count only for a seq past its end. Asking for the count
+  again after the last item would only see a growth, and was left out because the start (#155) reads again right before
+  it opens. An altitude under 2 cm from the route's can read as equal (the cut, then ±1 cm); MISSION_COUNT and
+  MISSION_ITEM_INT are unsigned until v0.6, so forged ones can fake a match.
 - Follow-ups: refusing a start on a mission that is not the route, by a new read (#155).
