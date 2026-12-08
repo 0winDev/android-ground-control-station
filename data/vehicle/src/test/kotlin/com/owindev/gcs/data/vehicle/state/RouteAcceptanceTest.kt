@@ -118,6 +118,21 @@ class RouteAcceptanceTest {
         }
 
     @Test
+    fun `GIVEN the route changed WHEN the operator accepts it THEN the published key is the next connection's`() =
+        testScope.runTest {
+            every { transport.datagrams() } returns movedForGood()
+            repository.vehicles.launchIn(backgroundScope)
+            delay(CHANGED)
+            val oldKey = requireNotNull(repository.commandKey.value)
+
+            repository.acceptRoute(offerOnCurrentKey())
+            runCurrent()
+            val result = repository.commandKey.value
+
+            result shouldBeEqualTo oldKey.copy(connection = oldKey.connection + 1)
+        }
+
+    @Test
     fun `GIVEN an offer on a key no longer current WHEN accepting it THEN is outdated`() = testScope.runTest {
         every { transport.datagrams() } returns movedForGood()
         repository.vehicles.launchIn(backgroundScope)
