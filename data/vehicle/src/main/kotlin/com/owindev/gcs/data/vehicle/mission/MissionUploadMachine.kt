@@ -257,7 +257,7 @@ internal class MissionUploadMachine(private val plan: MissionUploadPlan) {
     }
 }
 
-private const val MAV_MISSION_ACCEPTED = 0
+internal const val MAV_MISSION_ACCEPTED = 0
 private const val MAV_MISSION_ERROR = 1
 private const val MAV_MISSION_UNSUPPORTED = 3
 private const val MAV_MISSION_INVALID_SEQUENCE = 13

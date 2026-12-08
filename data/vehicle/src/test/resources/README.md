@@ -141,3 +141,10 @@ of the same build once the app asked for it; MAVLink 2, unsigned, decoded with p
 | `param/batt-options.bin` | real, ArduCopter 4.7.3 official (`d9c5097c`), the app's first round (#53) | `BATT_OPTIONS` 0.0, type 6 (INT32), count 1370, index 65535, LEN 25 | same |
 | `param/batt-options-resting-voltage.bin` | real, same session, announced once set to 64 (#53) | `BATT_OPTIONS` 64.0, type 6 (INT32), count 1370, index 65535, LEN 25 | bit 6 from the wire into the store |
 | `param/batt-fs-voltsrc.bin` | real, same round (#53) | `BATT_FS_VOLTSRC` 0.0, type 2 (INT8), count 1370, index 65535, LEN 25 | same |
+
+## Mission read-back (#153)
+
+| File | Origin | What it proves |
+|---|---|---|
+| `mission/session.tlog` | Byte-identical copy of `core/mavlink/src/test/resources/mission/session.tlog` (#148): QGroundControl 5.0.8 uploading and downloading a mission, SITL 4.8.0-dev `6034266b`; `session.tsv` there is pymavlink's decoding | The download asks as QGroundControl does, home excluded, and reads the same items |
+| `mission/read-back-items.bin` | Eight MISSION_ITEM_INT frames from ArduCopter SITL 4.8.0 `e87d40e0`, in the order of `OTHERS` in `tools/sitl/mission_storage.py`, which captured them and printed pymavlink's decoding | What each kind of item comes back as: an RTL with frame 0, a land with and without a position, absolute and terrain altitudes, a command no route has |

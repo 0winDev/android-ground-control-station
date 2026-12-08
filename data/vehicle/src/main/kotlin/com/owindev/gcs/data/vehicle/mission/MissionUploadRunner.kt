@@ -19,7 +19,7 @@ internal sealed interface UploadInput {
     data class Stop(val reason: NotSentReason) : UploadInput
 }
 
-/** Whether the sender let one message of the upload leave. */
+/** Whether the sender let one message of an upload or a download leave. */
 internal sealed interface UploadSend {
 
     data object Sent : UploadSend
