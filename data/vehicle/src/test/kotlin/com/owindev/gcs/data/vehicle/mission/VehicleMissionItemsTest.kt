@@ -68,6 +68,18 @@ class VehicleMissionItemsTest {
     }
 
     @ParameterizedTest
+    @ValueSource(ints = [0, 10])
+    fun `GIVEN a land without position in an absolute or terrain frame WHEN mapping it THEN no route can hold it`(
+        frame: Int,
+    ) {
+        val item = WAYPOINT.copy(command = 21, frame = frame, x = 0, y = 0)
+
+        val result = itemOf(item)
+
+        result shouldBeEqualTo VehicleItem.Other
+    }
+
+    @ParameterizedTest
     @ValueSource(floats = [Float.NaN, Float.POSITIVE_INFINITY])
     fun `GIVEN an altitude not finite WHEN mapping a waypoint and a take off THEN no route can hold them`(z: Float) {
         val items = listOf(WAYPOINT.copy(z = z), WAYPOINT.copy(command = 22, z = z))

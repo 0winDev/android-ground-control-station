@@ -171,6 +171,18 @@ class MissionComparatorTest {
         result shouldBeEqualTo Differs(listOf(Kind(1)))
     }
 
+    @ParameterizedTest
+    @MethodSource("otherKinds")
+    fun `GIVEN a take off and a waypoint WHEN the vehicle holds other kinds THEN both kinds differ`(
+        held: List<VehicleItem>,
+    ) {
+        val route = Route(listOf(TakeOff(10.0), WAYPOINT))
+
+        val result = comparator.compare(route, read(VehicleMission.Items(held)), KEY)
+
+        result shouldBeEqualTo Differs(listOf(Kind(0), Kind(1)))
+    }
+
     @Test
     fun `GIVEN an item no route can hold WHEN comparing THEN the kind differs`() {
         val mission = VehicleMission.Items(listOf(VehicleItem.Known(TakeOff(10.0)), VehicleItem.Other))
@@ -277,6 +289,12 @@ class MissionComparatorTest {
                 val values = line.split(",").map(String::toDouble)
                 Stored(sentAltitude = values[0], sentHold = values[1], readAltitude = values[2], readHold = values[3])
             }
+
+        @JvmStatic
+        fun otherKinds(): List<List<VehicleItem>> = listOf(
+            listOf(VehicleItem.Other, VehicleItem.Other),
+            listOf(VehicleItem.Known(WAYPOINT), VehicleItem.Known(TakeOff(10.0))),
+        )
 
         @JvmStatic
         fun unknownReasons(): List<UnknownReason> = listOf(

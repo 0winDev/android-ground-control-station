@@ -26,8 +26,9 @@ internal fun vehicleItemOf(item: MissionItemInt): VehicleItem {
         // Its frame comes back as 0, whatever was sent: ArduPilot keeps no location for it (`stored_in_location`).
         MAV_CMD_NAV_RETURN_TO_LAUNCH -> RouteItem.ReturnToLaunch
 
-        // With a position it flies there first (`ModeAuto::do_land`); its altitude is never read.
-        MAV_CMD_NAV_LAND -> RouteItem.Land.takeIf { item.x == 0 && item.y == 0 }
+        // With a position it flies there first (`ModeAuto::do_land`). Its altitude is never read but its frame is, by
+        // the waypoint before it (`ModeAuto::set_next_wp`): a terrain one without terrain data ends the route there.
+        MAV_CMD_NAV_LAND -> RouteItem.Land.takeIf { isRelative && item.x == 0 && item.y == 0 }
 
         else -> null
     }

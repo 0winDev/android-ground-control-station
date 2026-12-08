@@ -284,9 +284,10 @@ stateDiagram-v2
   on; armed or not, since it changes nothing. What reaches the machine is filtered as the upload's is.
 - **What is equal.** Items are compared one by one, home excluded: the same kind, position equal in degrees × 10⁷, hold
   equal in whole seconds, and altitude compared in whole cm, the route's cut as ArduPilot cuts it (float32 × 100),
-  within ±1 cm. A take off's position and an RTL's fields are not used by ArduCopter and not compared; a LAND with a
-  position flies there first, so it is a difference. `param4` is not compared: NaN is sent and comes back as 0, or 1
-  for LAND.
+  within ±1 cm. A take off's position and an RTL's fields are not used by ArduCopter and not compared, nor is the RTL's
+  frame, which comes back as 0. Any other item whose altitude is not relative to home is a difference, a LAND included:
+  the waypoint before it reads its frame (`ModeAuto::set_next_wp`). A LAND with a position flies there first, so it is
+  a difference. `param4` is not compared: NaN is sent and comes back as 0, or 1 for LAND.
 - **A read is dated when it starts**: a change made after that may not be in it. The start of a route (#155) reads again
   and needs a recent one.
 
@@ -355,8 +356,9 @@ stateDiagram-v2
   rejects it or as an `ACCEPTED` of `mission_type` 0 that, arriving after its last item, reads as its success. No
   upload starts for 1.5 s after a clear without answer, and an `ACCEPTED` before the last item is sent is never taken;
   a later one is covered only because the mission is read back before a flight (#153, #155).
-- Costs of the read-back: another GCS's change is not seen until the next read; a whole upload of the same count by
-  another GCS between two requests can leave a read mixed from both missions; an altitude under 2 cm from the route's
-  can read as equal (the cut, then ±1 cm); MISSION_COUNT and MISSION_ITEM_INT are unsigned until v0.6, so forged ones
-  can fake a match.
+- Costs of the read-back: another GCS's change is not seen until the next read; one made between two requests, by a
+  whole upload or a partial write, that leaves at least the items still to be asked for is not seen either and leaves a
+  read mixed from both missions, since the vehicle sends a new count only for a seq past its end; an altitude under 2
+  cm from the route's can read as equal (the cut, then ±1 cm); MISSION_COUNT and MISSION_ITEM_INT are unsigned until
+  v0.6, so forged ones can fake a match.
 - Follow-ups: refusing a start on a mission that is not the route, by a new read (#155).

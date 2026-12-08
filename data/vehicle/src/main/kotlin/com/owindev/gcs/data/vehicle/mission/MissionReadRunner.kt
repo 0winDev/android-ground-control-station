@@ -14,8 +14,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal class MissionReadRunner(private val timeSource: TimeSource.WithComparableMarks) {
 
     /**
-     * Downloads [target]'s mission. [messages] holds only what its autopilot sent this GCS by the download's route,
-     * and [send] turns every transport failure into [UploadSend.Refused]. Cancelling it stops it without a result.
+     * Downloads [target]'s mission. [messages] is new for each download, open before it starts, and holds only what the
+     * autopilot sent this GCS by the download's route; [send] is bounded in time and turns every transport failure into
+     * [UploadSend.Refused]. Cancelling it stops it without a result.
+     *
+     * The caller marks the start before calling, and takes a [DownloadResult.Complete] only if no upload was admitted
+     * and no new read asked for since: the last message can wait for the sender's lock after the mission was read.
      */
     suspend fun run(
         target: SystemId,
