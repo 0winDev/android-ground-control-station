@@ -278,8 +278,9 @@ stateDiagram-v2
   never answers is not asked forever, until `readAgain()`, a new key or the end of an upload. Every new trigger
   (`readAgain()`, a new key, the end of an upload) sets the count of failures to 0; only the 10 s retry keeps it.
 - **A read and an upload never interleave.** Once an upload is admitted no request leaves, checked under the sender's
-  lock. If a read was running, the upload waits 1.5 s before it listens and sends its count, so that a late MISSION_ACK
-  to the read does not reject it; its gates are checked after that wait. A read does not delay any command.
+  lock. The upload then waits until 1.5 s after the read's last request (a whole 1.5 s if the read is still running)
+  before it listens and sends its count, so that a late MISSION_ACK to the read does not reject it; its gates are
+  checked after that wait. A read does not delay any command.
 - **Gates.** Every request goes through the sender's lock with the link's gates (REQ-043) and the key the read started
   on; armed or not, since it changes nothing. What reaches the machine is filtered as the upload's is.
 - **What is equal.** Items are compared one by one, home excluded: the same kind, position equal in degrees × 10⁷, hold

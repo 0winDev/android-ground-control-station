@@ -244,6 +244,7 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - ArduPilot refuses a clear during another system's upload with DENIED, then ERROR: keep the first refusal (#165).
 - Receiving a mission, ArduCopter sends ON_GROUND at 1 Hz and home every 4 s: gate the items on HEARTBEAT (#152).
 - An uplink cut mid-upload ends as the vehicle's OPERATION_CANCELLED over the live downlink, not as no answer (#152).
+- ArduPilot answers a download with DENIED while another channel uploads, then with the count: note it, never fail on it (#153).
 
 **Test data and references**
 - Edge-case frames, expected LENs and MGRS letters come from pymavlink and reference tools, not by hand (#9, #37, #40).
@@ -283,6 +284,7 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - A fake transport that never suspends hides `withContext`'s cancellation on return: make it suspend (#98).
 - A start on a transition misses the stop that comes after it: start a service by level, not by edge (#28).
 - A counter moved twice per change lies between the two: compare what a change shows with the value before it (#104).
+- A `StateFlow` collector misses a value replaced at once, and virtual time hides a race: hook the gap the race opens (#153).
 
 **Safety review**
 - Whatever is kept per system ID grows with made-up IDs: keep history (the trail) for the active vehicle only (#72).
@@ -319,6 +321,7 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - QGroundControl 5.0.8 clears the vehicle only from Plan > File > Vehicle > Clear; other clears empty the editor (#165).
 - Inject link loss at random, never periodically: a 1 s period locks onto 1 Hz HEARTBEATs and requests (#152).
 - A reader of a growing .tlog can stop at a partial record, then match an old one: filter by its own start (#152).
+- QGroundControl 5.0.8 moves positions by 1e-7° when it uploads a downloaded mission, and its TCP link stays down after a reboot (#153).
 
 **Emulator, Windows and tooling**
 - `adb emu redir` rules die with the emulator and stale ones keep feeding it: run `adb emu redir list` first (#13, #14).
