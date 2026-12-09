@@ -30,6 +30,10 @@ kover {
                     "com.owindev.gcs.core.domain.message.VehicleMessage",
                     "com.owindev.gcs.core.domain.message.MessageSeverity",
                     "com.owindev.gcs.core.domain.route.upload.*",
+                    "com.owindev.gcs.core.domain.route.saved.SavedRoute",
+                    "com.owindev.gcs.core.domain.route.saved.RouteId",
+                    "com.owindev.gcs.core.domain.route.saved.SaveResult*",
+                    "com.owindev.gcs.core.domain.route.saved.WriteResult*",
                 )
             }
         }
