@@ -23,6 +23,7 @@ the allowlist in the `verifyModuleGraph` task (`build-logic/convention/.../Modul
 :data:vehicle         Android library + Hilt. Implements :core:domain repositories on top of
                       :core:transport (UDP) and :core:mavlink (codec). Vehicle state per sysid,
                       link watchdog, command and mission protocol state machines.
+:data:route           Android library + Hilt + Room 3. Stores routes on the device (ADR 0011).
 :core:domain          Pure Kotlin (JVM). Domain models, repository interfaces, and the
                       safety-critical rules: mission validation, pre-flight checks, geo math,
                       data staleness.
@@ -38,6 +39,7 @@ the allowlist in the `verifyModuleGraph` task (`build-logic/convention/.../Modul
 |---|---|
 | `:feature:*` | `:core:domain`, `:core:designsystem` |
 | `:data:vehicle` | `:core:domain`, `:core:mavlink`, `:core:transport` |
+| `:data:route` | `:core:domain` |
 | `:core:domain`, `:core:mavlink`, `:core:transport`, `:core:designsystem`, `:core:testing` | nothing in this repo |
 | `:app` | everything |
 | any module (test configurations only) | `:core:testing` |
@@ -47,6 +49,7 @@ the allowlist in the `verifyModuleGraph` task (`build-logic/convention/.../Modul
 - Features never depend on each other.
 - `:core:mavlink`'s runtime classpath may only contain the Kotlin standard library — no MAVLink
   libraries, no Android.
+- Only `:data:route` may declare Room (`androidx.room3`), through `gcs.room` (ADR 0011).
 - `./gradlew verifyModuleGraph` (part of `check`, CI and pre-commit) fails on any violation. Never
   "fix" a violation by editing the allowlist without an explicit decision (and an ADR if it changes
   the architecture).
@@ -63,6 +66,7 @@ Every `build.gradle.kts` applies one or two `gcs.*` plugins and declares only it
 | `gcs.android.feature` | `gcs.android.library.compose` + Hilt + `:core:domain` + `:core:designsystem` |
 | `gcs.jvm.library` | Kotlin JVM + Android Lint + quality, JUnit 5 test stack; JDK 21 toolchain, bytecode/API 17 |
 | `gcs.hilt` | Hilt + KSP |
+| `gcs.room` | Room 3 + KSP, schema exported to `schemas/` (only `:data:route`) |
 | `gcs.quality` | detekt + ktlint |
 | `gcs.kover` | Kover coverage (`:core:mavlink`, `:core:domain`) |
 
