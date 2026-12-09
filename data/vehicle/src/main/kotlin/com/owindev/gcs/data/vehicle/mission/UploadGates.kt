@@ -11,7 +11,6 @@ import com.owindev.gcs.core.domain.vehicle.command.CommandKey
 import com.owindev.gcs.core.domain.vehicle.command.NotSentReason
 import com.owindev.gcs.data.vehicle.command.CommandKeys
 import com.owindev.gcs.data.vehicle.command.CommandRoute
-import com.owindev.gcs.data.vehicle.command.CommandRoutes
 import com.owindev.gcs.data.vehicle.command.keyedBy
 import com.owindev.gcs.data.vehicle.telemetry.TelemetryStore
 import java.net.InetSocketAddress
@@ -79,7 +78,7 @@ internal class UploadGates @Inject constructor(
 
     /** The link's gates, the key, and a live HEARTBEAT under [MAX_HEARTBEAT_AGE] showing the vehicle disarmed. */
     private fun disarmedRoute(upload: GatedUpload): CommandRoute {
-        val route = pinnedRoute(keys.keyedBy(upload.key), upload)
+        val route = keys.keyedBy(upload.key).pinnedTo(upload.key.systemId, upload.address)
         if (route !is CommandRoute.Open) return route
         val vehicle = vehicles.vehicles.value[upload.key.systemId]
         val fresh = vehicle?.origin == DataOrigin.LIVE && vehicle.lastHeartbeat.elapsedNow() < MAX_HEARTBEAT_AGE
@@ -95,16 +94,8 @@ internal class UploadGates @Inject constructor(
      * after a route edit, an arm or a take off. A key change comes with a LOST, a new session or a reboot: a clear
      * then could reach another vehicle behind the same address, or come before the mission is read back.
      */
-    fun clearRoute(upload: GatedUpload): CommandRoute = pinnedRoute(keys.keyedBy(upload.key), upload)
-
-    /** The route to the upload's vehicle, open only to the address it started on: answers come only from there. */
-    private fun pinnedRoute(routes: CommandRoutes, upload: GatedUpload): CommandRoute =
-        when (val route = routes.routeTo(upload.key.systemId)) {
-            is CommandRoute.Open ->
-                if (route.address == upload.address) route else CommandRoute.Closed(NotSentReason.RouteChanged)
-
-            is CommandRoute.Closed -> route
-        }
+    fun clearRoute(upload: GatedUpload): CommandRoute =
+        keys.keyedBy(upload.key).pinnedTo(upload.key.systemId, upload.address)
 
     companion object {
         /**

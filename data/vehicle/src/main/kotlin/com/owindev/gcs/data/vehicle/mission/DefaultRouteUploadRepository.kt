@@ -14,21 +14,16 @@ import com.owindev.gcs.core.domain.vehicle.VehicleRepository
 import com.owindev.gcs.core.domain.vehicle.command.CommandKey
 import com.owindev.gcs.core.domain.vehicle.command.NotSentReason
 import com.owindev.gcs.core.mavlink.MavlinkMessage
-import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionAck
 import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionClearAll
 import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionCount
-import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionRequest
-import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionRequestInt
 import com.owindev.gcs.data.vehicle.command.CommandKeys
 import com.owindev.gcs.data.vehicle.command.CommandRoute
 import com.owindev.gcs.data.vehicle.command.CommandSendResult
-import com.owindev.gcs.data.vehicle.command.MAV_COMP_ID_AUTOPILOT1
 import com.owindev.gcs.data.vehicle.command.UploadAdmission
 import com.owindev.gcs.data.vehicle.command.keyedBy
 import com.owindev.gcs.data.vehicle.di.ApplicationScope
 import com.owindev.gcs.data.vehicle.link.GcsMessageSender
 import com.owindev.gcs.data.vehicle.link.LinkSession
-import com.owindev.gcs.data.vehicle.link.ReceivedMessage
 import com.owindev.gcs.data.vehicle.link.SessionId
 import com.owindev.gcs.data.vehicle.telemetry.TelemetryStore
 import javax.inject.Inject
@@ -39,6 +34,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -46,9 +42,10 @@ import kotlinx.coroutines.launch
  * Uploads a route behind the sender's gates (REQ-057, ADR 0010): judged valid against the vehicle's home when asked,
  * then every message checked by [UploadGates] under the sender's lock. Each upload runs in the application [scope],
  * so cancelling its caller never stops it; a session end, LOST, a key change or the operator stop it as an
- * [UploadInput.Stop], and it always ends in one result, logged with the system ID only (MASVS-PRIVACY).
+ * [UploadInput.Stop], and it always ends in one result, logged with the system ID only (MASVS-PRIVACY). The mission
+ * read-back is told when an upload is admitted and when it ends (REQ-058).
  */
-// One collaborator per part of the upload: the judge, the gates, the link, the admission and the machine's runner.
+// One collaborator per part of the upload: the judge, the gates, the link, the admission, the read and the runner.
 @Suppress("LongParameterList")
 @Singleton
 internal class DefaultRouteUploadRepository @Inject constructor(
@@ -60,6 +57,7 @@ internal class DefaultRouteUploadRepository @Inject constructor(
     private val sender: GcsMessageSender,
     private val session: LinkSession,
     private val admission: UploadAdmission,
+    private val reads: MissionReads,
     private val runner: MissionUploadRunner,
     @param:ApplicationScope private val scope: CoroutineScope,
 ) : RouteUploadRepository {
@@ -100,7 +98,8 @@ internal class DefaultRouteUploadRepository @Inject constructor(
             upload == null || plan == null -> Start.Refused(UploadNotSentReason.InvalidPlan)
 
             else -> admission.admitUpload()?.let { token ->
-                Start.Admitted(Running(upload, plan, token).also { synchronized(lock) { running = it } })
+                val afterRead = reads.uploadStarted()
+                Start.Admitted(Running(upload, plan, token, afterRead).also { synchronized(lock) { running = it } })
             } ?: Start.Refused(UploadNotSentReason.Refused(NotSentReason.Busy))
         }
     }
@@ -112,20 +111,26 @@ internal class DefaultRouteUploadRepository @Inject constructor(
         } finally {
             synchronized(lock) { if (running === upload) running = null }
             admission.uploadEnded(upload.token, clearUnanswered = result?.clear is MissionClear.NoAnswer)
+            reads.uploadEnded()
             result?.let { report(upload.gated.key, it) }
         }
     }
 
     /**
      * Inputs are never closed: a stop the clear keeps waiting through must still let its MISSION_ACK arrive, and once
-     * the session ends nothing of it does.
+     * the session ends nothing of it does. After a read that was asking, it waits [READ_ANSWER_WAIT] before it listens:
+     * a late MISSION_ACK to the read names no request and would reject the upload. The gates are read after the wait.
      */
     private suspend fun run(upload: Running): UploadResult = coroutineScope {
+        if (upload.afterRead) delay(READ_ANSWER_WAIT)
         val current = session.session.value
         val inputs = upload.inputs
         launch(start = CoroutineStart.UNDISPATCHED) {
             session.messages.collect { received ->
-                if (received.belongsTo(upload.gated, current)) inputs.trySend(UploadInput.Received(received.message))
+                val gated = upload.gated
+                if (received.isTransferOf(gated.key.systemId, gated.address, current, keys.keyedBy(gated.key))) {
+                    inputs.trySend(UploadInput.Received(received.message))
+                }
             }
         }
         stopsOn(upload.gated, current, inputs)
@@ -172,25 +177,6 @@ internal class DefaultRouteUploadRepository @Inject constructor(
         }
     }
 
-    /**
-     * Only the upload's own exchange: its vehicle's autopilot, by the address the upload started on while that route
-     * stands, in this session, addressed to this GCS. Another GCS's requests or ACCEPTED on a shared link never count.
-     */
-    private fun ReceivedMessage.belongsTo(upload: GatedUpload, current: SessionId): Boolean {
-        val target = when (val transfer = message) {
-            is MissionRequest -> transfer.targetSystem to transfer.targetComponent
-            is MissionRequestInt -> transfer.targetSystem to transfer.targetComponent
-            is MissionAck -> transfer.targetSystem to transfer.targetComponent
-            else -> return false
-        }
-        return session == current &&
-            systemId == upload.key.systemId.value &&
-            componentId == MAV_COMP_ID_AUTOPILOT1 &&
-            sender == upload.address &&
-            target == THIS_GCS &&
-            (gates.clearRoute(upload) as? CommandRoute.Closed)?.reason != NotSentReason.RouteChanged
-    }
-
     /** The result's kind and why, never a verdict's home: a position stays out of the log. */
     private fun report(key: CommandKey, result: UploadResult) {
         val why = when (result) {
@@ -212,7 +198,12 @@ internal class DefaultRouteUploadRepository @Inject constructor(
     }
 
     /** One admitted upload: what was confirmed, its plan, its admission and its inputs. */
-    private class Running(val gated: GatedUpload, val plan: MissionUploadPlan, val token: Any) {
+    private class Running(
+        val gated: GatedUpload,
+        val plan: MissionUploadPlan,
+        val token: Any,
+        val afterRead: Boolean,
+    ) {
         val inputs = Channel<UploadInput>(Channel.UNLIMITED)
 
         @Volatile
@@ -230,7 +221,9 @@ internal class DefaultRouteUploadRepository @Inject constructor(
 
     private companion object {
         const val TAG = "RouteUpload"
-        val THIS_GCS = GcsMessageSender.GCS_SYSTEM_ID to GcsMessageSender.GCS_COMPONENT_ID
+
+        /** A read's answer comes within one request's wait. */
+        val READ_ANSWER_WAIT = MissionReadMachine.ANSWER_TIMEOUT
     }
 }
 

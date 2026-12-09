@@ -59,6 +59,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.amshove.kluent.shouldBeEmpty
 import org.amshove.kluent.shouldBeEqualTo
@@ -89,6 +90,7 @@ internal class DefaultRouteUploadRepositoryTest {
     private val messages = MutableSharedFlow<ReceivedMessage>()
     private val sessions = MutableStateFlow(FIRST_SESSION)
     private val sent = mutableListOf<MavlinkMessage>()
+    private val sentAt = mutableListOf<Long>()
     private var route: CommandRoute = CommandRoute.Open(VEHICLE_ADDRESS)
     private var currentKey: CommandKey? = KEY
     private val commandKey = MutableStateFlow<CommandKey?>(KEY)
@@ -121,6 +123,15 @@ internal class DefaultRouteUploadRepositoryTest {
             ended += clearUnanswered
         }
     }
+    private var readAsking = false
+    private val readNotices = mutableListOf<String>()
+    private val reads = object : MissionReads {
+        override fun uploadStarted(): Boolean = readAsking.also { readNotices += "started" }
+
+        override fun uploadEnded() {
+            readNotices += "ended"
+        }
+    }
 
     private lateinit var repository: DefaultRouteUploadRepository
 
@@ -140,6 +151,7 @@ internal class DefaultRouteUploadRepositoryTest {
 
                 is CommandRoute.Open -> {
                     sent += message
+                    sentAt += testScope.currentTime
                     answer(message)?.let { testScope.vehicleSends(it) }
                     CommandSendResult.Sent
                 }
@@ -155,6 +167,7 @@ internal class DefaultRouteUploadRepositoryTest {
             sender = sender,
             session = session,
             admission = admission,
+            reads = reads,
             runner = MissionUploadRunner(clock),
             scope = testScope.backgroundScope,
         )
@@ -178,6 +191,57 @@ internal class DefaultRouteUploadRepositoryTest {
             ended shouldBeEqualTo listOf(false)
         }
 
+    @Tag("REQ-058")
+    @Test
+    fun `GIVEN an upload WHEN it ends THEN the read-back was told it started, then that it ended`() =
+        testScope.runTest {
+            val route = ROUTE
+
+            val result = repository.upload(KEY, route)
+
+            result shouldBeEqualTo UploadResult.Accepted
+            readNotices shouldBeEqualTo listOf("started", "ended")
+        }
+
+    @Tag("REQ-058")
+    @Test
+    fun `GIVEN a read asking WHEN an upload is admitted THEN its count leaves only after the read's answer wait`() =
+        testScope.runTest {
+            readAsking = true
+
+            val result = repository.upload(KEY, ROUTE)
+
+            result shouldBeEqualTo UploadResult.Accepted
+            sentAt.first() shouldBeEqualTo READ_ANSWER_WAIT
+        }
+
+    @Tag("REQ-058")
+    @Test
+    fun `GIVEN a read asking and an arm in its wait WHEN the count is due THEN none leaves and armed is the reason`() =
+        testScope.runTest {
+            readAsking = true
+            val upload = async(start = CoroutineStart.UNDISPATCHED) { repository.upload(KEY, ROUTE) }
+            delay(ARM_DURING_WAIT)
+            armed = true
+            publishVehicle()
+
+            val result = upload.await()
+
+            result shouldBeEqualTo UploadResult.NotSent(UploadNotSentReason.Refused(NotSentReason.Armed))
+            sent.shouldBeEmpty()
+        }
+
+    @Tag("REQ-058")
+    @Test
+    fun `GIVEN no read asking WHEN an upload is admitted THEN its count leaves at once`() = testScope.runTest {
+        readAsking = false
+
+        val result = repository.upload(KEY, ROUTE)
+
+        result shouldBeEqualTo UploadResult.Accepted
+        sentAt.first() shouldBeEqualTo 0L
+    }
+
     @Tag("REQ-055")
     @Test
     fun `GIVEN a route not valid now WHEN uploaded THEN nothing leaves and the verdict is given`() = testScope.runTest {
@@ -190,6 +254,7 @@ internal class DefaultRouteUploadRepositoryTest {
         )
         sent.shouldBeEmpty()
         ended.shouldBeEmpty()
+        readNotices.shouldBeEmpty()
     }
 
     @Tag("REQ-043")
@@ -525,6 +590,8 @@ internal class DefaultRouteUploadRepositoryTest {
         const val MAV_MISSION_ACCEPTED = 0
         const val MAV_MISSION_ERROR = 1
         const val ANSWER_DELAY = 50L
+        const val READ_ANSWER_WAIT = 1_500L
+        const val ARM_DURING_WAIT = 1_000L
         const val STALE_ACK_DELAY = 20L
         const val STREAM_PERIOD = 250L
         const val SLOW_ANSWER = 1_000L
