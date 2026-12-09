@@ -7,6 +7,8 @@ import org.amshove.kluent.shouldContain
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.w3c.dom.Document
 import org.w3c.dom.Element
 
@@ -25,7 +27,7 @@ class BackupRulesTest {
     fun `GIVEN the rules for Android 11 and lower WHEN reading what backup excludes THEN the flight logs are`() {
         val rules = builder.parse(File(RULES_FOLDER, "backup_rules.xml"))
 
-        val result = rules.excludedFiles("full-backup-content")
+        val result = rules.excluded("full-backup-content", FILES_DOMAIN)
 
         result shouldContain RECORDINGS_FOLDER
     }
@@ -35,7 +37,7 @@ class BackupRulesTest {
     fun `GIVEN the rules for Android 12 and higher WHEN reading what cloud backup excludes THEN the flight logs are`() {
         val rules = builder.parse(File(RULES_FOLDER, "data_extraction_rules.xml"))
 
-        val result = rules.excludedFiles("cloud-backup")
+        val result = rules.excluded("cloud-backup", FILES_DOMAIN)
 
         result shouldContain RECORDINGS_FOLDER
     }
@@ -45,24 +47,69 @@ class BackupRulesTest {
     fun `GIVEN the rules for Android 12 and higher WHEN reading what a transfer excludes THEN the flight logs are`() {
         val rules = builder.parse(File(RULES_FOLDER, "data_extraction_rules.xml"))
 
-        val result = rules.excludedFiles("device-transfer")
+        val result = rules.excluded("device-transfer", FILES_DOMAIN)
 
         result shouldContain RECORDINGS_FOLDER
     }
 
-    private fun Document.excludedFiles(section: String): List<String> {
+    @Tag("REQ-059")
+    @ParameterizedTest
+    @ValueSource(strings = [ROUTES_DATABASE, ROUTES_WRITE_AHEAD_LOG, ROUTES_SHARED_MEMORY])
+    fun `GIVEN the rules for Android 11 and lower WHEN reading what backup excludes THEN the routes file is`(
+        file: String,
+    ) {
+        val rules = builder.parse(File(RULES_FOLDER, "backup_rules.xml"))
+
+        val result = rules.excluded("full-backup-content", DATABASES_DOMAIN)
+
+        result shouldContain file
+    }
+
+    @Tag("REQ-059")
+    @ParameterizedTest
+    @ValueSource(strings = [ROUTES_DATABASE, ROUTES_WRITE_AHEAD_LOG, ROUTES_SHARED_MEMORY])
+    fun `GIVEN the rules for Android 12 and higher WHEN reading what cloud backup excludes THEN the routes file is`(
+        file: String,
+    ) {
+        val rules = builder.parse(File(RULES_FOLDER, "data_extraction_rules.xml"))
+
+        val result = rules.excluded("cloud-backup", DATABASES_DOMAIN)
+
+        result shouldContain file
+    }
+
+    @Tag("REQ-059")
+    @ParameterizedTest
+    @ValueSource(strings = [ROUTES_DATABASE, ROUTES_WRITE_AHEAD_LOG, ROUTES_SHARED_MEMORY])
+    fun `GIVEN the rules for Android 12 and higher WHEN reading what a transfer excludes THEN the routes file is`(
+        file: String,
+    ) {
+        val rules = builder.parse(File(RULES_FOLDER, "data_extraction_rules.xml"))
+
+        val result = rules.excluded("device-transfer", DATABASES_DOMAIN)
+
+        result shouldContain file
+    }
+
+    private fun Document.excluded(section: String, domain: String): List<String> {
         val excludes = (getElementsByTagName(section).item(0) as Element).getElementsByTagName("exclude")
         return (0 until excludes.length)
             .map { excludes.item(it) as Element }
-            .filter { it.getAttribute("domain") == FILES_DOMAIN }
+            .filter { it.getAttribute("domain") == domain }
             .map { it.getAttribute("path") }
     }
 
     private companion object {
         const val RULES_FOLDER = "src/main/res/xml"
         const val FILES_DOMAIN = "file"
+        const val DATABASES_DOMAIN = "database"
 
         /** `RECORDINGS_FOLDER` in `:data:vehicle`, internal to it. */
         const val RECORDINGS_FOLDER = "tlogs"
+
+        /** `RouteDatabase.FILE_NAME` in `:data:route`, internal to it, and SQLite's files beside it. */
+        const val ROUTES_DATABASE = "routes.db"
+        const val ROUTES_WRITE_AHEAD_LOG = "routes.db-wal"
+        const val ROUTES_SHARED_MEMORY = "routes.db-shm"
     }
 }
