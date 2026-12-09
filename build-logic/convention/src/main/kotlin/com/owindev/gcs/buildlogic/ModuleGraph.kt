@@ -3,6 +3,7 @@ package com.owindev.gcs.buildlogic
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.Project
+import org.gradle.api.artifacts.ExternalModuleDependency
 import org.gradle.api.artifacts.ProjectDependency
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.result.ResolvedComponentResult
@@ -16,12 +17,15 @@ import org.gradle.kotlin.dsl.register
 /**
  * The architecture rules, as data. Dependencies only flow one way:
  * features → :core:domain + :core:designsystem; :data:vehicle → :core:domain + :core:mavlink +
- * :core:transport; every other :core module → nothing. :app may depend on everything.
+ * :core:transport; :data:route → :core:domain; every other :core module → nothing. :app may depend on everything.
+ * Room is declared by :data:route only (ADR 0011).
  * Changing this allowlist is an architecture decision (ADR), not a build fix.
  */
 internal object ModuleGraphRules {
 
     private const val CODEC_MODULE = ":core:mavlink"
+    private const val ROOM_MODULE = ":data:route"
+    private const val ROOM_GROUP = "androidx.room3"
 
     /** Only the Kotlin standard library may end up in the codec's runtime classpath. */
     val codecAllowedExternalModules = setOf(
@@ -34,6 +38,7 @@ internal object ModuleGraphRules {
         modulePath == ":app" -> null
         modulePath.startsWith(":feature:") -> setOf(":core:domain", ":core:designsystem")
         modulePath == ":data:vehicle" -> setOf(":core:domain", ":core:mavlink", ":core:transport")
+        modulePath == ROOM_MODULE -> setOf(":core:domain")
         else -> emptySet()
     }
 
@@ -41,6 +46,9 @@ internal object ModuleGraphRules {
     val allowedTestOnlyDependencies = setOf(TESTING_MODULE)
 
     fun isCodec(modulePath: String): Boolean = modulePath == CODEC_MODULE
+
+    fun declaresRoomOutsideItsModule(modulePath: String, declaredGroups: Set<String>): Boolean =
+        modulePath != ROOM_MODULE && ROOM_GROUP in declaredGroups
 }
 
 /** Fails when a module declares a dependency the architecture does not allow. */
@@ -54,6 +62,10 @@ abstract class VerifyModuleGraphTask : DefaultTask() {
 
     @get:Input
     abstract val testDependencies: SetProperty<String>
+
+    /** Groups of the external dependencies declared in any configuration, KSP's included. */
+    @get:Input
+    abstract val declaredExternalGroups: SetProperty<String>
 
     /** Resolved external modules of the runtime classpath; only checked for the codec. */
     @get:Input
@@ -70,6 +82,9 @@ abstract class VerifyModuleGraphTask : DefaultTask() {
                 }
                 (testDependencies.get() - allowed - ModuleGraphRules.allowedTestOnlyDependencies)
                     .forEach { add("$path (tests) → $it") }
+            }
+            if (ModuleGraphRules.declaresRoomOutsideItsModule(path, declaredExternalGroups.get())) {
+                add("$path declares Room, which only :data:route may use (ADR 0011)")
             }
             if (ModuleGraphRules.isCodec(path)) {
                 (externalRuntimeModules.get() - ModuleGraphRules.codecAllowedExternalModules)
@@ -94,6 +109,7 @@ internal fun Project.configureModuleGraphCheck() {
         modulePath.set(projectPath)
         productionDependencies.set(provider { declaredProjectDependencies(testConfigurations = false) })
         testDependencies.set(provider { declaredProjectDependencies(testConfigurations = true) })
+        declaredExternalGroups.set(provider { declaredExternalGroups() })
         if (ModuleGraphRules.isCodec(projectPath)) {
             externalRuntimeModules.set(
                 configurations.named("runtimeClasspath").flatMap { classpath ->
@@ -114,6 +130,11 @@ private fun Project.declaredProjectDependencies(testConfigurations: Boolean): Se
     .flatMap { configuration -> configuration.dependencies.withType(ProjectDependency::class.java) }
     .map { it.path }
     .filterNot { it == path }
+    .toSet()
+
+private fun Project.declaredExternalGroups(): Set<String> = configurations
+    .flatMap { configuration -> configuration.dependencies.withType(ExternalModuleDependency::class.java) }
+    .mapNotNull { it.group }
     .toSet()
 
 private fun collectExternalModules(root: ResolvedComponentResult): Set<String> {
