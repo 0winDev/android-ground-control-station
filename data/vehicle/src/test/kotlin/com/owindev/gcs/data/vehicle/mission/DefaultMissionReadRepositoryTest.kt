@@ -32,6 +32,11 @@ import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import kotlin.time.ComparableTimeMark
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -43,8 +48,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.amshove.kluent.shouldBeEmpty
 import org.amshove.kluent.shouldBeEqualTo
-import org.amshove.kluent.shouldBeFalse
-import org.amshove.kluent.shouldBeTrue
+import org.amshove.kluent.shouldNotBeEqualTo
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Named
@@ -85,13 +89,26 @@ internal class DefaultMissionReadRepositoryTest {
     private var answer: (MavlinkMessage) -> MavlinkMessage? = ::vehicleAnswers
     private var beforeRoute: (MavlinkMessage) -> Unit = {}
     private var stranger: ((ReceivedMessage) -> ReceivedMessage)? = null
+    private val shownWhenMarked = mutableListOf<MissionRead>()
+
+    /** Runs as the repository logs a complete read: after the download returned, before its result is published. */
+    private var onReport: () -> Unit = {}
+
+    /** Notes what is shown at each mark, a read's start included: a value replaced at once is seen there. */
+    private val markingClock = object : TimeSource.WithComparableMarks {
+        override fun markNow(): ComparableTimeMark =
+            clock.markNow().also { if (::repository.isInitialized) shownWhenMarked += repository.read.value }
+    }
 
     private lateinit var repository: DefaultMissionReadRepository
 
     @BeforeEach
     fun setUp() {
         mockkStatic(Log::class)
-        every { Log.i(any(), any<String>()) } returns 0
+        every { Log.i(any(), any<String>()) } answers {
+            onReport()
+            0
+        }
         every { Log.w(any(), any<String>()) } returns 0
         every { session.messages } returns messages
         every { session.session } returns sessions
@@ -113,7 +130,7 @@ internal class DefaultMissionReadRepositoryTest {
             sender = sender,
             session = session,
             runner = MissionReadRunner(clock),
-            timeSource = clock,
+            timeSource = markingClock,
             scope = testScope.backgroundScope,
         )
     }
@@ -227,6 +244,26 @@ internal class DefaultMissionReadRepositoryTest {
     }
 
     @Test
+    fun `GIVEN a failed read WHEN just under 10 s pass THEN the vehicle is not asked again yet`() = testScope.runTest {
+        answer = { null }
+
+        val result = readAfter(SILENT_READ + RETRY_AFTER - RETRY_EDGE)
+
+        result shouldBeEqualTo MissionRead.Unknown(UnknownReason.Failed(ReadFailure.NoAnswer))
+        sent shouldBeEqualTo List(ATTEMPTS) { LIST }
+    }
+
+    @Test
+    fun `GIVEN a mission read WHEN long after THEN it is not read again`() = testScope.runTest {
+        val startedAt = clock.markNow()
+
+        val result = readAfter(LONG_AFTER)
+
+        result shouldBeEqualTo MissionRead.Read(KEY, MISSION, startedAt)
+        sent.count { it == LIST } shouldBeEqualTo 1
+    }
+
+    @Test
     fun `GIVEN a silent vehicle WHEN 5 reads in a row failed THEN no more is asked for`() = testScope.runTest {
         answer = { null }
 
@@ -263,6 +300,32 @@ internal class DefaultMissionReadRepositoryTest {
             messages.subscriptionCount.value shouldBeEqualTo 0
         }
 
+    @Tag("REQ-050")
+    @Test
+    fun `GIVEN a request waiting for the sender's lock WHEN the key moves meanwhile THEN it never leaves`() =
+        testScope.runTest {
+            beforeRoute = { message -> if (message is MissionRequestInt) currentKey = NEW_KEY }
+
+            val result = readAfter(ONE_READ)
+
+            result shouldBeEqualTo
+                MissionRead.Unknown(UnknownReason.Failed(ReadFailure.NotSent(NotSentReason.KeyChanged)))
+            sent shouldBeEqualTo listOf(LIST)
+        }
+
+    @Tag("REQ-043")
+    @Test
+    fun `GIVEN a request waiting for the sender's lock WHEN the vehicle's address changes THEN it never leaves`() =
+        testScope.runTest {
+            beforeRoute = { message -> if (message is MissionRequestInt) route = CommandRoute.Open(OTHER_ADDRESS) }
+
+            val result = readAfter(ONE_READ)
+
+            result shouldBeEqualTo
+                MissionRead.Unknown(UnknownReason.Failed(ReadFailure.NotSent(NotSentReason.RouteChanged)))
+            sent shouldBeEqualTo listOf(LIST)
+        }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("strangers")
     fun `GIVEN answers that are not this read's WHEN read THEN none counts and it fails without answer`(
@@ -276,24 +339,71 @@ internal class DefaultMissionReadRepositoryTest {
     }
 
     @Test
-    fun `GIVEN a read asking WHEN an upload is admitted THEN it says so and the mission is uploading`() =
+    fun `GIVEN a read asking WHEN an upload is admitted THEN it waits a whole answer wait, the mission uploading`() =
         testScope.runTest {
             readAfter(HALF_A_READ)
 
             val result = repository.uploadStarted()
 
-            result.shouldBeTrue()
+            result shouldBeEqualTo ANSWER_WAIT
             repository.read.value shouldBeEqualTo MissionRead.Unknown(UnknownReason.Uploading)
         }
 
     @Test
-    fun `GIVEN no read asking WHEN an upload is admitted THEN it says so`() = testScope.runTest {
+    fun `GIVEN a read ended by a refusal right after a request WHEN an upload is admitted THEN it waits the rest`() =
+        testScope.runTest {
+            answer = { message -> if (message is MissionRequestInt) REFUSAL else vehicleAnswers(message) }
+            readAfter(ONE_READ)
+
+            val result = repository.uploadStarted()
+
+            result shouldBeEqualTo ANSWER_WAIT - (ONE_READ - ANSWER_DELAY).milliseconds
+        }
+
+    @Test
+    fun `GIVEN a complete read WHEN an upload is admitted THEN it waits for its last item's answer, never its ACK's`() =
+        testScope.runTest {
+            readAfter(ONE_READ)
+
+            val result = repository.uploadStarted()
+
+            result shouldBeEqualTo ANSWER_WAIT - (ONE_READ - LAST_ITEM_ASKED_AT).milliseconds
+        }
+
+    @Test
+    fun `GIVEN no read ever asked WHEN an upload is admitted THEN it waits nothing`() = testScope.runTest {
+        commandKey.value = null
         readAfter(ONE_READ)
 
         val result = repository.uploadStarted()
 
-        result.shouldBeFalse()
+        result shouldBeEqualTo Duration.ZERO
     }
+
+    @Test
+    fun `GIVEN read again as a read returns WHEN its mission is due THEN it is never shown`() = testScope.runTest {
+        val firstStart = clock.markNow()
+        onReport = {
+            onReport = {}
+            repository.readAgain()
+        }
+
+        val result = readAfter(ONE_READ)
+
+        (result as MissionRead.Read).startedAt shouldNotBeEqualTo firstStart
+        shownWhenMarked.filterIsInstance<MissionRead.Read>().shouldBeEmpty()
+    }
+
+    @Tag("REQ-050")
+    @Test
+    fun `GIVEN the key moved as the final ACK waits for the lock WHEN the read ends THEN it is not shown`() =
+        testScope.runTest {
+            beforeRoute = { message -> if (message is MissionAck) currentKey = NEW_KEY }
+
+            val result = readAfter(ONE_READ)
+
+            result shouldBeEqualTo MissionRead.Unknown(UnknownReason.Reading)
+        }
 
     @Test
     fun `GIVEN a request waiting for the sender's lock WHEN an upload is admitted meanwhile THEN it never leaves`() =
@@ -324,6 +434,7 @@ internal class DefaultMissionReadRepositoryTest {
     fun `GIVEN an upload running WHEN it ends THEN the mission is read again`() = testScope.runTest {
         readAfter(ONE_READ)
         repository.uploadStarted()
+        runCurrent()
         val startedAt = clock.markNow()
         repository.uploadEnded()
 
@@ -340,6 +451,7 @@ internal class DefaultMissionReadRepositoryTest {
         answer = ::vehicleAnswers
         val startedAt = clock.markNow()
         repository.uploadStarted()
+        runCurrent()
         repository.uploadEnded()
 
         val result = readAfter(ONE_READ)
@@ -386,10 +498,23 @@ internal class DefaultMissionReadRepositoryTest {
         const val ATTEMPTS = 3
         const val MAX_FAILURES = 5
         const val ANSWER_DELAY = 20L
+
+        /** The second item is asked for once the first came, two answers after the count was asked for. */
+        const val LAST_ITEM_ASKED_AT = 2 * ANSWER_DELAY
+        const val MAV_MISSION_ERROR = 1
+        val ANSWER_WAIT = 1.5.seconds
+        val REFUSAL = MissionAck(
+            targetSystem = 255,
+            targetComponent = 190,
+            type = MAV_MISSION_ERROR,
+            missionType = 0,
+            opaqueId = 0,
+        )
         const val HALF_A_READ = 30L
         const val ONE_READ = 200L
         const val SILENT_READ = 4_600L
         const val RETRY_AFTER = 10_000L
+        const val RETRY_EDGE = 200L
         const val LONG_AFTER = 120_000L
         val SYSTEM = SystemId(1)
         val KEY = CommandKey(SYSTEM, connection = 7)

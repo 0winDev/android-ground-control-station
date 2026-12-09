@@ -9,6 +9,7 @@ import com.owindev.gcs.core.domain.route.readback.VehicleMission
 import com.owindev.gcs.core.domain.vehicle.command.CommandKey
 import com.owindev.gcs.core.domain.vehicle.command.NotSentReason
 import com.owindev.gcs.core.mavlink.MavlinkMessage
+import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionAck
 import com.owindev.gcs.data.vehicle.command.CommandKeys
 import com.owindev.gcs.data.vehicle.command.CommandRoute
 import com.owindev.gcs.data.vehicle.command.CommandSendResult
@@ -19,6 +20,7 @@ import com.owindev.gcs.data.vehicle.link.LinkSession
 import java.net.InetSocketAddress
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.time.ComparableTimeMark
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -64,6 +66,9 @@ internal class DefaultMissionReadRepository @Inject constructor(
     /** A download has started asking and not returned; guarded by [lock]. */
     private var downloading = false
 
+    /** When the last read request left; guarded by [lock]. */
+    private var lastRequestAt: ComparableTimeMark? = null
+
     override val read: StateFlow<MissionRead> by lazy {
         scope.launch { follow() }
         mutableRead.asStateFlow()
@@ -76,11 +81,20 @@ internal class DefaultMissionReadRepository @Inject constructor(
         }
     }
 
-    override fun uploadStarted(): Boolean = synchronized(lock) {
+    /**
+     * A request in the sender's lock may leave after this, so a download still running waits a whole answer wait;
+     * once it returned, the rest of its last request's.
+     */
+    override fun uploadStarted(): Duration = synchronized(lock) {
         uploading = true
         asks.value++
         mutableRead.value = MissionRead.Unknown(UnknownReason.Uploading)
-        downloading
+        val sinceLast = lastRequestAt?.elapsedNow()
+        when {
+            downloading -> MissionReadMachine.ANSWER_TIMEOUT
+            sinceLast == null -> Duration.ZERO
+            else -> (MissionReadMachine.ANSWER_TIMEOUT - sinceLast).coerceAtLeast(Duration.ZERO)
+        }
     }
 
     override fun uploadEnded() {
@@ -112,9 +126,13 @@ internal class DefaultMissionReadRepository @Inject constructor(
         }
     }
 
-    /** Publishes [read] only if no upload was admitted and nothing asked for a new read since [ask]. */
+    /**
+     * Publishes [read] only if no upload was admitted and nothing asked for a new read since [ask], and a mission only
+     * on the key current now: a key change reaches [follow] later.
+     */
     private fun publish(ask: Int, read: MissionRead): Boolean = synchronized(lock) {
-        val isCurrent = !uploading && asks.value == ask
+        val isOnCurrentKey = read !is MissionRead.Read || read.key == keys.currentKey
+        val isCurrent = !uploading && asks.value == ask && isOnCurrentKey
         if (isCurrent) mutableRead.value = read
         isCurrent
     }
@@ -157,7 +175,11 @@ internal class DefaultMissionReadRepository @Inject constructor(
             }
         }
         return when (sent) {
-            CommandSendResult.Sent -> UploadSend.Sent
+            CommandSendResult.Sent -> UploadSend.Sent.also {
+                // The vehicle answers no MISSION_ACK.
+                if (message !is MissionAck) synchronized(lock) { lastRequestAt = timeSource.markNow() }
+            }
+
             is CommandSendResult.NotSent -> UploadSend.Refused(sent.reason)
         }
     }

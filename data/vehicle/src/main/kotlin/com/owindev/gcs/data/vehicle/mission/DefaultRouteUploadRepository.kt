@@ -28,6 +28,7 @@ import com.owindev.gcs.data.vehicle.link.SessionId
 import com.owindev.gcs.data.vehicle.telemetry.TelemetryStore
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -98,8 +99,8 @@ internal class DefaultRouteUploadRepository @Inject constructor(
             upload == null || plan == null -> Start.Refused(UploadNotSentReason.InvalidPlan)
 
             else -> admission.admitUpload()?.let { token ->
-                val afterRead = reads.uploadStarted()
-                Start.Admitted(Running(upload, plan, token, afterRead).also { synchronized(lock) { running = it } })
+                val readWait = reads.uploadStarted()
+                Start.Admitted(Running(upload, plan, token, readWait).also { synchronized(lock) { running = it } })
             } ?: Start.Refused(UploadNotSentReason.Refused(NotSentReason.Busy))
         }
     }
@@ -118,12 +119,13 @@ internal class DefaultRouteUploadRepository @Inject constructor(
 
     /**
      * Inputs are never closed: a stop the clear keeps waiting through must still let its MISSION_ACK arrive, and once
-     * the session ends nothing of it does. After a read that was asking, it waits [READ_ANSWER_WAIT] before it listens:
-     * a late MISSION_ACK to the read names no request and would reject the upload. The gates are read after the wait.
+     * the session ends nothing of it does. It first waits for any answer to a read's request to have come, before it
+     * listens: a late MISSION_ACK to the read names no request and would reject the upload. The gates are read after
+     * the wait, and its session before it, so a session change during the wait stops it.
      */
     private suspend fun run(upload: Running): UploadResult = coroutineScope {
-        if (upload.afterRead) delay(READ_ANSWER_WAIT)
         val current = session.session.value
+        delay(upload.readWait)
         val inputs = upload.inputs
         launch(start = CoroutineStart.UNDISPATCHED) {
             session.messages.collect { received ->
@@ -202,7 +204,7 @@ internal class DefaultRouteUploadRepository @Inject constructor(
         val gated: GatedUpload,
         val plan: MissionUploadPlan,
         val token: Any,
-        val afterRead: Boolean,
+        val readWait: Duration,
     ) {
         val inputs = Channel<UploadInput>(Channel.UNLIMITED)
 
@@ -221,9 +223,6 @@ internal class DefaultRouteUploadRepository @Inject constructor(
 
     private companion object {
         const val TAG = "RouteUpload"
-
-        /** A read's answer comes within one request's wait. */
-        val READ_ANSWER_WAIT = MissionReadMachine.ANSWER_TIMEOUT
     }
 }
 

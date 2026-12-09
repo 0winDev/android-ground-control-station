@@ -51,6 +51,8 @@ import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -123,10 +125,10 @@ internal class DefaultRouteUploadRepositoryTest {
             ended += clearUnanswered
         }
     }
-    private var readAsking = false
+    private var readWait = Duration.ZERO
     private val readNotices = mutableListOf<String>()
     private val reads = object : MissionReads {
-        override fun uploadStarted(): Boolean = readAsking.also { readNotices += "started" }
+        override fun uploadStarted(): Duration = readWait.also { readNotices += "started" }
 
         override fun uploadEnded() {
             readNotices += "ended"
@@ -205,21 +207,21 @@ internal class DefaultRouteUploadRepositoryTest {
 
     @Tag("REQ-058")
     @Test
-    fun `GIVEN a read asking WHEN an upload is admitted THEN its count leaves only after the read's answer wait`() =
+    fun `GIVEN a read's answer still due WHEN an upload is admitted THEN its count leaves only once it is not`() =
         testScope.runTest {
-            readAsking = true
+            readWait = READ_WAIT
 
             val result = repository.upload(KEY, ROUTE)
 
             result shouldBeEqualTo UploadResult.Accepted
-            sentAt.first() shouldBeEqualTo READ_ANSWER_WAIT
+            sentAt.first() shouldBeEqualTo READ_WAIT.inWholeMilliseconds
         }
 
     @Tag("REQ-058")
     @Test
-    fun `GIVEN a read asking and an arm in its wait WHEN the count is due THEN none leaves and armed is the reason`() =
+    fun `GIVEN a read's answer due and an arm meanwhile WHEN the count is due THEN none leaves and armed is why`() =
         testScope.runTest {
-            readAsking = true
+            readWait = READ_WAIT
             val upload = async(start = CoroutineStart.UNDISPATCHED) { repository.upload(KEY, ROUTE) }
             delay(ARM_DURING_WAIT)
             armed = true
@@ -233,8 +235,26 @@ internal class DefaultRouteUploadRepositoryTest {
 
     @Tag("REQ-058")
     @Test
-    fun `GIVEN no read asking WHEN an upload is admitted THEN its count leaves at once`() = testScope.runTest {
-        readAsking = false
+    fun `GIVEN a read's answer due WHEN only the session changes meanwhile THEN the upload stops for the link`() =
+        testScope.runTest {
+            readWait = READ_WAIT
+            val upload = async(start = CoroutineStart.UNDISPATCHED) { repository.upload(KEY, ROUTE) }
+            delay(ARM_DURING_WAIT)
+            sessions.value = SessionId(DataOrigin.LIVE, epoch = 2)
+
+            val result = upload.await()
+
+            result shouldBeEqualTo UploadResult.NoAnswer(
+                stoppedBy = NotSentReason.LinkLost,
+                vehicleMayHold = OnBoardMission.PreviousCut(count = 4),
+                clear = MissionClear.NoAnswer(stoppedBy = null),
+            )
+        }
+
+    @Tag("REQ-058")
+    @Test
+    fun `GIVEN no read's answer due WHEN an upload is admitted THEN its count leaves at once`() = testScope.runTest {
+        readWait = Duration.ZERO
 
         val result = repository.upload(KEY, ROUTE)
 
@@ -590,7 +610,7 @@ internal class DefaultRouteUploadRepositoryTest {
         const val MAV_MISSION_ACCEPTED = 0
         const val MAV_MISSION_ERROR = 1
         const val ANSWER_DELAY = 50L
-        const val READ_ANSWER_WAIT = 1_500L
+        val READ_WAIT = 1_300.milliseconds
         const val ARM_DURING_WAIT = 1_000L
         const val STALE_ACK_DELAY = 20L
         const val STREAM_PERIOD = 250L
