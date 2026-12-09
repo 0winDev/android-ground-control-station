@@ -19,6 +19,8 @@ lifecycle = "2.11.0"
 androidxHilt = "1.4.0"
 # Navigation (ADR 0007)
 navigation3 = "1.2.0"
+# Route storage (ADR 0011): only :data:route, through gcs.room
+room3 = "3.0.3"
 
 # Map (ADR 0002, ADR 0005): pre-1.0, upgraded only in deliberate PRs
 maplibreCompose = "0.20.0"
@@ -31,6 +33,7 @@ turbine = "1.2.1"
 coroutines = "1.11.0"
 # Instrumented Compose UI tests, run on a device only (not in CI)
 androidxTestRunner = "1.7.0"
+junit4 = "4.13.2"
 
 # Quality
 detekt = "1.23.8"
@@ -63,6 +66,9 @@ androidx-navigation3-ui = { group = "androidx.navigation3", name = "navigation3-
 hilt-android = { group = "com.google.dagger", name = "hilt-android", version.ref = "hilt" }
 hilt-compiler = { group = "com.google.dagger", name = "hilt-compiler", version.ref = "hilt" }
 
+room3-runtime = { group = "androidx.room3", name = "room3-runtime", version.ref = "room3" }
+room3-compiler = { group = "androidx.room3", name = "room3-compiler", version.ref = "room3" }
+
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }
 
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
@@ -74,6 +80,7 @@ mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }
 kluent = { group = "org.amshove.kluent", name = "kluent", version.ref = "kluent" }
 kluent-android = { group = "org.amshove.kluent", name = "kluent-android", version.ref = "kluent" }
 turbine = { group = "app.cash.turbine", name = "turbine", version.ref = "turbine" }
+junit4 = { group = "junit", name = "junit", version.ref = "junit4" }
 
 compose-rules-detekt = { group = "io.nlopez.compose.rules", name = "detekt", version.ref = "composeRulesDetekt" }
 
@@ -83,6 +90,7 @@ kotlin-gradle-plugin = { group = "org.jetbrains.kotlin", name = "kotlin-gradle-p
 compose-compiler-gradle-plugin = { group = "org.jetbrains.kotlin", name = "compose-compiler-gradle-plugin", version.ref = "kotlin" }
 ksp-gradle-plugin = { group = "com.google.devtools.ksp", name = "symbol-processing-gradle-plugin", version.ref = "ksp" }
 hilt-gradle-plugin = { group = "com.google.dagger", name = "hilt-android-gradle-plugin", version.ref = "hilt" }
+room3-gradle-plugin = { group = "androidx.room3", name = "room3-gradle-plugin", version.ref = "room3" }
 detekt-gradle-plugin = { group = "io.gitlab.arturbosch.detekt", name = "detekt-gradle-plugin", version.ref = "detekt" }
 ktlint-gradle-plugin = { group = "org.jlleitschuh.gradle", name = "ktlint-gradle", version.ref = "ktlintGradle" }
 kover-gradle-plugin = { group = "org.jetbrains.kotlinx", name = "kover-gradle-plugin", version.ref = "kover" }
@@ -95,6 +103,7 @@ gcs-android-library-compose = { id = "gcs.android.library.compose" }
 gcs-android-feature = { id = "gcs.android.feature" }
 gcs-jvm-library = { id = "gcs.jvm.library" }
 gcs-hilt = { id = "gcs.hilt" }
+gcs-room = { id = "gcs.room" }
 gcs-quality = { id = "gcs.quality" }
 gcs-kover = { id = "gcs.kover" }
 
