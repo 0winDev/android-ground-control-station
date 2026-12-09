@@ -13,6 +13,8 @@ import com.owindev.gcs.core.domain.route.readback.MissionComparison
 import com.owindev.gcs.core.domain.route.readback.MissionRead
 import com.owindev.gcs.core.domain.route.readback.MissionReadRepository
 import com.owindev.gcs.core.domain.route.readback.UnknownReason
+import com.owindev.gcs.core.domain.route.saved.RouteName
+import com.owindev.gcs.core.domain.route.saved.SavedRouteRepository
 import com.owindev.gcs.core.domain.route.upload.RouteUploadRepository
 import com.owindev.gcs.core.domain.telemetry.Home
 import com.owindev.gcs.core.domain.telemetry.TelemetryRepository
@@ -53,6 +55,10 @@ import kotlinx.coroutines.withTimeoutOrNull
  *
  * `--es command read-mission` reads the vehicle's mission again (#153) and logs how it compares with the last route
  * uploaded from here: the result, then each difference by item number and field, never a position.
+ *
+ * `--es command save-route --es name <name> --ef latitude <deg> --ef longitude <deg>` keeps the same route around that
+ * point in the [SavedRouteRepository] (#154), with no vehicle needed; `--es command list-routes` logs each kept route's
+ * id, item count and geofence radius, never its name or a position.
  */
 @AndroidEntryPoint
 class SitlCommandReceiver : BroadcastReceiver() {
@@ -79,11 +85,30 @@ class SitlCommandReceiver : BroadcastReceiver() {
     lateinit var comparator: MissionComparator
 
     @Inject
+    lateinit var savedRoutes: SavedRouteRepository
+
+    @Inject
     @ApplicationScope
     lateinit var scope: CoroutineScope
 
     override fun onReceive(context: Context, intent: Intent) {
         val command = intent.getStringExtra(EXTRA_COMMAND)
+        val storage: (suspend () -> Unit)? = when (command) {
+            "save-route" -> { -> saveRoute(intent) }
+            "list-routes" -> ::listRoutes
+            else -> null
+        }
+        if (storage != null) {
+            val broadcast = goAsync()
+            scope.launch {
+                try {
+                    storage()
+                } finally {
+                    broadcast.finish()
+                }
+            }
+            return
+        }
         val systemId = intent.getIntExtra(EXTRA_SYSTEM_ID, NO_SYSTEM_ID)
         val send: (suspend (CommandKey) -> CommandResult?)? = when (command) {
             "arm" -> { key ->
@@ -131,6 +156,7 @@ class SitlCommandReceiver : BroadcastReceiver() {
             Log.w(
                 TAG,
                 "Expected --es $EXTRA_COMMAND arm|rtl|land|takeoff|upload|stop-upload|read-mission " +
+                    "(or save-route|list-routes, with no system id) " +
                     "--ei $EXTRA_SYSTEM_ID 1..255",
             )
             return
@@ -142,6 +168,27 @@ class SitlCommandReceiver : BroadcastReceiver() {
             } finally {
                 broadcast.finish()
             }
+        }
+    }
+
+    private suspend fun saveRoute(intent: Intent) {
+        val name = RouteName.of(intent.getStringExtra(EXTRA_NAME).orEmpty())
+        val latitude = intent.getFloatExtra(EXTRA_LATITUDE, Float.NaN).toDouble()
+        val longitude = intent.getFloatExtra(EXTRA_LONGITUDE, Float.NaN).toDouble()
+        if (name == null || latitude.isNaN() || longitude.isNaN()) {
+            Log.w(TAG, "Expected --es $EXTRA_NAME <name> --ef $EXTRA_LATITUDE <deg> --ef $EXTRA_LONGITUDE <deg>")
+            return
+        }
+        val waypoints = intent.getIntExtra(EXTRA_WAYPOINTS, WAYPOINTS).coerceIn(WAYPOINT_RANGE)
+        val result = savedRoutes.save(name, routeAround(Home(latitude, longitude, altitudeMsl = 0.0), waypoints))
+        Log.i(TAG, "Save: $result")
+    }
+
+    private suspend fun listRoutes() {
+        val routes = savedRoutes.routes.first()
+        Log.i(TAG, "${routes.size} saved routes")
+        routes.forEach {
+            Log.i(TAG, "Route ${it.id.value}: ${it.route.items.size} items, ${it.route.geofenceRadiusMetres} m")
         }
     }
 
@@ -220,6 +267,9 @@ class SitlCommandReceiver : BroadcastReceiver() {
         const val EXTRA_ALTITUDE = "altitude"
         const val EXTRA_ACKNOWLEDGE = "acknowledgeAmbers"
         const val EXTRA_WAYPOINTS = "waypoints"
+        const val EXTRA_NAME = "name"
+        const val EXTRA_LATITUDE = "latitude"
+        const val EXTRA_LONGITUDE = "longitude"
         const val NO_SYSTEM_ID = 0
         const val NO_CONNECTION = -1L
         val SYSTEM_IDS = 1..255
