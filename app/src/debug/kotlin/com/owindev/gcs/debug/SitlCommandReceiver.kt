@@ -8,6 +8,11 @@ import com.owindev.gcs.core.domain.preflight.PreflightAcknowledgements
 import com.owindev.gcs.core.domain.preflight.PreflightRepository
 import com.owindev.gcs.core.domain.route.Route
 import com.owindev.gcs.core.domain.route.RouteItem
+import com.owindev.gcs.core.domain.route.readback.MissionComparator
+import com.owindev.gcs.core.domain.route.readback.MissionComparison
+import com.owindev.gcs.core.domain.route.readback.MissionRead
+import com.owindev.gcs.core.domain.route.readback.MissionReadRepository
+import com.owindev.gcs.core.domain.route.readback.UnknownReason
 import com.owindev.gcs.core.domain.route.upload.RouteUploadRepository
 import com.owindev.gcs.core.domain.telemetry.Home
 import com.owindev.gcs.core.domain.telemetry.TelemetryRepository
@@ -22,6 +27,7 @@ import javax.inject.Inject
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
@@ -44,6 +50,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  * `--es command upload` uploads a route through the [RouteUploadRepository] (#152): a take off to 10 m, five
  * waypoints (or `--ei waypoints <n>`) 30 m around the vehicle's home at 20 m, then RTL; `--es command stop-upload`
  * stops it as the operator.
+ *
+ * `--es command read-mission` reads the vehicle's mission again (#153) and logs how it compares with the last route
+ * uploaded from here: the result, then each difference by item number and field, never a position.
  */
 @AndroidEntryPoint
 class SitlCommandReceiver : BroadcastReceiver() {
@@ -62,6 +71,12 @@ class SitlCommandReceiver : BroadcastReceiver() {
 
     @Inject
     lateinit var telemetry: TelemetryRepository
+
+    @Inject
+    lateinit var missionReads: MissionReadRepository
+
+    @Inject
+    lateinit var comparator: MissionComparator
 
     @Inject
     @ApplicationScope
@@ -89,7 +104,11 @@ class SitlCommandReceiver : BroadcastReceiver() {
                 }?.home?.value
                 val waypoints = intent.getIntExtra(EXTRA_WAYPOINTS, WAYPOINTS).coerceIn(WAYPOINT_RANGE)
                 // Not awaited: the system delivers the next broadcast, a stop-upload, only once this one finishes.
-                home?.let { scope.launch { uploads.upload(key, routeAround(it, waypoints)) } }
+                home?.let {
+                    val route = routeAround(it, waypoints)
+                    lastRoute = route
+                    scope.launch { uploads.upload(key, route) }
+                }
                     ?: Log.w(TAG, "No home to build the route around")
                 null
             }
@@ -99,12 +118,20 @@ class SitlCommandReceiver : BroadcastReceiver() {
                 null
             }
 
+            "read-mission" -> { _ ->
+                missionReads.readAgain()
+                // Not awaited either: a read of 160 items can take minutes.
+                scope.launch { logComparison() }
+                null
+            }
+
             else -> null
         }
         if (send == null || systemId !in SYSTEM_IDS) {
             Log.w(
                 TAG,
-                "Expected --es $EXTRA_COMMAND arm|rtl|land|takeoff|upload|stop-upload --ei $EXTRA_SYSTEM_ID 1..255",
+                "Expected --es $EXTRA_COMMAND arm|rtl|land|takeoff|upload|stop-upload|read-mission " +
+                    "--ei $EXTRA_SYSTEM_ID 1..255",
             )
             return
         }
@@ -117,6 +144,31 @@ class SitlCommandReceiver : BroadcastReceiver() {
             }
         }
     }
+
+    /** The read's end, compared with [lastRoute] on the key current then. */
+    private suspend fun logComparison() {
+        val started = TimeSource.Monotonic.markNow()
+        val read = withTimeoutOrNull(READ_WAIT) { missionReads.read.first(::isEnded) }
+        val took = started.elapsedNow()
+        val route = lastRoute
+        when {
+            read == null -> Log.w(TAG, "No read ended in $READ_WAIT")
+
+            read is MissionRead.Unknown -> Log.w(TAG, "Read in $took: ${read.reason}")
+
+            route == null -> Log.i(TAG, "Read in $took; no route uploaded from here to compare")
+
+            else -> when (val comparison = comparator.compare(route, read, commands.commandKey.value)) {
+                is MissionComparison.Differs ->
+                    Log.w(TAG, "Read in $took: differs, ${comparison.differences.joinToString()}")
+
+                else -> Log.i(TAG, "Read in $took: $comparison")
+            }
+        }
+    }
+
+    private fun isEnded(read: MissionRead): Boolean =
+        read is MissionRead.Read || (read as? MissionRead.Unknown)?.reason is UnknownReason.Failed
 
     /** The current key, aimed at [systemId]: one that is not the active vehicle is refused before the key counts. */
     private fun keyFor(systemId: SystemId): CommandKey =
@@ -147,6 +199,12 @@ class SitlCommandReceiver : BroadcastReceiver() {
     }
 
     private companion object {
+        /** A receiver lives for one broadcast: the route a later read-mission compares with outlives it. */
+        @Volatile
+        var lastRoute: Route? = null
+
+        /** Longer than a read of REQ-055's 160 items may take (ADR 0010: 484.5 s). */
+        val READ_WAIT = 9.minutes
         const val TAG = "SitlCommandReceiver"
         const val WAYPOINTS = 5
 

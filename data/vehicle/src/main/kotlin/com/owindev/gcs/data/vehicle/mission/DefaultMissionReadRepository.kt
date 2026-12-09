@@ -103,7 +103,7 @@ internal class DefaultMissionReadRepository @Inject constructor(
             val startedAt = timeSource.markNow()
             if (!publish(ask, MissionRead.Unknown(UnknownReason.Reading))) return
             val result = download(key)
-            report(key, result)
+            report(key, result, startedAt.elapsedNow())
             val read = when (result) {
                 is DownloadResult.Complete -> MissionRead.Read(key, result.mission, startedAt)
                 is DownloadResult.Failed -> MissionRead.Unknown(UnknownReason.Failed(result.failure))
@@ -162,9 +162,9 @@ internal class DefaultMissionReadRepository @Inject constructor(
         }
     }
 
-    /** The result's kind and why, never an item: a position stays out of the log. */
-    private fun report(key: CommandKey, result: DownloadResult) {
-        val prefix = "Read of system ${key.systemId.value}:"
+    /** The result's kind, why and how long it took, never an item: a position stays out of the log. */
+    private fun report(key: CommandKey, result: DownloadResult, took: Duration) {
+        val prefix = "Read of system ${key.systemId.value} in $took:"
         when (result) {
             is DownloadResult.Complete -> Log.i(TAG, "$prefix ${result.mission.summary()}")
             is DownloadResult.Failed -> Log.w(TAG, "$prefix failed ${result.failure}")

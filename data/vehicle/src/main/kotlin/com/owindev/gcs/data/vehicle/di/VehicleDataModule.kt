@@ -21,6 +21,7 @@ import com.owindev.gcs.core.domain.recording.RecordingRule
 import com.owindev.gcs.core.domain.replay.ReplayRepository
 import com.owindev.gcs.core.domain.replay.ReplayRule
 import com.owindev.gcs.core.domain.route.RouteValidator
+import com.owindev.gcs.core.domain.route.readback.MissionComparator
 import com.owindev.gcs.core.domain.route.readback.MissionReadRepository
 import com.owindev.gcs.core.domain.route.upload.RouteUploadRepository
 import com.owindev.gcs.core.domain.telemetry.GroundPositionRule
@@ -182,6 +183,9 @@ abstract class VehicleDataModule {
         /** The upload's waits on the dispatcher's clock, monotonic as delay is (ADR 0010). */
         @Provides
         internal fun provideMissionUploadRunner(): MissionUploadRunner = MissionUploadRunner(TimeSource.Monotonic)
+
+        @Provides
+        fun provideMissionComparator(): MissionComparator = MissionComparator()
 
         @Provides
         internal fun provideMissionReadRunner(): MissionReadRunner = MissionReadRunner(TimeSource.Monotonic)
