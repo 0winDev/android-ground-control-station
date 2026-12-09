@@ -13,8 +13,8 @@ companies, built to be defended line by line in an interview.
 - **Product view:** an operator plans and supervises automatic flights from a tablet. Not a
   joystick: manual piloting stays on the physical transmitter.
 - **Stack:** Kotlin, Jetpack Compose + Material 3, Coroutines/Flow/StateFlow, Hilt, MVVM + Clean
-  Architecture, multi-module, Gradle Kotlin DSL + version catalog + `build-logic` convention plugins.
-  Later phases add MapLibre Compose (v0.3) and Room (v0.5).
+  Architecture, multi-module, Gradle Kotlin DSL + version catalog + `build-logic` convention plugins,
+  MapLibre Compose (v0.3), Room 3 in `:data:route` only (v0.5, ADR 0011).
 - **Target:** ArduPilot (ArduCopter) only until v1.0, developed and tested exclusively against
   ArduPilot SITL, with QGroundControl as the reference.
 - **Educational project, not for real operations.** "Inspired by" sector practices (DO-178C-style
@@ -39,7 +39,8 @@ Security checklist: `docs/security.md`.
    ArduPilot's behaviour comes from its code (the vehicle's override, not a base class or the XML alone) and is
    confirmed in SITL before anything relies on it (#39, #41, #42, #100, #101, #102, #104, #112).
 4. Only the `common`-dialect messages the current phase needs — never generate the whole dialect.
-5. **No dependencies before their phase** (no MapLibre before v0.3, no Room before v0.5, …).
+5. **No dependencies before their phase** (no MapLibre before v0.3, no Room before v0.5, …), and Room only in
+   `:data:route` (ADR 0011).
 6. **Everything in the repo is in English** — code, comments, docs, ADRs, requirements, issues, PRs,
    commits — and carries **no "Generated with Claude Code" footer** or AI co-author trailer.
    Conversation with the owner is in Spanish.
@@ -66,6 +67,7 @@ Security checklist: `docs/security.md`.
 :app ──► everything (Hilt wiring, navigation)
 :feature:{hud,map,mission} ──► :core:domain, :core:designsystem
 :data:vehicle ──► :core:domain, :core:mavlink, :core:transport
+:data:route ──► :core:domain (Room, ADR 0011)
 :core:domain, :core:mavlink, :core:transport, :core:designsystem ──► nothing
 :core:testing ──► test-only helper, used as testImplementation
 ```

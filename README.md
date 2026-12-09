@@ -93,16 +93,19 @@ flowchart LR
     domain[":core:domain<br/>models, rules (pure Kotlin)"]
     design[":core:designsystem"]
     data[":data:vehicle<br/>state per sysid, watchdog, protocols"]
+    route[":data:route<br/>saved routes (Room)"]
     mavlink[":core:mavlink<br/>MAVLink v2 codec (pure Kotlin)"]
     transport[":core:transport<br/>UDP (pure Kotlin)"]
 
     app --> features
     app --> data
+    app --> route
     features --> domain
     features --> design
     data --> domain
     data --> mavlink
     data --> transport
+    route --> domain
 ```
 
 - Dependencies flow one way; `./gradlew verifyModuleGraph` fails the build if a module breaks the
@@ -116,7 +119,8 @@ flowchart LR
 
 **Stack:** Kotlin, Jetpack Compose + Material 3, Coroutines/Flow, Hilt, Gradle convention plugins
 (`build-logic`), JUnit 5 + MockK + Kluent + Turbine, detekt (with Compose rules), ktlint, Android
-Lint, Kover, GitHub Actions. MapLibre Compose (v0.3) and Room (v0.5) arrive in their phases.
+Lint, Kover, GitHub Actions, MapLibre Compose (v0.3), Room 3 (v0.5, only in `:data:route`,
+[ADR 0011](docs/adr/0011-routes-in-room.md)).
 
 ## Getting started
 

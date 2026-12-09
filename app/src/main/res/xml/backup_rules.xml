@@ -3,4 +3,8 @@
 <full-backup-content>
     <!-- Flight logs: a record of where the vehicle flew stays on this device. -->
     <exclude domain="file" path="tlogs" />
+    <!-- Saved routes, with SQLite's write-ahead log and shared memory files beside them. -->
+    <exclude domain="database" path="routes.db" />
+    <exclude domain="database" path="routes.db-wal" />
+    <exclude domain="database" path="routes.db-shm" />
 </full-backup-content>

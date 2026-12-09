@@ -23,6 +23,7 @@ android {
 dependencies {
     implementation(projects.core.designsystem)
     implementation(projects.core.domain)
+    implementation(projects.data.route)
     implementation(projects.data.vehicle)
     implementation(projects.feature.hud)
     implementation(projects.feature.map)

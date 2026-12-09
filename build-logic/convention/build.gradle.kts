@@ -19,6 +19,7 @@ dependencies {
     implementation(libs.compose.compiler.gradle.plugin)
     implementation(libs.ksp.gradle.plugin)
     implementation(libs.hilt.gradle.plugin)
+    implementation(libs.room3.gradle.plugin)
     implementation(libs.detekt.gradle.plugin)
     implementation(libs.ktlint.gradle.plugin)
     implementation(libs.kover.gradle.plugin)
@@ -57,6 +58,10 @@ gradlePlugin {
         register("hilt") {
             id = "gcs.hilt"
             implementationClass = "com.owindev.gcs.buildlogic.HiltConventionPlugin"
+        }
+        register("room") {
+            id = "gcs.room"
+            implementationClass = "com.owindev.gcs.buildlogic.RoomConventionPlugin"
         }
     }
 }
