@@ -3,9 +3,12 @@ package com.owindev.gcs.data.vehicle.link
 import com.owindev.gcs.core.domain.link.DataOrigin
 import com.owindev.gcs.core.domain.vehicle.command.NotSentReason
 import com.owindev.gcs.core.mavlink.MavlinkMessage.CommandLong
+import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionAck
 import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionClearAll
 import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionCount
 import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionItemInt
+import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionRequestInt
+import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionRequestList
 import com.owindev.gcs.core.mavlink.MavlinkMessage.ParamRequestRead
 import com.owindev.gcs.core.mavlink.MavlinkMessages
 import com.owindev.gcs.core.mavlink.MavlinkParser
@@ -321,6 +324,45 @@ class GcsMessageSenderTest {
             recorded.map { it.asList() } shouldBeEqualTo sent.map { it.asList() }
         }
 
+    @Tag("REQ-058")
+    @Test
+    fun `GIVEN an open route WHEN a read's three messages are sent THEN they leave in turn and are recorded`() =
+        runTest {
+            val recorded = mutableListOf<ByteArray>()
+            every { recorder.sent(capture(recorded)) } just runs
+
+            val result = listOf(
+                sender.sendMission(MISSION_REQUEST_LIST) { OPEN_ROUTE },
+                sender.sendMission(MISSION_REQUEST_INT) { OPEN_ROUTE },
+                sender.sendMission(MISSION_ACK) { OPEN_ROUTE },
+            )
+
+            result shouldBeEqualTo List(3) { CommandSendResult.Sent }
+            sent.map(::headerOf) shouldBeEqualTo listOf(
+                Header(sequence = 0, messageId = MISSION_REQUEST_LIST_ID),
+                Header(sequence = 1, messageId = MISSION_REQUEST_INT_ID),
+                Header(sequence = 2, messageId = MISSION_ACK_ID),
+            )
+            recorded.map { it.asList() } shouldBeEqualTo sent.map { it.asList() }
+        }
+
+    @Tag("REQ-058")
+    @Test
+    fun `GIVEN a closed route WHEN a read's three messages are sent THEN nothing leaves and each says why`() = runTest {
+        val closed = CommandRoute.Closed(NotSentReason.Busy)
+
+        val result = listOf(
+            sender.sendMission(MISSION_REQUEST_LIST) { closed },
+            sender.sendMission(MISSION_REQUEST_INT) { closed },
+            sender.sendMission(MISSION_ACK) { closed },
+        )
+
+        result shouldBeEqualTo List(3) { CommandSendResult.NotSent(NotSentReason.Busy) }
+        coVerifyNever {
+            transport.send(any(), any())
+        }
+    }
+
     @Tag("REQ-057")
     @Test
     fun `GIVEN a closed route WHEN a count, an item and a clear are sent THEN nothing leaves and each says why`() =
@@ -388,6 +430,9 @@ class GcsMessageSenderTest {
         const val MISSION_COUNT_ID = 44
         const val MISSION_CLEAR_ALL_ID = 45
         const val MISSION_ITEM_INT_ID = 73
+        const val MISSION_REQUEST_LIST_ID = 43
+        const val MISSION_REQUEST_INT_ID = 51
+        const val MISSION_ACK_ID = 47
         const val SENDS_AT_ONCE = 10
         const val SEND_TIME = 10L
         const val SEQUENCE_NUMBERS = 256
@@ -400,6 +445,9 @@ class GcsMessageSenderTest {
         val MISSION_COUNT =
             MissionCount(targetSystem = 1, targetComponent = 1, count = 3, missionType = 0, opaqueId = 0)
         val MISSION_CLEAR = MissionClearAll(targetSystem = 1, targetComponent = 1, missionType = 0)
+        val MISSION_REQUEST_LIST = MissionRequestList(targetSystem = 1, targetComponent = 1, missionType = 0)
+        val MISSION_REQUEST_INT = MissionRequestInt(targetSystem = 1, targetComponent = 1, seq = 1, missionType = 0)
+        val MISSION_ACK = MissionAck(targetSystem = 1, targetComponent = 1, type = 0, missionType = 0, opaqueId = 0)
         val MISSION_ITEM = MissionItemInt(
             targetSystem = 1,
             targetComponent = 1,

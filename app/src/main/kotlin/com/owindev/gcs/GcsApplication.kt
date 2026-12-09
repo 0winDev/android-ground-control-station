@@ -5,7 +5,9 @@ import android.app.Application
 import android.app.ApplicationExitInfo
 import android.os.Build
 import android.util.Log
+import com.owindev.gcs.core.domain.route.readback.MissionReadRepository
 import dagger.hilt.android.HiltAndroidApp
+import javax.inject.Inject
 
 /**
  * Hilt's root. The `:core:domain` contracts are bound in `:data:vehicle` (`VehicleDataModule`) and the app's own
@@ -14,9 +16,14 @@ import dagger.hilt.android.HiltAndroidApp
 @HiltAndroidApp
 class GcsApplication : Application() {
 
+    @Inject
+    lateinit var missionReads: MissionReadRepository
+
     override fun onCreate() {
         super.onCreate()
         logLastExit()
+        // Its first observer starts the read-back, and no screen shows it yet (#158).
+        missionReads.read
     }
 
     /** The Task Manager's Stop, force stop and an OEM's kill end the background link with no callback (REQ-046). */

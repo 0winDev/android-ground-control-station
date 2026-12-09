@@ -7,9 +7,12 @@ import com.owindev.gcs.core.mavlink.MavlinkMessage
 import com.owindev.gcs.core.mavlink.MavlinkMessage.CommandAck
 import com.owindev.gcs.core.mavlink.MavlinkMessage.CommandLong
 import com.owindev.gcs.core.mavlink.MavlinkMessage.Heartbeat
+import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionAck
 import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionClearAll
 import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionCount
 import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionItemInt
+import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionRequestInt
+import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionRequestList
 import com.owindev.gcs.core.mavlink.MavlinkMessage.ParamRequestRead
 import com.owindev.gcs.core.transport.SendResult
 import com.owindev.gcs.core.transport.UdpTransport
@@ -74,8 +77,9 @@ internal class GcsMessageSender @Inject constructor(
         sendRouted(route) { sequence -> MavlinkEncoder.encode(sequence, GCS_SYSTEM_ID, GCS_COMPONENT_ID, commandLong) }
 
     /**
-     * Sends a MISSION_COUNT, MISSION_ITEM_INT or MISSION_CLEAR_ALL as a command is sent, its [route] and gates read
-     * under the lock (REQ-057); any other message is a bug.
+     * Sends a message of a mission upload (MISSION_COUNT, MISSION_ITEM_INT, MISSION_CLEAR_ALL) or read
+     * (MISSION_REQUEST_LIST, MISSION_REQUEST_INT, MISSION_ACK) as a command is sent, its [route] and gates read under the
+     * lock (REQ-057, REQ-058); any other message is a bug.
      */
     suspend fun sendMission(message: MavlinkMessage, route: () -> CommandRoute): CommandSendResult =
         sendRouted(route) { sequence ->
@@ -83,7 +87,10 @@ internal class GcsMessageSender @Inject constructor(
                 is MissionCount -> MavlinkEncoder.encode(sequence, GCS_SYSTEM_ID, GCS_COMPONENT_ID, message)
                 is MissionItemInt -> MavlinkEncoder.encode(sequence, GCS_SYSTEM_ID, GCS_COMPONENT_ID, message)
                 is MissionClearAll -> MavlinkEncoder.encode(sequence, GCS_SYSTEM_ID, GCS_COMPONENT_ID, message)
-                else -> error("Not a mission upload message: ${message::class.simpleName}")
+                is MissionRequestList -> MavlinkEncoder.encode(sequence, GCS_SYSTEM_ID, GCS_COMPONENT_ID, message)
+                is MissionRequestInt -> MavlinkEncoder.encode(sequence, GCS_SYSTEM_ID, GCS_COMPONENT_ID, message)
+                is MissionAck -> MavlinkEncoder.encode(sequence, GCS_SYSTEM_ID, GCS_COMPONENT_ID, message)
+                else -> error("Not a mission message: ${message::class.simpleName}")
             }
         }
 

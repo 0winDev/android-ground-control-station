@@ -21,6 +21,8 @@ import com.owindev.gcs.core.domain.recording.RecordingRule
 import com.owindev.gcs.core.domain.replay.ReplayRepository
 import com.owindev.gcs.core.domain.replay.ReplayRule
 import com.owindev.gcs.core.domain.route.RouteValidator
+import com.owindev.gcs.core.domain.route.readback.MissionComparator
+import com.owindev.gcs.core.domain.route.readback.MissionReadRepository
 import com.owindev.gcs.core.domain.route.upload.RouteUploadRepository
 import com.owindev.gcs.core.domain.telemetry.GroundPositionRule
 import com.owindev.gcs.core.domain.telemetry.LandedRule
@@ -47,7 +49,10 @@ import com.owindev.gcs.data.vehicle.link.DefaultUplinkRepository
 import com.owindev.gcs.data.vehicle.link.LinkSession
 import com.owindev.gcs.data.vehicle.message.DefaultMessageRepository
 import com.owindev.gcs.data.vehicle.message.MessageStore
+import com.owindev.gcs.data.vehicle.mission.DefaultMissionReadRepository
 import com.owindev.gcs.data.vehicle.mission.DefaultRouteUploadRepository
+import com.owindev.gcs.data.vehicle.mission.MissionReadRunner
+import com.owindev.gcs.data.vehicle.mission.MissionReads
 import com.owindev.gcs.data.vehicle.mission.MissionUploadRunner
 import com.owindev.gcs.data.vehicle.parameter.DefaultBatteryThresholdRepository
 import com.owindev.gcs.data.vehicle.recording.DefaultRecordingRepository
@@ -132,6 +137,12 @@ abstract class VehicleDataModule {
     internal abstract fun bindUploadAdmission(impl: DefaultCommandRepository): UploadAdmission
 
     @Binds
+    internal abstract fun bindMissionReadRepository(impl: DefaultMissionReadRepository): MissionReadRepository
+
+    @Binds
+    internal abstract fun bindMissionReads(impl: DefaultMissionReadRepository): MissionReads
+
+    @Binds
     internal abstract fun bindTimeSource(clock: PipelineClock): TimeSource.WithComparableMarks
 
     // One provider per object of a pure Kotlin module, each where its configuration is decided.
@@ -172,6 +183,12 @@ abstract class VehicleDataModule {
         /** The upload's waits on the dispatcher's clock, monotonic as delay is (ADR 0010). */
         @Provides
         internal fun provideMissionUploadRunner(): MissionUploadRunner = MissionUploadRunner(TimeSource.Monotonic)
+
+        @Provides
+        fun provideMissionComparator(): MissionComparator = MissionComparator()
+
+        @Provides
+        internal fun provideMissionReadRunner(): MissionReadRunner = MissionReadRunner(TimeSource.Monotonic)
 
         /** REQ-017's default timeout (3 s); change it here to configure the link-loss watchdog. */
         @Provides
