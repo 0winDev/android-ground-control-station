@@ -13,7 +13,7 @@ internal abstract class RouteDatabase : RoomDatabase() {
 
     companion object {
 
-        /** In the app's private databases folder; the backup rules exclude it and its -wal and -shm files. */
+        /** In the app's private databases folder; the backup rules exclude it and its -wal, -shm and .lck files. */
         const val FILE_NAME = "routes.db"
 
         /** The Android SQLite of the device: no native library in the APK (ADR 0011). */

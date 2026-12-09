@@ -54,7 +54,7 @@ class BackupRulesTest {
 
     @Tag("REQ-059")
     @ParameterizedTest
-    @ValueSource(strings = [ROUTES_DATABASE, ROUTES_WRITE_AHEAD_LOG, ROUTES_SHARED_MEMORY])
+    @ValueSource(strings = [ROUTES_DATABASE, ROUTES_WRITE_AHEAD_LOG, ROUTES_SHARED_MEMORY, ROUTES_LOCK])
     fun `GIVEN the rules for Android 11 and lower WHEN reading what backup excludes THEN the routes file is`(
         file: String,
     ) {
@@ -67,7 +67,7 @@ class BackupRulesTest {
 
     @Tag("REQ-059")
     @ParameterizedTest
-    @ValueSource(strings = [ROUTES_DATABASE, ROUTES_WRITE_AHEAD_LOG, ROUTES_SHARED_MEMORY])
+    @ValueSource(strings = [ROUTES_DATABASE, ROUTES_WRITE_AHEAD_LOG, ROUTES_SHARED_MEMORY, ROUTES_LOCK])
     fun `GIVEN the rules for Android 12 and higher WHEN reading what cloud backup excludes THEN the routes file is`(
         file: String,
     ) {
@@ -80,7 +80,7 @@ class BackupRulesTest {
 
     @Tag("REQ-059")
     @ParameterizedTest
-    @ValueSource(strings = [ROUTES_DATABASE, ROUTES_WRITE_AHEAD_LOG, ROUTES_SHARED_MEMORY])
+    @ValueSource(strings = [ROUTES_DATABASE, ROUTES_WRITE_AHEAD_LOG, ROUTES_SHARED_MEMORY, ROUTES_LOCK])
     fun `GIVEN the rules for Android 12 and higher WHEN reading what a transfer excludes THEN the routes file is`(
         file: String,
     ) {
@@ -107,9 +107,10 @@ class BackupRulesTest {
         /** `RECORDINGS_FOLDER` in `:data:vehicle`, internal to it. */
         const val RECORDINGS_FOLDER = "tlogs"
 
-        /** `RouteDatabase.FILE_NAME` in `:data:route`, internal to it, and SQLite's files beside it. */
+        /** `RouteDatabase.FILE_NAME` in `:data:route`, internal to it, and the SQLite and Room files beside it. */
         const val ROUTES_DATABASE = "routes.db"
         const val ROUTES_WRITE_AHEAD_LOG = "routes.db-wal"
         const val ROUTES_SHARED_MEMORY = "routes.db-shm"
+        const val ROUTES_LOCK = "routes.db.lck"
     }
 }

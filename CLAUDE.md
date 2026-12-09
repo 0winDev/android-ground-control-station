@@ -351,6 +351,10 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - Never `--no-verify` a split commit: the hooks check the files as staged (#73).
 - A mutant whose pattern ktlint rewrapped never applies: a mutation script reports every pattern it did not find (#151).
 - A Windows `subprocess` timeout waits on grandchildren's pipes: kill a mutant's tree with `taskkill /T` (#165, #152).
+- A mutation script stops when its baseline fails: a Gradle that never started reads as every mutant killed (#154).
+- A commit killed in pre-commit's Gradle hooks leaves the unstaged changes only in `~/.cache/pre-commit/patch*` (#154).
+- Room 3 turns on no SQLite foreign key and pools connections: delete child rows inside the transaction (#154).
+- Room writes its schema without a final newline; `end-of-file-fixer` adds one and Room keeps it (#154).
 - No coroutine timeout stops a loop that never suspends: guard a test that could hang with `@Timeout(SEPARATE_THREAD)` (#165).
 - detekt counts a file's top-level functions too: split a file by what its functions do, not by moving them out (#165).
 - OSM's attribution may fold into a button only after it has shown (5 s or a gesture): never start it folded (#138).

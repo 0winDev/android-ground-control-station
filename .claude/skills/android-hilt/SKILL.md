@@ -39,6 +39,7 @@ This keeps the codec and the domain framework-free and trivially testable.
 | Module | DI module | Binds |
 |---|---|---|
 | `:data:vehicle` | `di/VehicleDataModule.kt` | `:core:domain` repository interfaces → `Default*` implementations; `@Provides` for transport/codec objects and the `@ApplicationScope` `CoroutineScope` (qualifier in `di/ApplicationScope.kt`) |
+| `:data:route` | `di/RouteDataModule.kt` | `SavedRouteRepository` → its Room implementation; `@Provides @Singleton` the database (ADR 0011) |
 | `:app` | `di/AppModule.kt` (only if needed) | App-wide objects that no other module can own |
 
 Shape (one per owning module):
