@@ -255,6 +255,7 @@
     <string name="hud_route_violation_leg">el tramo del ítem %1$d al ítem %2$d sale de la geovalla</string>
     <string name="hud_not_sent_not_at_first_item">el dron no empezaría en el ítem 1</string>
     <string name="hud_not_sent_mission_current_stale">sin ítem actual reciente del dron</string>
+    <string name="hud_not_sent_no_route">aquí no hay ruta que arrancar</string>
     <plurals name="hud_command_preflight_red">
         <item quantity="one">Chequeo prevuelo: %1$d elemento en rojo</item>
         <item quantity="many">Chequeo prevuelo: %1$d elementos en rojo</item>

@@ -117,6 +117,24 @@ class RouteVerdictTextTest {
         result.shouldBeNull()
     }
 
+    @Test
+    fun `GIVEN a refusal with no violation listed WHEN shown THEN falls back to the route not valid now`() {
+        val result = CommandResult.NotSent(NotSentReason.RouteNotValidNow(RouteVerdict.Invalid(emptyList())))
+
+        val message = messageOf(VehicleCommand.START_ROUTE, result, otherPending = false)
+
+        message.args.last() shouldBeEqualTo TextArg(R.string.hud_not_sent_route_not_valid_now)
+    }
+
+    @Test
+    fun `GIVEN a start from where no route is held WHEN shown THEN says there is no route, never that it is invalid`() {
+        val result = CommandResult.NotSent(NotSentReason.NoRoute)
+
+        val message = messageOf(VehicleCommand.START_ROUTE, result, otherPending = false)
+
+        message.args.last() shouldBeEqualTo TextArg(R.string.hud_not_sent_no_route)
+    }
+
     private fun invalid(vararg violations: RouteViolation) = RouteVerdict.Invalid(violations.toList())
 }
 

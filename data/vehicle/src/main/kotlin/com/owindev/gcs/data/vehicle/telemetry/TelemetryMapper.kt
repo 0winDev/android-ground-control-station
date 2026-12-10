@@ -91,7 +91,7 @@ internal object TelemetryMapper {
      */
     private val MISSION_TOTALS_UNKNOWN = setOf(0, 65_535)
 
-    /** `MISSION_STATE_ACTIVE` (3) with `mission_mode` "1: In mission mode" (`common.xml`): a mission being flown. */
+    /** `MISSION_STATE_ACTIVE` (3) with `mission_mode` "1: In mission mode" (`common.xml`): a mission active. */
     private val RUNNING = 3 to 1
 
     /**
@@ -126,7 +126,7 @@ internal object TelemetryMapper {
                     MissionCurrentItem(
                         message.seq,
                         total = message.total.takeUnless { it in MISSION_TOTALS_UNKNOWN },
-                        running = (message.missionState to message.missionMode) == RUNNING,
+                        active = (message.missionState to message.missionMode) == RUNNING,
                     ),
                     receivedAt,
                 ),

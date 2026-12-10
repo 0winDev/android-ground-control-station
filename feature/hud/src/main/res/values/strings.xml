@@ -263,6 +263,7 @@
     <string name="hud_route_violation_leg">the leg from item %1$d to item %2$d leaves the geofence</string>
     <string name="hud_not_sent_not_at_first_item">the vehicle would not start at item 1</string>
     <string name="hud_not_sent_mission_current_stale">no recent current item from the vehicle</string>
+    <string name="hud_not_sent_no_route">no route to start here</string>
     <plurals name="hud_command_preflight_red">
         <item quantity="one">Pre-flight check: %1$d item red</item>
         <item quantity="other">Pre-flight check: %1$d items red</item>

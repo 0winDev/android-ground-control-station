@@ -5,7 +5,8 @@ package com.owindev.gcs.core.domain.route
  * 0, so the route's take off is item 1, as QGroundControl numbers it.
  *
  * @property current the item flown towards or executed now, from 1.
- * @property completed the items finished before [current], from 0: never negative.
+ * @property completed the items before [current], from 0, never negative: where the vehicle is, not what it flew, so an
+ *   item another GCS set the vehicle to counts the ones it skipped.
  * @property total the mission's items besides home, as the vehicle counts them.
  */
 data class RouteProgress(val current: Int, val completed: Int, val total: RouteTotal)

@@ -133,4 +133,7 @@ sealed interface NotSentReason {
 
     /** A route's start with no recent live MISSION_CURRENT: where the vehicle would start is unknown (REQ-060). */
     data object MissionCurrentStale : NotSentReason
+
+    /** A route's start from where no route is held, such as the command bar: the flight screen gives it (#159). */
+    data object NoRoute : NotSentReason
 }

@@ -398,7 +398,7 @@ class RouteStartGatesTest {
         landed = Timed(landed, clock.markNow()),
         position = Timed(positionAt(altitudeAboveHome), clock.markNow()),
         missionCurrent = Timed(
-            MissionCurrentItem(currentSeq, total = 3, running = false),
+            MissionCurrentItem(currentSeq, total = 3, active = false),
             clock.markNow() - currentAgo,
         ),
     )

@@ -343,6 +343,7 @@ internal fun NotSentReason.text(otherPending: Boolean): Int = when (this) {
     is NotSentReason.RouteNotValidNow -> R.string.hud_not_sent_route_not_valid_now
     is NotSentReason.NotAtFirstItem -> R.string.hud_not_sent_not_at_first_item
     NotSentReason.MissionCurrentStale -> R.string.hud_not_sent_mission_current_stale
+    NotSentReason.NoRoute -> R.string.hud_not_sent_no_route
 }
 
 private const val RETRIED_ATTEMPTS = 3

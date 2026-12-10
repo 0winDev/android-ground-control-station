@@ -20,6 +20,7 @@ import com.owindev.gcs.core.domain.route.upload.RouteUploadRepository
 import com.owindev.gcs.core.domain.telemetry.Home
 import com.owindev.gcs.core.domain.telemetry.TelemetryRepository
 import com.owindev.gcs.core.domain.vehicle.SystemId
+import com.owindev.gcs.core.domain.vehicle.VehicleRepository
 import com.owindev.gcs.core.domain.vehicle.command.CommandKey
 import com.owindev.gcs.core.domain.vehicle.command.CommandRepository
 import com.owindev.gcs.core.domain.vehicle.command.CommandResult
@@ -34,9 +35,9 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -87,6 +88,9 @@ class SitlCommandReceiver : BroadcastReceiver() {
 
     @Inject
     lateinit var missionReads: MissionReadRepository
+
+    @Inject
+    lateinit var vehicles: VehicleRepository
 
     @Inject
     lateinit var comparator: MissionComparator
@@ -216,9 +220,9 @@ class SitlCommandReceiver : BroadcastReceiver() {
         val rule = RouteProgressRule()
         Log.i(TAG, "Following the route's progress for $PROGRESS_WAIT")
         withTimeoutOrNull(PROGRESS_WAIT) {
-            telemetry.activeTelemetry.map(rule::progressOf).distinctUntilChanged().collect {
-                Log.i(TAG, "Progress: $it")
-            }
+            combine(vehicles.vehicles, vehicles.activeSystemId, telemetry.activeTelemetry) { known, active, telemetry ->
+                rule.progressOf(active?.let(known::get), telemetry)
+            }.distinctUntilChanged().collect { Log.i(TAG, "Progress: $it") }
         }
         Log.i(TAG, "Stopped following the route's progress")
     }

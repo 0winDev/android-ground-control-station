@@ -212,7 +212,7 @@ class HudCommandsViewModel @Inject constructor(
         VehicleCommand.LAND -> commands.land(key.commandKey)
 
         // The command bar never offers it and holds no route; the flight screen sends it with its route (#159).
-        VehicleCommand.START_ROUTE -> CommandResult.NotSent(NotSentReason.RouteNotValid)
+        VehicleCommand.START_ROUTE -> CommandResult.NotSent(NotSentReason.NoRoute)
     }
 
     /** Judged on fresh values, never on the state last drawn. */
