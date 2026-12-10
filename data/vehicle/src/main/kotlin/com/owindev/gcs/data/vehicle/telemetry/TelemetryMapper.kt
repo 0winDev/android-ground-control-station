@@ -91,6 +91,9 @@ internal object TelemetryMapper {
      */
     private val MISSION_TOTALS_UNKNOWN = setOf(0, 65_535)
 
+    /** `MISSION_STATE_ACTIVE` (3) with `mission_mode` "1: In mission mode" (`common.xml`): a mission being flown. */
+    private val RUNNING = 3 to 1
+
     /**
      * [telemetry] with the part [received] carries, marked [receivedAt], or `null` if [received] is not
      * telemetry from a vehicle's autopilot, or is a position or home that does not exist: that frame is dropped, so
@@ -120,7 +123,11 @@ internal object TelemetryMapper {
 
             is MissionCurrent -> telemetry.copy(
                 missionCurrent = Timed(
-                    MissionCurrentItem(message.seq, total = message.total.takeUnless { it in MISSION_TOTALS_UNKNOWN }),
+                    MissionCurrentItem(
+                        message.seq,
+                        total = message.total.takeUnless { it in MISSION_TOTALS_UNKNOWN },
+                        running = (message.missionState to message.missionMode) == RUNNING,
+                    ),
                     receivedAt,
                 ),
             )
