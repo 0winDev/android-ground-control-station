@@ -117,8 +117,8 @@ data class CommandMessage(
     }
 }
 
-/** A string resource passed as an argument of a [CommandMessage]. */
-data class TextArg(@param:StringRes val text: Int)
+/** A string resource passed as an argument of a [CommandMessage], with [args] of its own, each a value or a [TextArg]. */
+data class TextArg(@param:StringRes val text: Int, val args: List<Any> = emptyList())
 
 /**
  * What the flight screen shows of the commands; empty during a replay, with no vehicle or while it is lost. [refusal]
@@ -227,7 +227,7 @@ internal fun messageOf(command: VehicleCommand, result: CommandResult, otherPend
 
         is CommandResult.TakeOffStopped -> CommandMessage(
             R.string.hud_command_take_off_stopped,
-            listOf(TextArg(result.reason.text(otherPending))),
+            listOf(result.reason.words(otherPending)),
             CommandMessage.Level.EMERGENCY,
         )
 
@@ -236,7 +236,7 @@ internal fun messageOf(command: VehicleCommand, result: CommandResult, otherPend
 
         is CommandResult.NotSent -> CommandMessage(
             R.string.hud_command_not_sent,
-            listOf(name, TextArg(result.reason.text(otherPending))),
+            listOf(name, result.reason.words(otherPending)),
             CommandMessage.Level.CAUTION,
         )
     }
@@ -318,7 +318,7 @@ private fun Rejection.text(): Int = when (this) {
 // One string per reason; splitting the table would only hide which reasons it covers.
 @Suppress("CyclomaticComplexMethod")
 @StringRes
-private fun NotSentReason.text(otherPending: Boolean): Int = when (this) {
+internal fun NotSentReason.text(otherPending: Boolean): Int = when (this) {
     NotSentReason.Replay -> R.string.hud_not_sent_replay
     NotSentReason.NotActiveVehicle -> R.string.hud_not_sent_not_active
     NotSentReason.LinkLost -> R.string.hud_not_sent_link_lost
