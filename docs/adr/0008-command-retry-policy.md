@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-10-28
-- Issue: #98, #99 (take off)
+- Issue: #98, #99 (take off), #155 (the route's start)
 
 ## Context
 
@@ -52,6 +52,13 @@ cannot be told from the answer to a newer command with the same ID. Until signin
   state under 0.5 s old (REQ-052, #112) and a position under 0.5 s old at most 1 m above home and moving at most
   0.5 m/s vertically; all checked with the route under the sender's lock, since a mode change would abort a flying
   vehicle's landing or return. The mode change's late window is 1.5 s, and a new take off is refused meanwhile.
+- **The route's start (#155): one attempt, never re-sent.** `MAV_CMD_MISSION_START` goes with `param1` and `param2`
+  0. ArduCopter answers ACCEPTED once AUTO is set, then sets `auto_armed` and starts or resumes the mission, so an
+  accepted start takes off. It answers FAILED when AUTO is refused and DENIED for a first or last item other than 0,
+  and never IN_PROGRESS (`ArduCopter/GCS_MAVLink_Copter.cpp`, master `2def6cfe` and Copter-4.7.3). A start that works
+  seconds late is the surprise that arm's rule prevents, so it gets the 10 s late window as a take off does. RTL and
+  land supersede it; arm never does. Every result ends it as it came, and none sends it again: an IN_PROGRESS, which
+  ArduCopter never sends, gets the 10 s any command gets. Without an answer, the HEARTBEAT's AUTO mode is the truth.
 - **No answer may still have worked.** Once an attempt has left, a command ends as no answer, never as not sent, with
   the reason when the app stopped retrying early (link lost, route changed, replay).
 - **One route.** Commands go to the active vehicle's autopilot (component 1) at the address of its first HEARTBEAT in
