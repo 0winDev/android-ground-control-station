@@ -182,6 +182,7 @@ private fun VehicleCommand.description(): Int = when (this) {
     VehicleCommand.TAKE_OFF -> R.string.hud_command_describe_take_off
     VehicleCommand.RETURN_TO_LAUNCH -> R.string.hud_command_describe_rtl
     VehicleCommand.LAND -> R.string.hud_command_describe_land
+    VehicleCommand.START_ROUTE -> R.string.hud_command_describe_start_route
 }
 
 private fun VehicleCommand.action(): Int = when (this) {
@@ -189,6 +190,7 @@ private fun VehicleCommand.action(): Int = when (this) {
     VehicleCommand.TAKE_OFF -> R.string.hud_command_action_take_off
     VehicleCommand.RETURN_TO_LAUNCH -> R.string.hud_command_action_rtl
     VehicleCommand.LAND -> R.string.hud_command_action_land
+    VehicleCommand.START_ROUTE -> R.string.hud_command_action_start_route
 }
 
 private const val ALTITUDE_STEP = 1f
