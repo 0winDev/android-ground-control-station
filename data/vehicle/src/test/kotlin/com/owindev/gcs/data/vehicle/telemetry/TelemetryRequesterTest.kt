@@ -102,6 +102,7 @@ class TelemetryRequesterTest {
                 setMessageInterval(messageId = 1, intervalMicros = 1_000_000f),
                 setMessageInterval(messageId = 242, intervalMicros = 1_000_000f),
                 setMessageInterval(messageId = 245, intervalMicros = 250_000f),
+                setMessageInterval(messageId = 42, intervalMicros = 500_000f),
             )
         }
 
@@ -118,6 +119,7 @@ class TelemetryRequesterTest {
             StreamResult.Accepted,
             StreamResult.Accepted,
             StreamResult.Rejected(MAV_RESULT_DENIED),
+            StreamResult.Accepted,
             StreamResult.Accepted,
             StreamResult.Accepted,
             StreamResult.Accepted,
@@ -309,6 +311,7 @@ class TelemetryRequesterTest {
             StreamResult.Accepted,
             StreamResult.Accepted,
             StreamResult.Accepted,
+            StreamResult.Accepted,
         )
     }
 
@@ -337,6 +340,7 @@ class TelemetryRequesterTest {
             result shouldBeEqualTo listOf(
                 StreamResult.NotSent,
                 StreamResult.NotSent,
+                StreamResult.Accepted,
                 StreamResult.Accepted,
                 StreamResult.Accepted,
                 StreamResult.Accepted,
@@ -670,7 +674,7 @@ class TelemetryRequesterTest {
         const val GCS_SYSTEM_ID = 255
         const val GCS_COMPONENT_ID = 190
         const val MAV_CMD_SET_MESSAGE_INTERVAL = 511
-        const val STREAMS = 7
+        const val STREAMS = 8
         const val VFR_HUD_ID = 74f
         const val ATTITUDE_ID = 30f
         const val MAV_RESULT_ACCEPTED = 0
@@ -698,7 +702,7 @@ class TelemetryRequesterTest {
         // The first request times out at 1 s, so the second one is in flight when the vehicle is lost.
         const val ONE_AND_A_HALF_TIMEOUTS = 1_500L
 
-        val STREAM_IDS = listOf(30f, 33f, 74f, 24f, 1f, 242f, 245f)
+        val STREAM_IDS = listOf(30f, 33f, 74f, 24f, 1f, 242f, 245f, 42f)
         val WATCHED_IDS = listOf(30f, 33f, 74f, 24f, 1f, 245f)
 
         // Allowed again at 5.35 s, 10.35 s and 15.35 s.

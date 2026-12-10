@@ -8,6 +8,7 @@ import com.owindev.gcs.core.domain.telemetry.GpsFixType
 import com.owindev.gcs.core.domain.telemetry.GpsStatus
 import com.owindev.gcs.core.domain.telemetry.Home
 import com.owindev.gcs.core.domain.telemetry.LandedState
+import com.owindev.gcs.core.domain.telemetry.MissionCurrentItem
 import com.owindev.gcs.core.domain.telemetry.PreArmStatus
 import com.owindev.gcs.core.domain.telemetry.Telemetry
 import com.owindev.gcs.core.domain.telemetry.Timed
@@ -16,6 +17,7 @@ import com.owindev.gcs.core.mavlink.MavlinkMessage.ExtendedSysState
 import com.owindev.gcs.core.mavlink.MavlinkMessage.GlobalPositionInt
 import com.owindev.gcs.core.mavlink.MavlinkMessage.GpsRawInt
 import com.owindev.gcs.core.mavlink.MavlinkMessage.HomePosition
+import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionCurrent
 import com.owindev.gcs.core.mavlink.MavlinkMessage.SysStatus
 import com.owindev.gcs.core.mavlink.MavlinkMessage.VfrHud
 import com.owindev.gcs.data.vehicle.link.ReceivedMessage
@@ -84,6 +86,12 @@ internal object TelemetryMapper {
     private const val ACCURACY_ZERO_FILLED = 0L
 
     /**
+     * MISSION_CURRENT's `total` 0 is "not supported", also when not sent, and 65535 "no mission", its `invalid` value
+     * (`common.xml`): neither is a count, so an unknown count is never an empty mission.
+     */
+    private val MISSION_TOTALS_UNKNOWN = setOf(0, 65_535)
+
+    /**
      * [telemetry] with the part [received] carries, marked [receivedAt], or `null` if [received] is not
      * telemetry from a vehicle's autopilot, or is a position or home that does not exist: that frame is dropped, so
      * the last valid one is kept (REQ-031), never replaced by nothing.
@@ -108,6 +116,13 @@ internal object TelemetryMapper {
 
             is ExtendedSysState -> telemetry.copy(
                 landed = Timed(LANDED_STATES[message.landedState] ?: LandedState.UNKNOWN, receivedAt),
+            )
+
+            is MissionCurrent -> telemetry.copy(
+                missionCurrent = Timed(
+                    MissionCurrentItem(message.seq, total = message.total.takeUnless { it in MISSION_TOTALS_UNKNOWN }),
+                    receivedAt,
+                ),
             )
 
             else -> null
