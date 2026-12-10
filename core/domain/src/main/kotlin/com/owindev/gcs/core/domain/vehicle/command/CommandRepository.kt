@@ -1,6 +1,7 @@
 package com.owindev.gcs.core.domain.vehicle.command
 
 import com.owindev.gcs.core.domain.preflight.PreflightAcknowledgements
+import com.owindev.gcs.core.domain.route.Route
 import com.owindev.gcs.core.domain.vehicle.SystemId
 import kotlinx.coroutines.flow.StateFlow
 
@@ -35,6 +36,15 @@ interface CommandRepository {
      * any step. RTL and land are never refused by the pre-flight check.
      */
     suspend fun takeOff(key: CommandKey, altitudeMetres: Float): CommandResult
+
+    /**
+     * Starts the vehicle's mission with `MAV_CMD_MISSION_START`, sent once and never re-sent (REQ-060, ADR 0008), only
+     * while the vehicle is armed on the ground, the pre-flight verdict with [acknowledged] is Clear, a read of its
+     * mission started at most 10 s before on [key] matches [route], [route] is valid against its fresh home and it
+     * would start at item 1: all checked under the sender's lock right before it leaves. It reads the mission again
+     * first; RTL or land meanwhile supersede it.
+     */
+    suspend fun startRoute(key: CommandKey, route: Route, acknowledged: PreflightAcknowledgements): CommandResult
 }
 
 enum class VehicleCommand {
@@ -42,11 +52,15 @@ enum class VehicleCommand {
     RETURN_TO_LAUNCH,
     LAND,
     TAKE_OFF,
+    START_ROUTE,
 }
 
 data class PendingCommand(val systemId: SystemId, val command: VehicleCommand, val state: PendingState)
 
 sealed interface PendingState {
+
+    /** Not sent yet: what it is sent on is still being read from the vehicle, as a route's mission before its start. */
+    data object Preparing : PendingState
 
     /** Sent for the [attempt]th time (from 1), with no answer yet. */
     data class Waiting(val attempt: Int) : PendingState

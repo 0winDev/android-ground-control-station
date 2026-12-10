@@ -27,9 +27,10 @@ internal data class TelemetryStream(val messageId: Int, val interval: Duration, 
  * | SYS_STATUS (1) | 1 Hz | 55 B | 55 |
  * | HOME_POSITION (242), once home is set | 1 Hz | 72 B | 72 |
  * | EXTENDED_SYS_STATE (245) | 4 Hz | 14 B | 56 |
+ * | MISSION_CURRENT (42), master's 18-byte payload | 2 Hz | 30 B | 60 |
  * | HEARTBEAT (0), sent by the vehicle anyway | 1 Hz | 21 B | 21 |
  *
- * About 1060 B/s in all: ≈18 % of a 57600-baud 8N1 radio link (about 5760 B/s), and ≈37 % of a SiK radio
+ * About 1120 B/s in all: ≈19 % of a 57600-baud 8N1 radio link (about 5760 B/s), and ≈39 % of a SiK radio
  * with ECC on, which halves its throughput (about 2900 B/s). The rest is margin for everything else the
  * vehicle sends.
  *
@@ -45,6 +46,8 @@ internal val TELEMETRY_STREAMS: List<TelemetryStream> = listOf(
     TelemetryStream(messageId = HOME_POSITION_ID, interval = 1.seconds, kind = null),
     // ArduCopter 4.7.2 sends it on a channel only once asked there (#112); 4 Hz keeps a take off's window short (#99).
     TelemetryStream(messageId = EXTENDED_SYS_STATE_ID, interval = 250.milliseconds, kind = TelemetryKind.LANDED),
+    // A route starts only on one under 1.5 s old (ADR 0010): at 2 Hz one lost message never stops it.
+    TelemetryStream(messageId = MISSION_CURRENT_ID, interval = 500.milliseconds, kind = TelemetryKind.MISSION_CURRENT),
 )
 
 private const val ATTITUDE_ID = 30
@@ -54,3 +57,4 @@ private const val GPS_RAW_INT_ID = 24
 private const val SYS_STATUS_ID = 1
 private const val HOME_POSITION_ID = 242
 private const val EXTENDED_SYS_STATE_ID = 245
+private const val MISSION_CURRENT_ID = 42

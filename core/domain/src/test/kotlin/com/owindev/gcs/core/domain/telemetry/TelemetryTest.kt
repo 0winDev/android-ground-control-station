@@ -21,6 +21,7 @@ class TelemetryTest {
             battery = Timed(BATTERY, RECEIVED_AT),
             gps = Timed(GPS, RECEIVED_AT),
             landed = Timed(LandedState.ON_GROUND, RECEIVED_AT),
+            missionCurrent = Timed(MISSION_CURRENT, RECEIVED_AT),
             origin = DataOrigin.LIVE,
         )
     }
@@ -38,6 +39,7 @@ class TelemetryTest {
             TelemetryKind.BATTERY to BATTERY,
             TelemetryKind.GPS to GPS,
             TelemetryKind.LANDED to LandedState.ON_GROUND,
+            TelemetryKind.MISSION_CURRENT to MISSION_CURRENT,
         )
     }
 
@@ -63,6 +65,7 @@ private val POSITION = GlobalPosition(
     velocityDown = 0.0,
     heading = 359.35,
 )
+private val MISSION_CURRENT = MissionCurrentItem(seq = 1, total = 4)
 private val ATTITUDE = Attitude(roll = 1.0, pitch = 2.0, yaw = 3.0)
 private val AIR_DATA = AirData(airspeed = 1.0, groundspeed = 2.0, climbRate = 3.0, throttle = 4)
 private val BATTERY = Battery(voltage = 12.6, current = 0.0, remaining = 100, monitored = true, healthy = true)

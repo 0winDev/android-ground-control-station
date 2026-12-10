@@ -188,13 +188,14 @@ internal data class CommandRules(
 internal fun CommandBar.offered(command: VehicleCommand): OfferedCommand? =
     listOf(ground, returnToLaunch, land).firstOrNull { it.command == command }
 
-/** RTL and land are sent up to three times, arm and take off once (ADR 0008). */
+/** RTL and land are sent up to three times, arm, take off and a route's start once (ADR 0008). */
 internal fun VehicleCommand.attempts(): Int = when (this) {
     VehicleCommand.RETURN_TO_LAUNCH, VehicleCommand.LAND -> RETRIED_ATTEMPTS
-    VehicleCommand.ARM, VehicleCommand.TAKE_OFF -> 1
+    VehicleCommand.ARM, VehicleCommand.TAKE_OFF, VehicleCommand.START_ROUTE -> 1
 }
 
 internal fun PendingState.toStatus(command: VehicleCommand): CommandStatus = when (this) {
+    PendingState.Preparing -> CommandStatus.Sending(attempt = null, command.attempts())
     is PendingState.Waiting -> CommandStatus.Sending(attempt, command.attempts())
     is PendingState.InProgress -> CommandStatus.InProgress(percent)
 }
@@ -293,6 +294,7 @@ internal fun VehicleCommand.title(): Int = when (this) {
     VehicleCommand.TAKE_OFF -> R.string.hud_command_take_off
     VehicleCommand.RETURN_TO_LAUNCH -> R.string.hud_command_rtl
     VehicleCommand.LAND -> R.string.hud_command_land
+    VehicleCommand.START_ROUTE -> R.string.hud_command_start_route
 }
 
 @StringRes
@@ -335,6 +337,12 @@ private fun NotSentReason.text(otherPending: Boolean): Int = when (this) {
     NotSentReason.SendFailed -> R.string.hud_not_sent_send_failed
     is NotSentReason.PreflightRed -> R.string.hud_not_sent_preflight_red
     is NotSentReason.PreflightUnacknowledged -> R.string.hud_not_sent_preflight_unacknowledged
+    NotSentReason.MissionReadMissing -> R.string.hud_not_sent_mission_read_missing
+    NotSentReason.MissionReadTooOld -> R.string.hud_not_sent_mission_read_too_old
+    is NotSentReason.MissionDiffers -> R.string.hud_not_sent_mission_differs
+    is NotSentReason.RouteNotValidNow -> R.string.hud_not_sent_route_not_valid_now
+    is NotSentReason.NotAtFirstItem -> R.string.hud_not_sent_not_at_first_item
+    NotSentReason.MissionCurrentStale -> R.string.hud_not_sent_mission_current_stale
 }
 
 private const val RETRIED_ATTEMPTS = 3

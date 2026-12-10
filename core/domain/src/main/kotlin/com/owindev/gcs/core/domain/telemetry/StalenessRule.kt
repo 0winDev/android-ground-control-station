@@ -12,11 +12,15 @@ enum class TelemetryKind {
     BATTERY,
     GPS,
     LANDED,
+    MISSION_CURRENT,
     ;
 
     companion object {
-        /** The kinds shown to the operator and alerted on when stale; the landed state only gates a take off (#99). */
-        val DISPLAYED: List<TelemetryKind> = entries - LANDED
+        /**
+         * The kinds shown to the operator and alerted on when stale; the landed state only gates a take off (#99) and
+         * the current item a route's start (#155).
+         */
+        val DISPLAYED: List<TelemetryKind> = entries - LANDED - MISSION_CURRENT
     }
 }
 
@@ -63,7 +67,7 @@ class StalenessRule(thresholds: Map<TelemetryKind, Duration> = DEFAULT_THRESHOLD
          * lost messages never grey a value out, and below the 3 s link-loss timeout so that a stream that stops
          * while the vehicle is still heard shows. The battery (1 Hz) gets three intervals, the timeout itself. The
          * landed state (4 Hz) is only requested again after it, like the air data; a take off judges it on its own,
-         * tighter bound ([LandedRule]).
+         * tighter bound ([LandedRule]). The current item (2 Hz) gets four intervals, and a route's start its own bound too.
          */
         val DEFAULT_THRESHOLDS: Map<TelemetryKind, Duration> = mapOf(
             TelemetryKind.ATTITUDE to 500.milliseconds,
@@ -72,6 +76,7 @@ class StalenessRule(thresholds: Map<TelemetryKind, Duration> = DEFAULT_THRESHOLD
             TelemetryKind.GPS to 2.seconds,
             TelemetryKind.BATTERY to 3.seconds,
             TelemetryKind.LANDED to 1.seconds,
+            TelemetryKind.MISSION_CURRENT to 2.seconds,
         )
     }
 }

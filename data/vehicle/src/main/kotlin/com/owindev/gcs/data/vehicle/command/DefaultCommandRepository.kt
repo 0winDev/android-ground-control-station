@@ -2,6 +2,7 @@ package com.owindev.gcs.data.vehicle.command
 
 import android.util.Log
 import com.owindev.gcs.core.domain.preflight.PreflightAcknowledgements
+import com.owindev.gcs.core.domain.route.Route
 import com.owindev.gcs.core.domain.vehicle.SystemId
 import com.owindev.gcs.core.domain.vehicle.command.CommandKey
 import com.owindev.gcs.core.domain.vehicle.command.CommandRepository
@@ -28,12 +29,14 @@ import kotlinx.coroutines.launch
  * Each command runs in the application [scope], so cancelling its caller never stops it or its retries. Results are
  * logged with the system ID, never the vehicle's address (MASVS-PRIVACY).
  */
-// One function per command, plus the upload admission: it decides under the same lock, so it cannot move out.
-@Suppress("TooManyFunctions")
+// One function per command, plus the upload admission: it decides under the same lock, so it cannot move out. One
+// collaborator per command that is a sequence of its own (take off, the route's start); grouping them would rename them.
+@Suppress("TooManyFunctions", "LongParameterList")
 @Singleton
 internal class DefaultCommandRepository @Inject constructor(
     private val exchange: CommandExchange,
     private val takeOff: TakeOffSequence,
+    private val routeStart: RouteStart,
     private val altitudeRule: TakeOffAltitudeRule,
     private val routes: CommandKeys,
     private val preflight: PreflightVeto,
@@ -88,6 +91,16 @@ internal class DefaultCommandRepository @Inject constructor(
         )
     }
 
+    override suspend fun startRoute(
+        key: CommandKey,
+        route: Route,
+        acknowledged: PreflightAcknowledgements,
+    ): CommandResult = submit(
+        Request(key.systemId, VehicleCommand.START_ROUTE) { onState, onResult ->
+            routeStart.run(key, route, acknowledged, onState, onResult)
+        },
+    )
+
     private suspend fun submit(key: CommandKey, command: VehicleCommand, mavCommand: MavCommand) = submit(
         Request(key.systemId, command) { onState, onResult ->
             exchange.run(key.systemId, command.name, mavCommand, onState, routes.keyedBy(key), onResult)
@@ -134,9 +147,9 @@ internal class DefaultCommandRepository @Inject constructor(
         if (refusal != null) return Admission.Refused(refusal)
         active = request
         mutablePending.value = null
-        // A take off's late answer could otherwise answer the next take off while it climbs: its window outlives it.
-        val heldWindow = if (current?.command == VehicleCommand.TAKE_OFF && current.attempted) Any() else null
-        heldWindow?.let { lateWindows[VehicleCommand.TAKE_OFF] = it }
+        // A take off's or a start's late answer could otherwise answer the next one in flight: its window outlives it.
+        val held = current?.takeIf { it.command in HELD_WINDOWS && it.attempted }
+        val heldWindow = held?.let { superseded -> Any().also { token -> lateWindows[superseded.command] = token } }
         return Admission.Admitted(superseded = current, heldWindow = heldWindow)
     }
 
@@ -146,7 +159,7 @@ internal class DefaultCommandRepository @Inject constructor(
                 { state ->
                     synchronized(lock) {
                         if (active === request) {
-                            request.attempted = true
+                            if (state != PendingState.Preparing) request.attempted = true
                             mutablePending.value = PendingCommand(request.systemId, request.command, state)
                         }
                     }
@@ -214,9 +227,15 @@ internal class DefaultCommandRepository @Inject constructor(
     }
 
     private companion object {
-        /** RTL and land supersede RTL, land and take off, even while the vehicle works on it; arm never (ADR 0008). */
+        /**
+         * RTL and land supersede RTL, land, take off and a route's start, even while the vehicle works on it; arm never
+         * (ADR 0008).
+         */
         val INTERRUPTERS = setOf(VehicleCommand.RETURN_TO_LAUNCH, VehicleCommand.LAND)
-        val INTERRUPTIBLE = INTERRUPTERS + VehicleCommand.TAKE_OFF
+        val INTERRUPTIBLE = INTERRUPTERS + VehicleCommand.TAKE_OFF + VehicleCommand.START_ROUTE
+
+        /** Superseded once an attempt left, they keep their 10 s late window (ADR 0008). */
+        val HELD_WINDOWS = setOf(VehicleCommand.TAKE_OFF, VehicleCommand.START_ROUTE)
 
         /** Ended after an attempt left and before an answer, so its late answer is still listened for (ADR 0008). */
         val CommandResult.leftWithoutAnswer: Boolean

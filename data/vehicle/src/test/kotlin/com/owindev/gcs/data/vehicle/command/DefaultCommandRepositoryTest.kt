@@ -104,6 +104,7 @@ class DefaultCommandRepositoryTest {
         override fun routeTo(systemId: SystemId): CommandRoute = route
     }
     private val vehicleRepository: VehicleRepository = mockk()
+    private val routeStart: RouteStart = mockk()
     private val vehicles = MutableStateFlow(mapOf(SYSTEM to vehicle(LOITER, armed = true)))
     private val telemetryStore = TelemetryStore(TrailRule(StalenessRule()), ActiveVehicle())
     private var landedState = MAV_LANDED_STATE_ON_GROUND
@@ -148,6 +149,7 @@ class DefaultCommandRepositoryTest {
                 groundRule = GroundPositionRule(),
                 preflight = veto,
             ),
+            routeStart = routeStart,
             altitudeRule = TakeOffAltitudeRule(),
             routes = keyedRoutes,
             preflight = veto,

@@ -148,3 +148,17 @@ of the same build once the app asked for it; MAVLink 2, unsigned, decoded with p
 |---|---|---|
 | `mission/session.tlog` | Byte-identical copy of `core/mavlink/src/test/resources/mission/session.tlog` (#148): QGroundControl 5.0.8 uploading and downloading a mission, SITL 4.8.0-dev `6034266b`; `session.tsv` there is pymavlink's decoding | The download asks as QGroundControl does, home excluded, and reads the same items |
 | `mission/read-back-items.bin` | Eight MISSION_ITEM_INT frames from ArduCopter SITL 4.8.0 `e87d40e0`, in the order of `OTHERS` in `tools/sitl/mission_storage.py`, which captured them and printed pymavlink's decoding | What each kind of item comes back as: an RTL with frame 0, a land with and without a position, absolute and terrain altitudes, a command no route has |
+
+## Current item (#155)
+
+| File | Origin | What it proves |
+|---|---|---|
+| `mission/current-not-started.bin` | Byte-identical copy from `core/mavlink/src/test/resources/` (#149): ArduCopter SITL's MISSION_CURRENT, seq 1, total 4, LEN 5 | The current item and the count the vehicle sends |
+| `derived/mission-current-seq-only.bin` | Byte-identical copy (#149): seq 2, every extension zero-filled | `total` 0, not sent, is no count |
+| `derived/mission-current-no-mission.bin` | Byte-identical copy (#149): seq 0, total 65535 ("no mission") | 65535 is no count either |
+
+## Route start (#155)
+
+| File | Origin | What it proves |
+|---|---|---|
+| `derived/mission-start.bin` | pymavlink 2.4.50 packing COMMAND_LONG `MAV_CMD_MISSION_START` (300), sequence 0, from 255/190 to 1/1, confirmation 0, every param 0 (`tools/fixtures/mission_start_fixture.py`) | The start's bytes, `param1` and `param2` 0 included |

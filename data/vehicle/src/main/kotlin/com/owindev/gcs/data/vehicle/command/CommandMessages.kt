@@ -15,9 +15,13 @@ internal const val MAV_CMD_NAV_RETURN_TO_LAUNCH = 20
 internal const val MAV_CMD_NAV_LAND = 21
 internal const val MAV_CMD_NAV_TAKEOFF = 22
 internal const val MAV_CMD_DO_SET_MODE = 176
+internal const val MAV_CMD_MISSION_START = 300
 internal const val MAV_CMD_COMPONENT_ARM_DISARM = 400
 
-/** Attempts of an RTL or land, with `confirmation` 0, 1, 2 (ADR 0008); arm, mode change and take off are sent once. */
+/**
+ * Attempts of an RTL or land, with `confirmation` 0, 1, 2 (ADR 0008); arm, mode change, take off and a route's start
+ * are sent once.
+ */
 internal const val MAX_ATTEMPTS = 3
 
 /** MAV_CMD_COMPONENT_ARM_DISARM param1: "0: disarm, 1: arm". */
@@ -78,6 +82,13 @@ internal val GUIDED_MODE_CHANGE = MavCommand(
  */
 internal fun takeOffCommand(altitudeMetres: Float) =
     MavCommand(MAV_CMD_NAV_TAKEOFF, attempts = 1, CommandExchange.DANGEROUS_LATE_WINDOW, param7 = altitudeMetres)
+
+/**
+ * `param1` and `param2`, the first and last item, stay 0: ArduCopter answers any other value DENIED
+ * (`GCS_MAVLink_Copter.cpp`), so the whole mission runs. Sent once with arm's late window: it takes off (ADR 0008).
+ */
+internal val MISSION_START_COMMAND =
+    MavCommand(MAV_CMD_MISSION_START, attempts = 1, CommandExchange.DANGEROUS_LATE_WINDOW)
 
 internal fun commandLongOf(systemId: SystemId, command: MavCommand, confirmation: Int) = CommandLong(
     targetSystem = systemId.value,

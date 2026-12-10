@@ -20,6 +20,7 @@ data class Telemetry(
     val home: Timed<Home>? = null,
     val landed: Timed<LandedState>? = null,
     val preArm: Timed<PreArmStatus>? = null,
+    val missionCurrent: Timed<MissionCurrentItem>? = null,
 ) {
 
     /** The part of [kind], to judge its age with [StalenessRule]; `null` until its first message. [home] has none. */
@@ -30,6 +31,7 @@ data class Telemetry(
         TelemetryKind.BATTERY -> battery
         TelemetryKind.GPS -> gps
         TelemetryKind.LANDED -> landed
+        TelemetryKind.MISSION_CURRENT -> missionCurrent
     }
 }
 
@@ -105,6 +107,15 @@ data class Battery(
     val monitored: Boolean,
     val healthy: Boolean,
 )
+
+/**
+ * The mission item the vehicle flies towards or executes, as MISSION_CURRENT reports it (`common.xml`); a mission not
+ * running names the item it would start or resume at.
+ *
+ * @property seq the item's index on the vehicle, home being 0; ArduPilot sends 0 when there is none.
+ * @property total the items on the vehicle besides home, `null` when the vehicle does not say: never an empty mission.
+ */
+data class MissionCurrentItem(val seq: Int, val total: Int?)
 
 /**
  * The vehicle's own pre-arm checks, as SYS_STATUS's `MAV_SYS_STATUS_PREARM_CHECK` bit reports them (`common.xml`).

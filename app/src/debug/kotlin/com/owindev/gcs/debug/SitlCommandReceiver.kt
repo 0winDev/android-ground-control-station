@@ -56,6 +56,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  * `--es command read-mission` reads the vehicle's mission again (#153) and logs how it compares with the last route
  * uploaded from here: the result, then each difference by item number and field, never a position.
  *
+ * `--es command start-route` starts the last route uploaded from here (#155), with `--ez acknowledgeAmbers true` as an
+ * arm takes it; the repository logs the result, a gate's reason included.
+ *
  * `--es command save-route --es name <name> --ef latitude <deg> --ef longitude <deg>` keeps the same route around that
  * point in the [SavedRouteRepository] (#154), with no vehicle needed; `--es command list-routes` logs each kept route's
  * id, item count and geofence radius, never its name or a position.
@@ -143,6 +146,14 @@ class SitlCommandReceiver : BroadcastReceiver() {
                 null
             }
 
+            "start-route" -> { key ->
+                val acknowledged = acknowledgementsFor(key.systemId, intent.getBooleanExtra(EXTRA_ACKNOWLEDGE, false))
+                // Not awaited: an rtl or land broadcast during the start's read must reach the repository at once.
+                lastRoute?.let { route -> scope.launch { commands.startRoute(key, route, acknowledged) } }
+                    ?: Log.w(TAG, "No route uploaded from here to start")
+                null
+            }
+
             "read-mission" -> { _ ->
                 missionReads.readAgain()
                 // Not awaited either: a read of 160 items can take minutes.
@@ -155,7 +166,7 @@ class SitlCommandReceiver : BroadcastReceiver() {
         if (send == null || systemId !in SYSTEM_IDS) {
             Log.w(
                 TAG,
-                "Expected --es $EXTRA_COMMAND arm|rtl|land|takeoff|upload|stop-upload|read-mission " +
+                "Expected --es $EXTRA_COMMAND arm|rtl|land|takeoff|upload|stop-upload|read-mission|start-route " +
                     "(or save-route|list-routes, with no system id) " +
                     "--ei $EXTRA_SYSTEM_ID 1..255",
             )
@@ -246,7 +257,7 @@ class SitlCommandReceiver : BroadcastReceiver() {
     }
 
     private companion object {
-        /** A receiver lives for one broadcast: the route a later read-mission compares with outlives it. */
+        /** A receiver lives for one broadcast: the route a later read-mission or start-route uses outlives it. */
         @Volatile
         var lastRoute: Route? = null
 

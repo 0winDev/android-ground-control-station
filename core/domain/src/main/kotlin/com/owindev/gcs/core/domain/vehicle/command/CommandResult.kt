@@ -1,6 +1,8 @@
 package com.owindev.gcs.core.domain.vehicle.command
 
 import com.owindev.gcs.core.domain.preflight.PreflightItem
+import com.owindev.gcs.core.domain.route.RouteVerdict
+import com.owindev.gcs.core.domain.route.readback.MissionDifference
 
 /** How a command ended: exactly one per command (REQ-042). */
 sealed interface CommandResult {
@@ -70,16 +72,19 @@ sealed interface NotSentReason {
     /** The vehicle, its link or the session changed since the command was confirmed (REQ-050). */
     data object KeyChanged : NotSentReason
 
-    /** A take off for a vehicle whose HEARTBEAT does not show it armed. */
+    /** A take off or a route's start for a vehicle whose HEARTBEAT does not show it armed. */
     data object NotArmed : NotSentReason
 
-    /** A take off for a vehicle not known to be on the ground, by its landed state and its position both. */
+    /**
+     * A take off or a route's start for a vehicle not known to be on the ground, by its landed state and its position
+     * both.
+     */
     data object NotLanded : NotSentReason
 
     /** An upload to a vehicle whose fresh HEARTBEAT shows it armed (REQ-057). */
     data object Armed : NotSentReason
 
-    /** An upload to a vehicle with no fresh live HEARTBEAT: whether it is armed is not known (REQ-057). */
+    /** An upload or a route's start with no fresh live HEARTBEAT: armed or not is unknown (REQ-057, REQ-060). */
     data object VehicleStateStale : NotSentReason
 
     /** An upload whose flight route is no longer valid against the vehicle's home now (REQ-055, REQ-057). */
@@ -110,4 +115,22 @@ sealed interface NotSentReason {
 
     /** An arm while these amber pre-flight items have no acknowledgement that still counts. */
     data class PreflightUnacknowledged(val items: List<PreflightItem>) : NotSentReason
+
+    /** A route's start with no complete read of the vehicle's mission on its key (REQ-060). */
+    data object MissionReadMissing : NotSentReason
+
+    /** A route's start whose read of the vehicle's mission started more than 10 s before it would leave (REQ-060). */
+    data object MissionReadTooOld : NotSentReason
+
+    /** A route's start while the vehicle's mission, as read, is not the route (REQ-060). */
+    data class MissionDiffers(val differences: List<MissionDifference>) : NotSentReason
+
+    /** A route's start while the route, judged again against the vehicle's home now, is not valid (REQ-055, REQ-060). */
+    data class RouteNotValidNow(val verdict: RouteVerdict) : NotSentReason
+
+    /** A route's start while the vehicle's current item is [seq], so it would resume there, not at item 1 (REQ-060). */
+    data class NotAtFirstItem(val seq: Int) : NotSentReason
+
+    /** A route's start with no recent live MISSION_CURRENT: where the vehicle would start is unknown (REQ-060). */
+    data object MissionCurrentStale : NotSentReason
 }

@@ -2,7 +2,7 @@
 
 - Status: Proposed
 - Date: 2026-11-28
-- Issue: #151, #165 (the clear), #152 (the sender), #153 (the read-back)
+- Issue: #151, #165 (the clear), #152 (the sender), #153 (the read-back), #155 (the start)
 
 ## Context
 
@@ -292,6 +292,52 @@ stateDiagram-v2
 - **A read is dated when it starts**: a change made after that may not be in it. The start of a route (#155) reads again
   and needs a recent one.
 
+### Starting the route (#155)
+
+Read in ArduCopter's code (master `2def6cfe`, Copter-4.7.3 `d9c5097`), to be confirmed in SITL before it is relied on:
+
+- **`MAV_CMD_MISSION_START`** (`GCS_MAVLink_Copter.cpp`) sets AUTO, then `auto_armed`, and starts or resumes the
+  mission. A first or last item other than 0 is DENIED.
+- **Armed and landed, a mission without NAV_TAKEOFF first** is FAILED, with "Auto: Missing Takeoff Cmd"
+  (`ModeAuto::init`).
+- **Disarmed it answers ACCEPTED**, but `update_auto_armed` clears `auto_armed` at once.
+- **A mode change to AUTO on the ground never takes off.** `_AutoTakeoff::run` waits for `auto_armed`, which is set
+  only by MISSION_START, a raised throttle or `AUTO_OPTIONS` bit 1. The vehicle then disarms after `DISARM_DELAY`, 10 s
+  by default (`auto_disarm_check`), as SITL showed in #149.
+- **`MIS_RESTART` 0**, the default, resumes (`AP_Mission::start_or_resume`). A disarm always resets the mission
+  (`AP_Arming_Copter::disarm`), so after a landing the next resume starts at item 1. But another GCS that sets the
+  current item on a stopped mission (MISSION_SET_CURRENT, `MAV_CMD_DO_SET_MISSION_CURRENT`) moves where the resume
+  starts.
+
+The start is a command (ADR 0008) with gates of its own:
+
+- **MISSION_START, never a mode change**, with `param1` and `param2` 0, to the active vehicle's autopilot.
+- **A read made for the start.** It calls `readAgain()` and waits for a read on its key, without the sender's lock, for
+  10 s at most: about twice the 160-item read measured in SITL (4.86 to 5.10 s, #153). RTL or land during that wait
+  supersede the start, so nothing is sent. Under the lock the read must have started at most 10 s before the start
+  leaves, on the current key, and must match the route. An older match, a read on another key, or a clear's result
+  (`Cleared`) never opens the gate: `MissionRead.Read` never expires, so only its key and age make it a fresh sign.
+- **Gates, in order, under the sender's lock, right before the command leaves.** A failing gate sends nothing and gives
+  its reason, with the route's violations when the new judgement fails:
+  1. the link's gates (REQ-043), the key and the pinned address;
+  2. a live HEARTBEAT under 1.5 s old showing the vehicle armed;
+  3. on the ground, by the take off's rule (ADR 0008, REQ-052): an ON_GROUND landed state under 0.5 s old and a
+     position under 0.5 s old at most 1 m above home, moving at most 0.5 m/s vertically; a route is never started in
+     flight in v0.5;
+  4. the pre-flight verdict Clear, with the acknowledgements the start carries (REQ-048);
+  5. the read above, matching;
+  6. the route judged valid again against a fresh home (REQ-055), since ArduCopter sets home where it arms;
+  7. a MISSION_CURRENT under 1.5 s old at item 0 or 1, so a mission resumed elsewhere never starts; gates 2 and 6
+     already refuse replayed data.
+- **While it reads, the start shows as being prepared**, so the operator sees what an RTL or a land would cancel; a key
+  already changed ends it before anything is read, and a key that changes during the read ends the wait.
+- **MISSION_CURRENT is asked for at 2 Hz, and again once silent for 2 s, at most every 5 s** like every watched stream,
+  so one lost message never closes the last gate and one lost request never keeps it closed; SITL sent it at 2.00 Hz.
+- **Item 0 or 1, as measured in SITL** (ArduCopter 4.8.0-dev `e14e58d0`): a route never run, one completed and one cut
+  at item 3, each landed and disarmed, name item 0; AUTO on the ground stopped by its disarm names item 1; a current
+  item set to 3 by another GCS names 3 and the start is refused. `MIS_RESTART` is not read: the gate holds for both
+  values.
+
 ## Alternatives considered
 
 ### QGroundControl's timings (1.5 s for every answer, count sent up to 6 times)
@@ -344,6 +390,18 @@ stateDiagram-v2
   between the last read and the start.
 - Why not: only a read right before the start protects it, and `readAgain()` gives that.
 
+### Set the current item to 1 before the start
+- Pros: a mission resumed elsewhere starts at item 1 instead of being refused.
+- Cons: one more command before a take off, with its own answer and late window; another GCS can still set the current
+  item between the two.
+- Why not: a fresh MISSION_CURRENT at item 0 or 1 checked under the lock is the positive sign, and costs no command.
+
+### Read `MIS_RESTART` and start only when it is 1
+- Pros: ArduCopter then always starts at item 1.
+- Cons: 0 is the default, so most vehicles could never start a route from the app; the parameter can change after it
+  is read.
+- Why not: the MISSION_CURRENT gate covers both values.
+
 ## Consequences
 
 - Positive: every upload ends in one result the operator can read, with what the vehicle may hold; the GCS never
@@ -363,4 +421,8 @@ stateDiagram-v2
   again after the last item would only see a growth, and was left out because the start (#155) reads again right before
   it opens. An altitude under 2 cm from the route's can read as equal (the cut, then ±1 cm); MISSION_COUNT and
   MISSION_ITEM_INT are unsigned until v0.6, so forged ones can fake a match.
-- Follow-ups: refusing a start on a mission that is not the route, by a new read (#155).
+- Costs of the start: the gates hold when the command leaves, so another GCS can still change the mission or the
+  current item during its round trip; a start without answer may have worked, and the HEARTBEAT's mode says so (ADR
+  0008); a route of 160 items over a link much slower than SITL's cannot be read within 10 s and is not started;
+  MISSION_CURRENT is unsigned until v0.6, so a forged one can fake item 1.
+- Follow-ups: signing authenticates the mission messages and the start's answer (v0.6).

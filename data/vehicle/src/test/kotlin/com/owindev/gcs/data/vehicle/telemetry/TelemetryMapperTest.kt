@@ -9,6 +9,7 @@ import com.owindev.gcs.core.domain.telemetry.GpsFixType
 import com.owindev.gcs.core.domain.telemetry.GpsStatus
 import com.owindev.gcs.core.domain.telemetry.Home
 import com.owindev.gcs.core.domain.telemetry.LandedState
+import com.owindev.gcs.core.domain.telemetry.MissionCurrentItem
 import com.owindev.gcs.core.domain.telemetry.PreArmStatus
 import com.owindev.gcs.core.domain.telemetry.Telemetry
 import com.owindev.gcs.core.domain.telemetry.Timed
@@ -550,6 +551,44 @@ class TelemetryMapperTest {
     }
 
     @Test
+    @Tag("REQ-060")
+    fun `GIVEN a real MISSION_CURRENT WHEN mapping it THEN is its current item and count`() {
+        val received = receivedFixture(MISSION_CURRENT)
+
+        val result = mapper.update(Telemetry(origin = DataOrigin.LIVE), received, RECEIVED_AT)
+
+        result shouldBeEqualTo Telemetry(
+            missionCurrent = Timed(MissionCurrentItem(seq = 1, total = 4), RECEIVED_AT),
+            origin = DataOrigin.LIVE,
+        )
+    }
+
+    @Test
+    @Tag("REQ-060")
+    fun `GIVEN a MISSION_CURRENT with total 0 or 65535 WHEN mapping it THEN its count is unknown, never 0`() {
+        val unknownCounts = listOf(MISSION_CURRENT_SEQ_ONLY, MISSION_CURRENT_NO_MISSION)
+
+        val result = unknownCounts.map { path ->
+            mapper.update(Telemetry(origin = DataOrigin.LIVE), receivedFixture(path), RECEIVED_AT)?.missionCurrent
+        }
+
+        result shouldBeEqualTo listOf(
+            Timed(MissionCurrentItem(seq = 2, total = null), RECEIVED_AT),
+            Timed(MissionCurrentItem(seq = 0, total = null), RECEIVED_AT),
+        )
+    }
+
+    @Test
+    @Tag("REQ-060")
+    fun `GIVEN a MISSION_CURRENT from another component of the vehicle WHEN mapping it THEN is not kept`() {
+        val received = receivedFixture(MISSION_CURRENT).copy(componentId = MAV_COMP_ID_GIMBAL)
+
+        val result = mapper.update(Telemetry(origin = DataOrigin.LIVE), received, RECEIVED_AT)
+
+        result.shouldBeNull()
+    }
+
+    @Test
     fun `GIVEN telemetry from another component of the vehicle WHEN mapping it THEN is not the vehicle's`() {
         val received = receivedFixture(ATTITUDE).copy(componentId = MAV_COMP_ID_GIMBAL)
 
@@ -619,6 +658,9 @@ private const val HOME_POSITION_LAT_PAST_90 = "derived/home-position-lat-past-90
 private const val HOME_POSITION_LAT_INT32_MIN = "derived/home-position-lat-int32-min.bin"
 private const val HOME_POSITION_NULL_ISLAND = "derived/home-position-null-island.bin"
 private const val HEARTBEAT = "heartbeat/disarmed-stabilize.bin"
+private const val MISSION_CURRENT = "mission/current-not-started.bin"
+private const val MISSION_CURRENT_SEQ_ONLY = "derived/mission-current-seq-only.bin"
+private const val MISSION_CURRENT_NO_MISSION = "derived/mission-current-no-mission.bin"
 
 private const val SYSTEM_ID = 1
 private const val MAV_COMP_ID_AUTOPILOT1 = 1
