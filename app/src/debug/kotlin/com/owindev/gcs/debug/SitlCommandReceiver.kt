@@ -8,6 +8,7 @@ import com.owindev.gcs.core.domain.preflight.PreflightAcknowledgements
 import com.owindev.gcs.core.domain.preflight.PreflightRepository
 import com.owindev.gcs.core.domain.route.Route
 import com.owindev.gcs.core.domain.route.RouteItem
+import com.owindev.gcs.core.domain.route.RouteProgressRule
 import com.owindev.gcs.core.domain.route.readback.MissionComparator
 import com.owindev.gcs.core.domain.route.readback.MissionComparison
 import com.owindev.gcs.core.domain.route.readback.MissionRead
@@ -33,7 +34,9 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -57,7 +60,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * uploaded from here: the result, then each difference by item number and field, never a position.
  *
  * `--es command start-route` starts the last route uploaded from here (#155), with `--ez acknowledgeAmbers true` as an
- * arm takes it; the repository logs the result, a gate's reason included.
+ * arm takes it; the repository logs the result, a gate's reason included. `--es command follow-progress` logs the
+ * route's progress each time it changes, for 10 min, with no vehicle key needed.
  *
  * `--es command save-route --es name <name> --ef latitude <deg> --ef longitude <deg>` keeps the same route around that
  * point in the [SavedRouteRepository] (#154), with no vehicle needed; `--es command list-routes` logs each kept route's
@@ -96,6 +100,10 @@ class SitlCommandReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val command = intent.getStringExtra(EXTRA_COMMAND)
+        if (command == "follow-progress") {
+            scope.launch { followProgress() }
+            return
+        }
         val storage: (suspend () -> Unit)? = when (command) {
             "save-route" -> { -> saveRoute(intent) }
             "list-routes" -> ::listRoutes
@@ -204,6 +212,17 @@ class SitlCommandReceiver : BroadcastReceiver() {
     }
 
     /** The read's end, compared with [lastRoute] on the key current then. */
+    private suspend fun followProgress() {
+        val rule = RouteProgressRule()
+        Log.i(TAG, "Following the route's progress for $PROGRESS_WAIT")
+        withTimeoutOrNull(PROGRESS_WAIT) {
+            telemetry.activeTelemetry.map(rule::progressOf).distinctUntilChanged().collect {
+                Log.i(TAG, "Progress: $it")
+            }
+        }
+        Log.i(TAG, "Stopped following the route's progress")
+    }
+
     private suspend fun logComparison() {
         val started = TimeSource.Monotonic.markNow()
         val read = withTimeoutOrNull(READ_WAIT) { missionReads.read.first(::isEnded) }
@@ -263,6 +282,8 @@ class SitlCommandReceiver : BroadcastReceiver() {
 
         /** Longer than a read of REQ-055's 160 items may take (ADR 0010: 484.5 s). */
         val READ_WAIT = 9.minutes
+
+        val PROGRESS_WAIT = 10.minutes
         const val TAG = "SitlCommandReceiver"
         const val WAYPOINTS = 5
 
