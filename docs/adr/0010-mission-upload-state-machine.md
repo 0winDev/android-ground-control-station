@@ -326,7 +326,8 @@ The start is a command (ADR 0008) with gates of its own:
      flight in v0.5;
   4. the pre-flight verdict Clear, with the acknowledgements the start carries (REQ-048);
   5. the read above, matching;
-  6. the route judged valid again against a fresh home (REQ-055), since ArduCopter sets home where it arms;
+  6. the route judged valid again against a fresh home (REQ-055), since ArduCopter sets home where it arms unless a
+     `MAV_CMD_DO_SET_HOME` locked it (`AP_Arming_Copter::arm`), which SITL confirmed;
   7. a MISSION_CURRENT under 1.5 s old at item 0 or 1, so a mission resumed elsewhere never starts; gates 2 and 6
      already refuse replayed data.
 - **While it reads, the start shows as being prepared**, so the operator sees what an RTL or a land would cancel; a key
@@ -337,6 +338,12 @@ The start is a command (ADR 0008) with gates of its own:
   at item 3, each landed and disarmed, name item 0; AUTO on the ground stopped by its disarm names item 1; a current
   item set to 3 by another GCS names 3 and the start is refused. `MIS_RESTART` is not read: the gate holds for both
   values.
+- **Progress comes from MISSION_CURRENT**, which repeats: a fresh one in `MISSION_STATE_ACTIVE` with `mission_mode` 1
+  (ArduCopter sends 1 only in AUTO, `Copter::current_mode_requires_mission`) at an item from 1 up to its total, with a
+  HEARTBEAT under 1.5 s showing the vehicle armed; the items before it count as completed. SITL reported item 1 active
+  in AUTO on the ground with no start, before and after its disarm, so the mission's state alone is no sign the route
+  runs. A finished mission names item 0 in `MISSION_STATE_COMPLETE`, so it shows none. MISSION_ITEM_REACHED is never
+  read: a lost one is never sent again.
 
 ## Alternatives considered
 

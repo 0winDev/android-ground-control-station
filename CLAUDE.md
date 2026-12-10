@@ -236,6 +236,8 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - pymavlink 2.4.50's bundled XML lacks newer extensions (`opaque_id`): use a `mavgen` dialect from master (#148, #149).
 - ArduCopter on the ground takes off in AUTO only after `MAV_CMD_MISSION_START`: a mode change disarms after 10 s (#149).
 - ArduPilot's MISSION_CURRENT has `mission_mode` 0 outside AUTO (never 2) and no plan ids: read the sender (#149).
+- ArduCopter's MISSION_CURRENT says ACTIVE, mode 1, item 1 in AUTO on the ground with no start, even disarmed: no sign of flight (#155).
+- ArduCopter moves home to where it arms unless a `MAV_CMD_DO_SET_HOME` locked it: a test moving home locks it for the next (#155).
 - MISSION_ITEM_REACHED goes once per item and a channel keeps only the last: progress comes from MISSION_CURRENT (#149).
 - A mission area holds (size − 4) / 15 commands, home included, and a larger MISSION_COUNT gets NO_SPACE: SITL holds 650 (#150).
 - ArduPilot 4.8 renamed `RTL_ALT` (cm) to `RTL_ALT_M` (m): a parameter's name and unit come from the vehicle's version (#150).
@@ -324,6 +326,7 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - Inject link loss at random, never periodically: a 1 s period locks onto 1 Hz HEARTBEATs and requests (#152).
 - A reader of a growing .tlog can stop at a partial record, then match an old one: filter by its own start (#152).
 - QGroundControl 5.0.8 moves positions by 1e-7° when it uploads a downloaded mission, and its TCP link stays down after a reboot (#153).
+- QGroundControl 5.0.8's change to AUTO on the ground took off where pymavlink's bare mode change did not: test a claim with pymavlink (#155).
 
 **Emulator, Windows and tooling**
 - `adb emu redir` rules die with the emulator and stale ones keep feeding it: run `adb emu redir list` first (#13, #14).
@@ -361,3 +364,4 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - `input motionevent` gives each event its own down time, so no gesture is held: use root `sendevent` on the emulator (#103).
 - `git worktree remove` fails on a build's long paths and leaves the folder: empty it with `robocopy /MIR` (#152).
 - A receiver holding `goAsync()` delays the app's next broadcast until it finishes: never await a long job in it (#152).
+- A fixup cannot move a hunk into a commit before its file exists: split it by file and check the final tree with `git diff` (#155).

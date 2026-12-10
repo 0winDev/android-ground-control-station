@@ -1,5 +1,6 @@
 package com.owindev.gcs.feature.hud
 
+import android.content.res.Resources
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -205,9 +206,16 @@ private fun feedbackText(feedback: CommandFeedback): Pair<String, CommandMessage
 @Composable
 private fun messageText(message: CommandMessage): String {
     val resources = LocalResources.current
-    val args = message.args.map { arg -> if (arg is TextArg) resources.getString(arg.text) else arg }
+    val args = message.args.map { arg -> resolved(resources, arg) }
     return message.quantity?.let { resources.getQuantityString(message.text, it, *args.toTypedArray()) }
         ?: resources.getString(message.text, *args.toTypedArray())
+}
+
+@Suppress("SpreadOperator")
+private fun resolved(resources: Resources, arg: Any): Any = if (arg is TextArg) {
+    resources.getString(arg.text, *arg.args.map { resolved(resources, it) }.toTypedArray())
+} else {
+    arg
 }
 
 @Composable

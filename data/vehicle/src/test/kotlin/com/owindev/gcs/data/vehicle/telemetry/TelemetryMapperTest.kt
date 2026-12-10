@@ -558,7 +558,7 @@ class TelemetryMapperTest {
         val result = mapper.update(Telemetry(origin = DataOrigin.LIVE), received, RECEIVED_AT)
 
         result shouldBeEqualTo Telemetry(
-            missionCurrent = Timed(MissionCurrentItem(seq = 1, total = 4), RECEIVED_AT),
+            missionCurrent = Timed(MissionCurrentItem(seq = 1, total = 4, active = false), RECEIVED_AT),
             origin = DataOrigin.LIVE,
         )
     }
@@ -573,9 +573,55 @@ class TelemetryMapperTest {
         }
 
         result shouldBeEqualTo listOf(
-            Timed(MissionCurrentItem(seq = 2, total = null), RECEIVED_AT),
-            Timed(MissionCurrentItem(seq = 0, total = null), RECEIVED_AT),
+            Timed(MissionCurrentItem(seq = 2, total = null, active = false), RECEIVED_AT),
+            Timed(MissionCurrentItem(seq = 0, total = null, active = false), RECEIVED_AT),
         )
+    }
+
+    @Test
+    @Tag("REQ-060")
+    fun `GIVEN real MISSION_CURRENTs flying, done and not started WHEN mapping them THEN only the first is active`() {
+        val states = listOf(MISSION_CURRENT_ACTIVE, MISSION_CURRENT_COMPLETE, MISSION_CURRENT)
+
+        val result = states.map { path ->
+            mapper.update(Telemetry(origin = DataOrigin.LIVE), receivedFixture(path), RECEIVED_AT)?.missionCurrent
+        }
+
+        result shouldBeEqualTo listOf(
+            Timed(MissionCurrentItem(seq = 2, total = 4, active = true), RECEIVED_AT),
+            Timed(MissionCurrentItem(seq = 0, total = 4, active = false), RECEIVED_AT),
+            Timed(MissionCurrentItem(seq = 1, total = 4, active = false), RECEIVED_AT),
+        )
+    }
+
+    @Test
+    @Tag("REQ-060")
+    fun `GIVEN a MISSION_CURRENT paused out of mission mode WHEN mapping it THEN is not active`() {
+        val received = receivedFixture(MISSION_CURRENT_PAUSED)
+
+        val result = mapper.update(Telemetry(origin = DataOrigin.LIVE), received, RECEIVED_AT)?.missionCurrent?.value
+
+        result shouldBeEqualTo MissionCurrentItem(seq = 0x0102, total = 0x0304, active = false)
+    }
+
+    @Test
+    @Tag("REQ-060")
+    fun `GIVEN a MISSION_CURRENT active outside mission mode WHEN mapping it THEN is not active`() {
+        val received = received(
+            MavlinkMessage.MissionCurrent(
+                seq = 2,
+                total = 4,
+                missionState = MISSION_STATE_ACTIVE,
+                missionMode = 0,
+                missionId = 0,
+                fenceId = 0,
+                rallyPointsId = 0,
+            ),
+        )
+
+        val result = mapper.update(Telemetry(origin = DataOrigin.LIVE), received, RECEIVED_AT)?.missionCurrent?.value
+
+        result shouldBeEqualTo MissionCurrentItem(seq = 2, total = 4, active = false)
     }
 
     @Test
@@ -659,6 +705,10 @@ private const val HOME_POSITION_LAT_INT32_MIN = "derived/home-position-lat-int32
 private const val HOME_POSITION_NULL_ISLAND = "derived/home-position-null-island.bin"
 private const val HEARTBEAT = "heartbeat/disarmed-stabilize.bin"
 private const val MISSION_CURRENT = "mission/current-not-started.bin"
+private const val MISSION_CURRENT_ACTIVE = "mission/current-active.bin"
+private const val MISSION_CURRENT_COMPLETE = "mission/current-complete.bin"
+private const val MISSION_CURRENT_PAUSED = "derived/mission-current-full.bin"
+private const val MISSION_STATE_ACTIVE = 3
 private const val MISSION_CURRENT_SEQ_ONLY = "derived/mission-current-seq-only.bin"
 private const val MISSION_CURRENT_NO_MISSION = "derived/mission-current-no-mission.bin"
 

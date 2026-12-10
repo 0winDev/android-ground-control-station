@@ -156,6 +156,9 @@ of the same build once the app asked for it; MAVLink 2, unsigned, decoded with p
 | `mission/current-not-started.bin` | Byte-identical copy from `core/mavlink/src/test/resources/` (#149): ArduCopter SITL's MISSION_CURRENT, seq 1, total 4, LEN 5 | The current item and the count the vehicle sends |
 | `derived/mission-current-seq-only.bin` | Byte-identical copy (#149): seq 2, every extension zero-filled | `total` 0, not sent, is no count |
 | `derived/mission-current-no-mission.bin` | Byte-identical copy (#149): seq 0, total 65535 ("no mission") | 65535 is no count either |
+| `mission/current-active.bin` | Byte-identical copy (#149): seq 2, total 4, state 3 (ACTIVE), mode 1 | A mission flown in AUTO runs (#155) |
+| `mission/current-complete.bin` | Byte-identical copy (#149): seq 0, total 4, state 5 (COMPLETE), mode 1 | A finished mission does not run (#155) |
+| `derived/mission-current-full.bin` | Byte-identical copy (#149): state 4 (PAUSED), mode 2 (suspended) | A paused mission does not run (#155) |
 
 ## Route start (#155)
 

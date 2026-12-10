@@ -114,8 +114,10 @@ data class Battery(
  *
  * @property seq the item's index on the vehicle, home being 0; ArduPilot sends 0 when there is none.
  * @property total the items on the vehicle besides home, `null` when the vehicle does not say: never an empty mission.
+ * @property active whether the mission is active in mission mode: `MISSION_STATE_ACTIVE` with `mission_mode` 1, which
+ *   ArduCopter sends only in AUTO, also on the ground before any start: no sign that it flies.
  */
-data class MissionCurrentItem(val seq: Int, val total: Int?)
+data class MissionCurrentItem(val seq: Int, val total: Int?, val active: Boolean)
 
 /**
  * The vehicle's own pre-arm checks, as SYS_STATUS's `MAV_SYS_STATUS_PREARM_CHECK` bit reports them (`common.xml`).

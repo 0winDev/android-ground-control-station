@@ -397,7 +397,10 @@ class RouteStartGatesTest {
         home = Timed(home, clock.markNow()),
         landed = Timed(landed, clock.markNow()),
         position = Timed(positionAt(altitudeAboveHome), clock.markNow()),
-        missionCurrent = Timed(MissionCurrentItem(currentSeq, total = 3), clock.markNow() - currentAgo),
+        missionCurrent = Timed(
+            MissionCurrentItem(currentSeq, total = 3, active = false),
+            clock.markNow() - currentAgo,
+        ),
     )
 
     private fun vehicle(armed: Boolean, heardAgo: Duration = Duration.ZERO) = Vehicle(
