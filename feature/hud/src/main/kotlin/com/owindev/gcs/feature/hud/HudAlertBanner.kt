@@ -239,6 +239,7 @@ private fun staleMessageOf(kind: TelemetryKind): Int = when (kind) {
     TelemetryKind.BATTERY -> R.string.hud_alert_stale_battery
     TelemetryKind.GPS -> R.string.hud_alert_stale_gps
     TelemetryKind.LANDED -> R.string.hud_alert_stale_landed
+    TelemetryKind.MISSION_CURRENT -> R.string.hud_alert_stale_mission_current
 }
 
 /** How a level looks: an emergency is announced at once and outlined, like the link-lost screen. */

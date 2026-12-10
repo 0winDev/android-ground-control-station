@@ -159,7 +159,7 @@ internal class DefaultCommandRepository @Inject constructor(
                 { state ->
                     synchronized(lock) {
                         if (active === request) {
-                            request.attempted = true
+                            if (state != PendingState.Preparing) request.attempted = true
                             mutablePending.value = PendingCommand(request.systemId, request.command, state)
                         }
                     }

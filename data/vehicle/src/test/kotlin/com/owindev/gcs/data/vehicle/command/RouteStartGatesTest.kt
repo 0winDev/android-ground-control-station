@@ -50,6 +50,8 @@ import org.amshove.kluent.shouldBeEqualTo
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 
 /**
  * Each gate fails alone against a vehicle that passes all of them: armed on the ground at home, its HEARTBEAT, landed
@@ -241,12 +243,18 @@ class RouteStartGatesTest {
 
     @Tag("REQ-050")
     @Test
-    fun `GIVEN a matching read on an earlier key WHEN the start is about to leave THEN the read is missing`() {
-        read.value = MissionRead.Read(KEY.copy(connection = KEY.connection - 1), ROUTE_ON_BOARD, clock.markNow())
+    fun `GIVEN a matching read on an earlier key, new or old WHEN the start is about to leave THEN it is missing`() {
+        val earlier = KEY.copy(connection = KEY.connection - 1)
+        val reads = listOf(clock.markNow(), clock.markNow() - 11.seconds).map {
+            MissionRead.Read(earlier, ROUTE_ON_BOARD, it)
+        }
 
-        val result = startRoutes().routeTo(SYSTEM)
+        val result = reads.map {
+            read.value = it
+            startRoutes().routeTo(SYSTEM)
+        }
 
-        result shouldBeEqualTo CommandRoute.Closed(NotSentReason.MissionReadMissing)
+        result shouldBeEqualTo List(2) { CommandRoute.Closed(NotSentReason.MissionReadMissing) }
     }
 
     @Test
@@ -320,13 +328,16 @@ class RouteStartGatesTest {
         )
     }
 
-    @Test
-    fun `GIVEN the current item set to 3 by another GCS WHEN the start is about to leave THEN not at item 1`() {
-        telemetry.value = mapOf(SYSTEM to telemetryOf(currentSeq = 3))
+    @ParameterizedTest
+    @ValueSource(ints = [2, 3])
+    fun `GIVEN the current item set past 1 by another GCS WHEN the start is about to leave THEN not at item 1`(
+        seq: Int,
+    ) {
+        telemetry.value = mapOf(SYSTEM to telemetryOf(currentSeq = seq))
 
         val result = startRoutes().routeTo(SYSTEM)
 
-        result shouldBeEqualTo CommandRoute.Closed(NotSentReason.NotAtFirstItem(seq = 3))
+        result shouldBeEqualTo CommandRoute.Closed(NotSentReason.NotAtFirstItem(seq))
     }
 
     @Test
@@ -336,6 +347,16 @@ class RouteStartGatesTest {
         val result = startRoutes().routeTo(SYSTEM)
 
         result shouldBeEqualTo CommandRoute.Open(VEHICLE_ADDRESS)
+    }
+
+    @Test
+    fun `GIVEN the vehicle disarmed and no read WHEN the start is about to leave THEN the first gate says why`() {
+        vehicles.value = mapOf(SYSTEM to vehicle(armed = false))
+        read.value = MissionRead.Unknown(UnknownReason.NotRead)
+
+        val result = startRoutes().routeTo(SYSTEM)
+
+        result shouldBeEqualTo CommandRoute.Closed(NotSentReason.NotArmed)
     }
 
     @Test

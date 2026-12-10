@@ -508,6 +508,17 @@ class TelemetryRequesterTest {
         sent.map { it.param1 } shouldBeEqualTo STREAM_IDS + ATTITUDE_ID
     }
 
+    @Tag("REQ-060")
+    @Test
+    fun `GIVEN MISSION_CURRENT stops arriving WHEN running THEN it is requested again`() = testScope.runTest {
+        vehicleAnswers { ack(MAV_RESULT_ACCEPTED) }
+        vehicleStreams(SYSTEM_1, stopAt = mapOf(MISSION_CURRENT to TWO_SECONDS))
+
+        requester.run(isHeard = { true }, targets = connectedFor(SIX_SECONDS))
+
+        sent.map { it.param1 } shouldBeEqualTo STREAM_IDS + MISSION_CURRENT_ID
+    }
+
     @Test
     fun `GIVEN a stream that stops and resumes before it may be requested again WHEN running THEN is not requested`() =
         testScope.runTest {
@@ -677,6 +688,7 @@ class TelemetryRequesterTest {
         const val STREAMS = 8
         const val VFR_HUD_ID = 74f
         const val ATTITUDE_ID = 30f
+        const val MISSION_CURRENT_ID = 42f
         const val MAV_RESULT_ACCEPTED = 0
         const val MAV_RESULT_DENIED = 2
         const val MAV_RESULT_IN_PROGRESS = 5
@@ -703,7 +715,7 @@ class TelemetryRequesterTest {
         const val ONE_AND_A_HALF_TIMEOUTS = 1_500L
 
         val STREAM_IDS = listOf(30f, 33f, 74f, 24f, 1f, 242f, 245f, 42f)
-        val WATCHED_IDS = listOf(30f, 33f, 74f, 24f, 1f, 245f)
+        val WATCHED_IDS = listOf(30f, 33f, 74f, 24f, 1f, 245f, 42f)
 
         // Allowed again at 5.35 s, 10.35 s and 15.35 s.
         const val REQUESTED_AGAIN_IN_SIXTEEN_SECONDS = 3
@@ -778,8 +790,17 @@ class TelemetryRequesterTest {
             onboardControlSensorsHealthExtended = 0,
         )
         val EXTENDED_SYS_STATE = MavlinkMessage.ExtendedSysState(vtolState = 3, landedState = 1)
+        val MISSION_CURRENT = MavlinkMessage.MissionCurrent(
+            seq = 1,
+            total = 4,
+            missionState = 0,
+            missionMode = 0,
+            missionId = 0,
+            fenceId = 0,
+            rallyPointsId = 0,
+        )
         val STREAMED: List<MavlinkMessage> =
-            listOf(ATTITUDE, GLOBAL_POSITION_INT, VFR_HUD, GPS_RAW_INT, SYS_STATUS, EXTENDED_SYS_STATE)
+            listOf(ATTITUDE, GLOBAL_POSITION_INT, VFR_HUD, GPS_RAW_INT, SYS_STATUS, EXTENDED_SYS_STATE, MISSION_CURRENT)
 
         fun ack(result: Int, targetSystem: Int = GCS_SYSTEM_ID, targetComponent: Int = GCS_COMPONENT_ID) =
             ReceivedMessage(

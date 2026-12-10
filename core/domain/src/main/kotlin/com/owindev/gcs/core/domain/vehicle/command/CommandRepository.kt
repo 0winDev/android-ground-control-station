@@ -59,6 +59,9 @@ data class PendingCommand(val systemId: SystemId, val command: VehicleCommand, v
 
 sealed interface PendingState {
 
+    /** Not sent yet: what it is sent on is still being read from the vehicle, as a route's mission before its start. */
+    data object Preparing : PendingState
+
     /** Sent for the [attempt]th time (from 1), with no answer yet. */
     data class Waiting(val attempt: Int) : PendingState
 

@@ -31,6 +31,7 @@ data class Telemetry(
         TelemetryKind.BATTERY -> battery
         TelemetryKind.GPS -> gps
         TelemetryKind.LANDED -> landed
+        TelemetryKind.MISSION_CURRENT -> missionCurrent
     }
 }
 

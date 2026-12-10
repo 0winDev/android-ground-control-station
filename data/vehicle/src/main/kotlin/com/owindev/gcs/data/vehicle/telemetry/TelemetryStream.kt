@@ -46,9 +46,8 @@ internal val TELEMETRY_STREAMS: List<TelemetryStream> = listOf(
     TelemetryStream(messageId = HOME_POSITION_ID, interval = 1.seconds, kind = null),
     // ArduCopter 4.7.2 sends it on a channel only once asked there (#112); 4 Hz keeps a take off's window short (#99).
     TelemetryStream(messageId = EXTENDED_SYS_STATE_ID, interval = 250.milliseconds, kind = TelemetryKind.LANDED),
-    // A route starts only on one under 1.5 s old (ADR 0010): at 2 Hz one lost message never stops it. Requested in
-    // every round, never for being silent: a silent one keeps the start closed, as MissionCurrentStale.
-    TelemetryStream(messageId = MISSION_CURRENT_ID, interval = 500.milliseconds, kind = null),
+    // A route starts only on one under 1.5 s old (ADR 0010): at 2 Hz one lost message never stops it.
+    TelemetryStream(messageId = MISSION_CURRENT_ID, interval = 500.milliseconds, kind = TelemetryKind.MISSION_CURRENT),
 )
 
 private const val ATTITUDE_ID = 30

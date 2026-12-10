@@ -107,9 +107,8 @@ internal class RouteStartGates @Inject constructor(
         /** With `MIS_RESTART` 0 ArduCopter resumes at its current item, which another GCS may have set. */
         private fun firstItemRefusal(telemetry: Telemetry?): NotSentReason? {
             val current = telemetry?.missionCurrent
-            val fresh = telemetry?.origin == DataOrigin.LIVE &&
-                current != null &&
-                current.receivedAt.elapsedNow() < MAX_CURRENT_ITEM_AGE
+            // Replayed telemetry never gets here: the HEARTBEAT gate and the route's judgement (NOT_LIVE) close first.
+            val fresh = current != null && current.receivedAt.elapsedNow() < MAX_CURRENT_ITEM_AGE
             return when {
                 current == null || !fresh -> NotSentReason.MissionCurrentStale
                 current.value.seq !in FIRST_ITEMS -> NotSentReason.NotAtFirstItem(current.value.seq)

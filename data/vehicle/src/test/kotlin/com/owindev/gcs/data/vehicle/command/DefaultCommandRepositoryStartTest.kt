@@ -13,8 +13,11 @@ import com.owindev.gcs.core.domain.vehicle.SystemId
 import com.owindev.gcs.core.domain.vehicle.command.CommandKey
 import com.owindev.gcs.core.domain.vehicle.command.CommandResult
 import com.owindev.gcs.core.domain.vehicle.command.NotSentReason
+import com.owindev.gcs.core.domain.vehicle.command.PendingCommand
+import com.owindev.gcs.core.domain.vehicle.command.PendingState
 import com.owindev.gcs.core.domain.vehicle.command.Rejection
 import com.owindev.gcs.core.domain.vehicle.command.TakeOffAltitudeRule
+import com.owindev.gcs.core.domain.vehicle.command.VehicleCommand
 import com.owindev.gcs.core.mavlink.MavlinkMessage.CommandAck
 import com.owindev.gcs.core.mavlink.MavlinkMessage.CommandLong
 import com.owindev.gcs.data.vehicle.link.DefaultUplinkRepository
@@ -68,12 +71,13 @@ class DefaultCommandRepositoryStartTest {
     private val keys = object : CommandKeys {
         override val commandKey = MutableStateFlow<CommandKey?>(KEY)
 
-        override val currentKey: CommandKey? = KEY
+        override var currentKey: CommandKey? = KEY
 
         override fun routeTo(systemId: SystemId): CommandRoute = OPEN_ROUTE
     }
     private val read = MutableStateFlow<MissionRead>(MissionRead.Unknown(UnknownReason.NotRead))
     private var readTime: Long? = READ_TIME
+    private var readKey = KEY
     private var readsAsked = 0
     private val reads = object : MissionReadRepository {
         override val read = this@DefaultCommandRepositoryStartTest.read
@@ -85,7 +89,7 @@ class DefaultCommandRepositoryStartTest {
             testScope.backgroundScope.launch {
                 val startedAt = testScope.testScheduler.timeSource.markNow()
                 delay(took)
-                read.value = MissionRead.Read(KEY, ROUTE_ON_BOARD, startedAt)
+                read.value = MissionRead.Read(readKey, ROUTE_ON_BOARD, startedAt)
             }
         }
     }
@@ -108,7 +112,7 @@ class DefaultCommandRepositoryStartTest {
         repository = DefaultCommandRepository(
             exchange = exchange,
             takeOff = takeOff,
-            routeStart = RouteStart(exchange, reads, gates),
+            routeStart = RouteStart(exchange, reads, gates, keys),
             altitudeRule = TakeOffAltitudeRule(),
             routes = keys,
             preflight = NoVeto(),
@@ -269,10 +273,9 @@ class DefaultCommandRepositoryStartTest {
         }
 
     @Test
-    fun `GIVEN a matching read on another key already held WHEN starting the route THEN it waits for its own`() =
+    fun `GIVEN a read that ends on another key WHEN starting the route THEN it waits for its own until 10 s`() =
         testScope.runTest {
-            read.value = MissionRead.Read(OTHER_KEY, ROUTE_ON_BOARD, testScheduler.timeSource.markNow())
-            readTime = null
+            readKey = OTHER_KEY
 
             val result = repository.startRoute(KEY, ROUTE, ACKNOWLEDGEMENTS)
 
@@ -292,6 +295,72 @@ class DefaultCommandRepositoryStartTest {
 
             result shouldBeEqualTo CommandResult.NotSent(NotSentReason.NotAtFirstItem(seq = 3))
             sent.shouldBeEmpty()
+        }
+
+    @Test
+    fun `GIVEN a start reading the mission WHEN reading what is pending THEN the start, preparing`() =
+        testScope.runTest {
+            backgroundScope.launch { repository.startRoute(KEY, ROUTE, ACKNOWLEDGEMENTS) }
+            delay(DURING_READ)
+
+            val result = repository.pending.value
+
+            result shouldBeEqualTo PendingCommand(SYSTEM, VehicleCommand.START_ROUTE, PendingState.Preparing)
+        }
+
+    @Test
+    fun `GIVEN an RTL during the read WHEN starting again at once THEN it is sent, no late window held`() =
+        testScope.runTest {
+            vehicleAnswers { ack(MAV_RESULT_ACCEPTED, command = it.command) }
+            backgroundScope.launch { repository.startRoute(KEY, ROUTE, ACKNOWLEDGEMENTS) }
+            delay(DURING_READ)
+            repository.returnToLaunch(KEY)
+
+            val result = repository.startRoute(KEY, ROUTE, ACKNOWLEDGEMENTS)
+
+            result shouldBeEqualTo CommandResult.Accepted
+            sent.map { it.command } shouldBeEqualTo listOf(MAV_CMD_NAV_RETURN_TO_LAUNCH, MAV_CMD_MISSION_START)
+        }
+
+    @Test
+    fun `GIVEN the key changed before the start WHEN starting the route THEN not sent at once and nothing read`() =
+        testScope.runTest {
+            keys.currentKey = OTHER_KEY
+
+            val result = repository.startRoute(KEY, ROUTE, ACKNOWLEDGEMENTS)
+
+            result shouldBeEqualTo CommandResult.NotSent(NotSentReason.KeyChanged)
+            readsAsked shouldBeEqualTo 0
+            currentTime shouldBeEqualTo 0L
+        }
+
+    @Test
+    fun `GIVEN the key changes during the read WHEN starting the route THEN not sent once it changes`() =
+        testScope.runTest {
+            readTime = null
+            backgroundScope.launch {
+                delay(DURING_READ)
+                keys.currentKey = OTHER_KEY
+                keys.commandKey.value = OTHER_KEY
+            }
+
+            val result = repository.startRoute(KEY, ROUTE, ACKNOWLEDGEMENTS)
+
+            result shouldBeEqualTo CommandResult.NotSent(NotSentReason.KeyChanged)
+            currentTime shouldBeEqualTo DURING_READ
+        }
+
+    @Test
+    fun `GIVEN a gate that closes once the start left WHEN the vehicle accepts it THEN accepted, never dropped`() =
+        testScope.runTest {
+            vehicleAnswers {
+                gateRefusal = NotSentReason.NotLanded
+                ack(MAV_RESULT_ACCEPTED)
+            }
+
+            val result = repository.startRoute(KEY, ROUTE, ACKNOWLEDGEMENTS)
+
+            result shouldBeEqualTo CommandResult.Accepted
         }
 
     @Test
@@ -333,6 +402,8 @@ class DefaultCommandRepositoryStartTest {
             val current = read.value
             val refusal = gateRefusal
             return when {
+                keys.currentKey != KEY -> CommandRoute.Closed(NotSentReason.KeyChanged)
+
                 current !is MissionRead.Read || current.key != KEY ->
                     CommandRoute.Closed(NotSentReason.MissionReadMissing)
 

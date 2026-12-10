@@ -195,6 +195,7 @@ internal fun VehicleCommand.attempts(): Int = when (this) {
 }
 
 internal fun PendingState.toStatus(command: VehicleCommand): CommandStatus = when (this) {
+    PendingState.Preparing -> CommandStatus.Sending(attempt = null, command.attempts())
     is PendingState.Waiting -> CommandStatus.Sending(attempt, command.attempts())
     is PendingState.InProgress -> CommandStatus.InProgress(percent)
 }

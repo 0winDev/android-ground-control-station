@@ -327,8 +327,12 @@ The start is a command (ADR 0008) with gates of its own:
   4. the pre-flight verdict Clear, with the acknowledgements the start carries (REQ-048);
   5. the read above, matching;
   6. the route judged valid again against a fresh home (REQ-055), since ArduCopter sets home where it arms;
-  7. a live MISSION_CURRENT under 1.5 s old at item 0 or 1, so a mission resumed elsewhere never starts.
-- **MISSION_CURRENT is asked for at 2 Hz**, so one lost message never closes the last gate; SITL sent it at 2.00 Hz.
+  7. a MISSION_CURRENT under 1.5 s old at item 0 or 1, so a mission resumed elsewhere never starts; gates 2 and 6
+     already refuse replayed data.
+- **While it reads, the start shows as being prepared**, so the operator sees what an RTL or a land would cancel; a key
+  already changed ends it before anything is read, and a key that changes during the read ends the wait.
+- **MISSION_CURRENT is asked for at 2 Hz, and again once silent for 2 s, at most every 5 s** like every watched stream,
+  so one lost message never closes the last gate and one lost request never keeps it closed; SITL sent it at 2.00 Hz.
 - **Item 0 or 1, as measured in SITL** (ArduCopter 4.8.0-dev `e14e58d0`): a route never run, one completed and one cut
   at item 3, each landed and disarmed, name item 0; AUTO on the ground stopped by its disarm names item 1; a current
   item set to 3 by another GCS names 3 and the start is refused. `MIS_RESTART` is not read: the gate holds for both

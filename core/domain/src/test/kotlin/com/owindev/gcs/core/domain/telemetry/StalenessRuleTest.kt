@@ -41,6 +41,7 @@ class StalenessRuleTest {
             TelemetryKind.BATTERY to 3.seconds,
             TelemetryKind.GPS to 2.seconds,
             TelemetryKind.LANDED to 1.seconds,
+            TelemetryKind.MISSION_CURRENT to 2.seconds,
         )
     }
 
