@@ -12,4 +12,5 @@
     <string name="map_north_up">Norte arriba</string>
     <string name="map_north_letter">N</string>
     <string name="map_attribution_show">Mostrar los créditos del mapa</string>
+    <string name="map_waypoint">Waypoint %1$d, %2$d m</string>
 </resources>

@@ -60,13 +60,14 @@ import org.maplibre.compose.overlay.attributions
  * guidelines 1.5.2), so the buttons stay low and leave the vehicle room above them.
  * They cover the map too, so a vehicle under them counts as off the visible map, and [onBottomCoverChange] has the strip
  * they cover at the bottom, so the camera can centre the vehicle above it. [insets] is the part other content covers.
+ * Without [onRecenter], on a map with no vehicle to follow, there is no recenter button.
  */
 @Composable
 internal fun MapOverlayScope.MapControls(
     mapState: MapState,
     vehicle: MapVehicle?,
     insets: PaddingValues,
-    onRecenter: () -> Unit,
+    onRecenter: (() -> Unit)?,
     onBottomCoverChange: (Dp) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -112,11 +113,13 @@ internal fun MapOverlayScope.MapControls(
             horizontalAlignment = Alignment.End,
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(CONTROLS_SPACING)) {
-                RecenterButton(
-                    towardsVehicle = offScreenDirectionOf(mapState, vehicle, insets, bottomCovered),
-                    enabled = vehicle != null,
-                    onClick = onRecenter,
-                )
+                onRecenter?.let {
+                    RecenterButton(
+                        towardsVehicle = offScreenDirectionOf(mapState, vehicle, insets, bottomCovered),
+                        enabled = vehicle != null,
+                        onClick = it,
+                    )
+                }
                 ZoomButton(zoomIn = true) {
                     scope.launch { mapState.animateCamera(CameraUpdate(zoom = mapState.cameraPosition.zoom + 1)) }
                 }
