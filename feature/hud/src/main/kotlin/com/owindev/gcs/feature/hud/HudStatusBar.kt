@@ -43,6 +43,7 @@ internal fun StatusBar(
     onToggleTheme: () -> Unit,
     onOpenLicences: () -> Unit = {},
     onOpenRecordings: (() -> Unit)? = null,
+    onOpenMission: (() -> Unit)? = null,
     compact: Boolean = false,
 ) {
     Box(modifier = Modifier.fillMaxWidth()) {
@@ -57,6 +58,7 @@ internal fun StatusBar(
                     onToggleTheme = onToggleTheme,
                     onOpenLicences = onOpenLicences,
                     onOpenRecordings = onOpenRecordings,
+                    onOpenMission = onOpenMission,
                 )
                 StatusChipItems(state = state, compact = true)
             }
@@ -66,7 +68,12 @@ internal fun StatusBar(
                 horizontalArrangement = Arrangement.spacedBy(GcsTheme.spacing.chip),
             ) {
                 ThemeToggle(onToggle = onToggleTheme)
-                ScreenButtons(state = state, onOpenLicences = onOpenLicences, onOpenRecordings = onOpenRecordings)
+                ScreenButtons(
+                    state = state,
+                    onOpenLicences = onOpenLicences,
+                    onOpenRecordings = onOpenRecordings,
+                    onOpenMission = onOpenMission,
+                )
                 StatusChips(state = state, alignment = Alignment.End, modifier = Modifier.weight(1f))
             }
         }

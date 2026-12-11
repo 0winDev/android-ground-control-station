@@ -129,10 +129,10 @@ private val LICENCES = listOf(
     ),
 )
 
-/** Opens the recordings; `:app` offers it only while the operator may leave the flight screen (ADR 0007). */
+/** Opens another screen; `:app` offers it only while the operator may leave the flight screen (ADR 0007). */
 @Composable
-internal fun RecordingsButton(onClick: () -> Unit) {
-    val description = stringResource(id = R.string.hud_recordings_open)
+private fun ScreenButton(@StringRes label: Int, @StringRes opens: Int, onClick: () -> Unit) {
+    val description = stringResource(id = opens)
     Surface(
         onClick = onClick,
         modifier = Modifier
@@ -150,7 +150,7 @@ internal fun RecordingsButton(onClick: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = stringResource(id = R.string.hud_recordings).uppercase(),
+                text = stringResource(id = label).uppercase(),
                 style = MaterialTheme.typography.titleMedium,
             )
         }
@@ -159,7 +159,13 @@ internal fun RecordingsButton(onClick: () -> Unit) {
 
 /** The buttons that open another screen, each only while the operator may look away from the vehicle. */
 @Composable
-internal fun ScreenButtons(state: HudUiState, onOpenLicences: () -> Unit, onOpenRecordings: (() -> Unit)?) {
+internal fun ScreenButtons(
+    state: HudUiState,
+    onOpenLicences: () -> Unit,
+    onOpenRecordings: (() -> Unit)?,
+    onOpenMission: (() -> Unit)?,
+) {
     if (state.licencesAvailable) LicencesButton(onClick = onOpenLicences)
-    onOpenRecordings?.let { RecordingsButton(onClick = it) }
+    onOpenRecordings?.let { ScreenButton(R.string.hud_recordings, R.string.hud_recordings_open, onClick = it) }
+    onOpenMission?.let { ScreenButton(R.string.hud_mission, R.string.hud_mission_open, onClick = it) }
 }

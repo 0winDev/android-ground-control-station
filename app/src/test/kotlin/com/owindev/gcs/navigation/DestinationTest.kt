@@ -6,7 +6,7 @@ import org.amshove.kluent.shouldBeEqualTo
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 
-/** The back stack (ADR 0007): the flight screen always at its bottom, the recordings at most once over it. */
+/** The back stack (ADR 0007): the flight screen always at its bottom, another screen at most once over it. */
 class DestinationTest {
 
     @Test
@@ -31,7 +31,7 @@ class DestinationTest {
     fun `GIVEN the recordings open WHEN opening them again THEN they are on the stack once`() {
         val backStack = mutableListOf(Destination.FLIGHT, Destination.RECORDINGS)
 
-        backStack.openRecordings(mayLeaveFlight = true)
+        backStack.openOverFlight(Destination.RECORDINGS, mayLeaveFlight = true)
 
         backStack shouldBeEqualTo listOf(Destination.FLIGHT, Destination.RECORDINGS)
     }
@@ -42,7 +42,37 @@ class DestinationTest {
     fun `GIVEN the flight screen WHEN a late tap opens the recordings after leaving became forbidden THEN it stays`() {
         val backStack = mutableListOf(Destination.FLIGHT)
 
-        backStack.openRecordings(mayLeaveFlight = false)
+        backStack.openOverFlight(Destination.RECORDINGS, mayLeaveFlight = false)
+
+        backStack shouldBeEqualTo listOf(Destination.FLIGHT)
+    }
+
+    @Tag("REQ-061")
+    @Test
+    fun `GIVEN the flight screen WHEN opening the mission while the operator may leave THEN it opens over flight`() {
+        val backStack = mutableListOf(Destination.FLIGHT)
+
+        backStack.openOverFlight(Destination.MISSION, mayLeaveFlight = true)
+
+        backStack shouldBeEqualTo listOf(Destination.FLIGHT, Destination.MISSION)
+    }
+
+    @Tag("REQ-017")
+    @Tag("REQ-061")
+    @Test
+    fun `GIVEN the flight screen WHEN a late tap opens the mission after leaving became forbidden THEN it stays`() {
+        val backStack = mutableListOf(Destination.FLIGHT)
+
+        backStack.openOverFlight(Destination.MISSION, mayLeaveFlight = false)
+
+        backStack shouldBeEqualTo listOf(Destination.FLIGHT)
+    }
+
+    @Test
+    fun `GIVEN the mission open WHEN going back to flight THEN only the flight screen is left`() {
+        val backStack = mutableListOf(Destination.FLIGHT, Destination.MISSION)
+
+        backStack.backToFlight()
 
         backStack shouldBeEqualTo listOf(Destination.FLIGHT)
     }
