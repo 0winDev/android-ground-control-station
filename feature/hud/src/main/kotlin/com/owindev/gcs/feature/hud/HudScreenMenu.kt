@@ -1,5 +1,6 @@
 package com.owindev.gcs.feature.hud
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -27,6 +28,7 @@ internal fun ScreenMenu(
     onToggleTheme: () -> Unit,
     onOpenLicences: () -> Unit,
     onOpenRecordings: (() -> Unit)?,
+    onOpenMission: (() -> Unit)?,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Box {
@@ -65,15 +67,19 @@ internal fun ScreenMenu(
                     },
                 )
             }
-            onOpenRecordings?.let { open ->
-                DropdownMenuItem(
-                    text = { Text(text = stringResource(id = R.string.hud_recordings_open)) },
-                    onClick = {
-                        expanded = false
-                        open()
-                    },
-                )
-            }
+            onOpenRecordings?.let { ScreenItem(R.string.hud_recordings_open, onOpen = it) { expanded = false } }
+            onOpenMission?.let { ScreenItem(R.string.hud_mission_open, onOpen = it) { expanded = false } }
         }
     }
+}
+
+@Composable
+private fun ScreenItem(@StringRes label: Int, onOpen: () -> Unit, onClose: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(text = stringResource(id = label)) },
+        onClick = {
+            onClose()
+            onOpen()
+        },
+    )
 }

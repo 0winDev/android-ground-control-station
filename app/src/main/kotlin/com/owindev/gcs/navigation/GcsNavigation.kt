@@ -16,13 +16,14 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.owindev.gcs.feature.hud.HudScreen
 import com.owindev.gcs.feature.map.MapScreen
+import com.owindev.gcs.feature.mission.MissionScreen
 import com.owindev.gcs.feature.recordings.RecordingsScreen
 import java.io.File
 
 /**
  * The app's screens and how the operator moves between them (ADR 0007). The flight screen is the home; the recordings
- * open over it only while [guard] allows it, and the app goes back to the flight screen on its own when a live vehicle
- * arms or a new live emergency is raised, so nothing hides an emergency for longer than a frame.
+ * and the route editor open over it only while [guard] allows it, and the app goes back to the flight screen on its
+ * own when a live vehicle arms or a new live emergency is raised, so nothing hides an emergency for longer than a frame.
  */
 @Composable
 internal fun GcsNavigation(
@@ -40,6 +41,14 @@ internal fun GcsNavigation(
             guard.returnToFlight.collect { backStack.backToFlight() }
         }
     }
+    // `null` hides the way out; a tap drawn before a vehicle armed is judged again when it runs.
+    val openOverFlight = { destination: Destination ->
+        if (mayLeaveFlight) {
+            { backStack.openOverFlight(destination, guard.mayLeaveFlight.value) }
+        } else {
+            null
+        }
+    }
     NavDisplay(
         backStack = backStack,
         modifier = modifier,
@@ -53,11 +62,8 @@ internal fun GcsNavigation(
                 when (destination) {
                     Destination.FLIGHT -> HudScreen(
                         onToggleTheme = onToggleTheme,
-                        onOpenRecordings = if (mayLeaveFlight) {
-                            { backStack.openRecordings(guard.mayLeaveFlight.value) }
-                        } else {
-                            null
-                        },
+                        onOpenRecordings = openOverFlight(Destination.RECORDINGS),
+                        onOpenMission = openOverFlight(Destination.MISSION),
                         map = { insets -> MapScreen(viewportInsets = insets) },
                     )
 
@@ -66,6 +72,9 @@ internal fun GcsNavigation(
                         onReplayStart = { backStack.backToFlight() },
                         onShare = onShare,
                     )
+
+                    // The map comes with #156's second part.
+                    Destination.MISSION -> MissionScreen(onBack = { backStack.backToFlight() }, map = { _, _ -> })
                 }
             }
         },

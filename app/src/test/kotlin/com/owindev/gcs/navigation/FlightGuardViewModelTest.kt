@@ -27,6 +27,8 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
 
 /**
  * The guard on the recordings screen (ADR 0007): what takes the operator back to the flight screen and what does not.
@@ -67,6 +69,40 @@ class FlightGuardViewModelTest {
                 result shouldBeEqualTo (Unit to false)
             }
         }
+
+    @Tag("REQ-061")
+    @ParameterizedTest
+    @EnumSource(value = Destination::class, names = ["FLIGHT"], mode = EnumSource.Mode.EXCLUDE)
+    fun `GIVEN a screen open over flight WHEN a live vehicle arms THEN the back stack returns to flight`(
+        open: Destination,
+    ) = runTest {
+        val backStack = mutableListOf(Destination.FLIGHT, open)
+        vehicles.value = mapOf(SYSTEM_1 to vehicle(armed = false))
+        viewModel.returnToFlight.test {
+            vehicles.value = mapOf(SYSTEM_1 to vehicle(armed = true))
+
+            val result = awaitItem().let { backStack.apply { backToFlight() }.toList() }
+
+            result shouldBeEqualTo listOf(Destination.FLIGHT)
+        }
+    }
+
+    @Tag("REQ-061")
+    @ParameterizedTest
+    @EnumSource(value = Destination::class, names = ["FLIGHT"], mode = EnumSource.Mode.EXCLUDE)
+    fun `GIVEN a screen open over flight WHEN a live emergency is raised THEN the back stack returns to flight`(
+        open: Destination,
+    ) = runTest {
+        val backStack = mutableListOf(Destination.FLIGHT, open)
+        vehicles.value = mapOf(SYSTEM_1 to vehicle(armed = false))
+        viewModel.returnToFlight.test {
+            alerts.value = Alerts.Evaluated(listOf(alert(Alert.BatteryUnhealthy, DataOrigin.LIVE)))
+
+            val result = awaitItem().let { backStack.apply { backToFlight() }.toList() }
+
+            result shouldBeEqualTo listOf(Destination.FLIGHT)
+        }
+    }
 
     @Test
     fun `GIVEN the recordings open WHEN the live link is lost THEN the app returns to flight`() = runTest {

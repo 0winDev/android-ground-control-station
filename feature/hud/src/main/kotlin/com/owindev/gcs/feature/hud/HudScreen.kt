@@ -40,13 +40,15 @@ import com.owindev.gcs.core.domain.background.BackgroundLinkWarning
 /**
  * The HUD in the theme's palette, with the operator's switch between night and day ([onToggleTheme], REQ-030), laid
  * over the [map], which it tells the part of it its content covers. During a replay its banner is above everything
- * (REQ-037). [onOpenRecordings] opens the recordings, `null` while the operator must stay here (ADR 0007).
+ * (REQ-037). [onOpenRecordings] opens the recordings and [onOpenMission] the route editor, each `null` while the
+ * operator must stay here (ADR 0007).
  */
 @Composable
 fun HudScreen(
     onToggleTheme: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenRecordings: (() -> Unit)? = null,
+    onOpenMission: (() -> Unit)? = null,
     map: @Composable (insets: PaddingValues) -> Unit = {},
     viewModel: HudViewModel = hiltViewModel(),
     replayViewModel: ReplayViewModel = hiltViewModel(),
@@ -72,6 +74,7 @@ fun HudScreen(
             onStop = replayViewModel::onStop,
         ),
         onOpenRecordings = onOpenRecordings,
+        onOpenMission = onOpenMission,
         map = map,
         background = BackgroundWarnings(
             warnings = backgroundWarnings,
@@ -116,6 +119,7 @@ internal fun HudContent(
     replay: ReplayBanner? = null,
     replayControls: ReplayControls = ReplayControls(onPause = {}, onResume = {}, onStop = {}),
     onOpenRecordings: (() -> Unit)? = null,
+    onOpenMission: (() -> Unit)? = null,
     map: @Composable (insets: PaddingValues) -> Unit = {},
     background: BackgroundWarnings = BackgroundWarnings(),
     commands: CommandsUiState = CommandsUiState(),
@@ -159,6 +163,7 @@ internal fun HudContent(
                             onToggleTheme = onToggleTheme,
                             onOpenLicences = { licencesOpen = true },
                             onOpenRecordings = onOpenRecordings,
+                            onOpenMission = onOpenMission,
                             compact = compact,
                         )
                     }
