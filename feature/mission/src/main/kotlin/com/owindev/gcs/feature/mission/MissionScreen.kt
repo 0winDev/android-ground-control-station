@@ -8,10 +8,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -26,6 +29,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.owindev.gcs.core.designsystem.layout.CompactHeight
@@ -80,23 +85,54 @@ internal fun MissionContent(
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val beside = mapBesidePanel(maxWidth, maxHeight)
         GcsCompact(enabled = maxWidth < CompactWidth || maxHeight < CompactHeight) {
             Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                Column(
-                    modifier = Modifier.padding(all = GcsTheme.spacing.screen),
-                    verticalArrangement = Arrangement.spacedBy(GcsTheme.spacing.content),
-                ) {
-                    Header(state, onBack = actions.onBack)
-                    Notes(state)
-                    Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                val mapBox: @Composable (Modifier) -> Unit = { boxModifier ->
+                    Box(modifier = boxModifier) {
                         map(RouteMapState(state.route, state.home, state.selected), actions.map)
                     }
-                    Toolbar(state, actions)
+                }
+                if (beside) {
+                    Row(
+                        modifier = Modifier.padding(all = GcsTheme.spacing.screen),
+                        horizontalArrangement = Arrangement.spacedBy(GcsTheme.spacing.content),
+                    ) {
+                        mapBox(Modifier.fillMaxHeight().weight(1f))
+                        Column(
+                            modifier = Modifier.fillMaxHeight().width(SIDE_PANEL_WIDTH),
+                            verticalArrangement = Arrangement.spacedBy(GcsTheme.spacing.content),
+                        ) {
+                            Header(state, onBack = actions.onBack)
+                            Notes(state)
+                            Spacer(modifier = Modifier.weight(1f))
+                            Toolbar(state, actions)
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.padding(all = GcsTheme.spacing.screen),
+                        verticalArrangement = Arrangement.spacedBy(GcsTheme.spacing.content),
+                    ) {
+                        Header(state, onBack = actions.onBack)
+                        Notes(state)
+                        mapBox(Modifier.fillMaxWidth().weight(1f))
+                        Toolbar(state, actions)
+                    }
                 }
             }
         }
     }
 }
+
+/**
+ * The map beside the route's panel on a screen wide enough and wider than tall, as the prototype has it on a tablet;
+ * on a phone held upright the panel goes above and below a map as wide as the screen.
+ */
+internal fun mapBesidePanel(width: Dp, height: Dp): Boolean = width >= CompactWidth && width > height
+
+/** Half of a 640 dp phone on its side: the longest Spanish texts fit, and Delete wraps above the end. */
+private val SIDE_PANEL_WIDTH = 320.dp
 
 @Composable
 private fun Header(state: MissionUiState, onBack: () -> Unit) {
