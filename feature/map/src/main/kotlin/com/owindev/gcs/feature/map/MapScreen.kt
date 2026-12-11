@@ -87,29 +87,16 @@ internal fun MapContent(
     onRecenter: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val nightStyle by produceState<String?>(initialValue = null) {
-        value = withContext(Dispatchers.IO) {
-            context.assets.open(NIGHT_STYLE_ASSET).bufferedReader().use { it.readText() }
-        }
-    }
-    // The vehicle is drawn over the map only once the map has a viewport, which needs a style presented first: the
-    // map starts on the fallback, which needs no network, so the vehicle shows at once, and moves to the remote style
-    // as soon as it is up.
-    var presented by remember { mutableStateOf(false) }
-    var failedStyle by remember { mutableStateOf<BaseStyle?>(null) }
-    // The theme's palette, never a copy of it: a copy kept by a screen went on drawing the old style.
-    val palette = GcsTheme.palette
-    val remoteStyle = nightStyle?.let { remoteStyleOf(palette, it) }
-    val useRemote = presented && remoteStyle != null && failedStyle != remoteStyle
     val trailColor = MaterialTheme.colorScheme.onSurface.copy(alpha = TRAIL_ALPHA)
-    val baseStyle = remoteStyle.takeIf { useRemote } ?: fallbackStyleOf(MaterialTheme.colorScheme.background)
+    val start = rememberMapStyleStart()
+    val baseStyle = start.style
     val mapState = rememberMapState(
         baseStyle = baseStyle,
         initialCameraPosition = CameraPosition(zoom = WORLD_ZOOM),
     ) {
         TrailLayers(trail = state.trail, color = trailColor)
     }
+    start.Follow(mapState)
     val currentOnMapPan by rememberUpdatedState(onMapPan)
     // The camera centres the vehicle above the map's own controls too, so on a short map it is never drawn under them.
     var controlsCovered by remember { mutableStateOf(0.dp) }
@@ -126,21 +113,6 @@ internal fun MapContent(
         end = viewportInsets.calculateEndPadding(layoutDirection),
         bottom = bottomCovered,
     )
-    LaunchedEffect(mapState) {
-        mapState.awaitViewport()
-        presented = true
-    }
-    // A network that answers nothing (a telemetry Wi-Fi without internet) never fails the load, so it is timed out.
-    // Trying again would drop the trail with the style each time, so the fallback stays until the palette changes.
-    LaunchedEffect(mapState, remoteStyle, useRemote) {
-        if (!useRemote) return@LaunchedEffect
-        val loaded = withTimeoutOrNull(STYLE_TIMEOUT) {
-            snapshotFlow {
-                mapState.style.loadState
-            }.first { it == StyleLoadState.Ready || it is StyleLoadState.Failed }
-        }
-        if (loaded != StyleLoadState.Ready) failedStyle = remoteStyle
-    }
     LaunchedEffect(mapState) {
         snapshotFlow { mapState.cameraMoveReason }
             .filter { it == CameraMoveReason.Gesture }
@@ -254,9 +226,6 @@ internal fun MapPoint.toPosition() = Position(longitude = longitude, latitude = 
 private const val TRAIL_ALPHA = 0.35f
 private val TRAIL_WIDTH = 2.dp
 
-/** The whole world, until the first position. */
-private const val WORLD_ZOOM = 1.0
-
 /** About 150 m across a tablet's map, as the prototype's: close enough to see the trail of a hover. */
 private const val FOLLOW_ZOOM = 17.0
 
@@ -265,5 +234,3 @@ private const val MIN_FOLLOW_ZOOM = 12.0
 
 /** GLOBAL_POSITION_INT's period at 5 Hz, so each step ends as the next position arrives. */
 private val FOLLOW_STEP = 200.milliseconds
-
-private val STYLE_TIMEOUT = 10.seconds
