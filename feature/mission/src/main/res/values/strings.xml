@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mission_title">Route</string>
+    <plurals name="mission_waypoint_count">
+        <item quantity="one">%1$d waypoint</item>
+        <item quantity="other">%1$d waypoints</item>
+    </plurals>
+    <string name="mission_back">‹ Flight</string>
+    <string name="mission_back_description">Back to the flight screen</string>
+    <string name="mission_delete">Delete waypoint</string>
+    <string name="mission_end">End</string>
+    <string name="mission_end_rtl">RTL</string>
+    <string name="mission_end_land">Land</string>
+    <string name="mission_home_unknown">Home unknown: the geofence is not drawn</string>
+    <plurals name="mission_full">
+        <item quantity="one">Route full: %1$d item at most</item>
+        <item quantity="other">Route full: %1$d items at most</item>
+    </plurals>
+    <string name="mission_tap_to_add">Tap the map to add a waypoint</string>
+</resources>

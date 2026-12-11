@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mission_title">Ruta</string>
+    <plurals name="mission_waypoint_count">
+        <item quantity="one">%1$d waypoint</item>
+        <item quantity="many">%1$d waypoints</item>
+        <item quantity="other">%1$d waypoints</item>
+    </plurals>
+    <string name="mission_back">‹ Vuelo</string>
+    <string name="mission_back_description">Volver a la pantalla de vuelo</string>
+    <string name="mission_delete">Borrar waypoint</string>
+    <string name="mission_end">Final</string>
+    <string name="mission_end_rtl">RTL</string>
+    <string name="mission_end_land">Aterrizar</string>
+    <string name="mission_home_unknown">Home desconocido: la geovalla no se dibuja</string>
+    <plurals name="mission_full">
+        <item quantity="one">Ruta llena: %1$d ítem como máximo</item>
+        <item quantity="many">Ruta llena: %1$d ítems como máximo</item>
+        <item quantity="other">Ruta llena: %1$d ítems como máximo</item>
+    </plurals>
+    <string name="mission_tap_to_add">Toca el mapa para añadir un waypoint</string>
+</resources>
