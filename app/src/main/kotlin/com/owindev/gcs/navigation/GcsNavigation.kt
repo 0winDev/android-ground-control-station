@@ -16,6 +16,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.owindev.gcs.feature.hud.HudScreen
 import com.owindev.gcs.feature.map.MapScreen
+import com.owindev.gcs.feature.map.RouteEditMap
 import com.owindev.gcs.feature.mission.MissionScreen
 import com.owindev.gcs.feature.recordings.RecordingsScreen
 import java.io.File
@@ -73,8 +74,18 @@ internal fun GcsNavigation(
                         onShare = onShare,
                     )
 
-                    // The map comes with #156's second part.
-                    Destination.MISSION -> MissionScreen(onBack = { backStack.backToFlight() }, map = { _, _ -> })
+                    Destination.MISSION -> MissionScreen(
+                        onBack = { backStack.backToFlight() },
+                        map = { map, actions ->
+                            RouteEditMap(
+                                route = map.route,
+                                home = map.home,
+                                selected = map.selected,
+                                onTap = actions.onTap,
+                                onSelect = actions.onSelect,
+                            )
+                        },
+                    )
                 }
             }
         },
