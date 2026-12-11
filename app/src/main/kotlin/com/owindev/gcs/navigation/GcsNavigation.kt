@@ -83,6 +83,7 @@ internal fun GcsNavigation(
                                 selected = map.selected,
                                 onTap = actions.onTap,
                                 onSelect = actions.onSelect,
+                                onMove = actions.onMove,
                             )
                         },
                     )

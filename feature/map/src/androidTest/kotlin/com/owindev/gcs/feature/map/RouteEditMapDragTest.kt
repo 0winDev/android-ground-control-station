@@ -1,0 +1,132 @@
+package com.owindev.gcs.feature.map
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performTouchInput
+import com.owindev.gcs.core.designsystem.theme.GcsTheme
+import com.owindev.gcs.core.domain.route.Route
+import com.owindev.gcs.core.domain.route.RouteItem
+import com.owindev.gcs.core.domain.telemetry.Home
+import org.amshove.kluent.shouldBeEqualTo
+import org.amshove.kluent.shouldBeInRange
+import org.junit.Rule
+import org.junit.Test
+
+/**
+ * A waypoint dragged on the editor's map (REQ-061): it follows the finger and a cancelled drag puts it back. Names use
+ * underscores: DEX before API 30 (minSdk 26) refuses spaces in method names.
+ */
+class RouteEditMapDragTest {
+
+    @get:Rule
+    val compose: ComposeContentTestRule = createComposeRule()
+
+    private var route by mutableStateOf(ROUTE)
+    private val taps = mutableListOf<Pair<Double, Double>>()
+
+    @Test
+    fun `GIVEN_a_waypoint_WHEN_it_is_dragged_east_THEN_it_follows_the_finger`() {
+        showRoute()
+        val before = markerCentreX()
+
+        marker().performTouchInput {
+            down(center)
+            repeat(STEPS) { moveBy(Offset(STEP_PX, 0f)) }
+            up()
+        }
+        compose.waitForIdle()
+        val result = markerCentreX() - before
+
+        result shouldBeInRange (STEPS * STEP_PX - TOLERANCE_PX)..(STEPS * STEP_PX + TOLERANCE_PX)
+    }
+
+    @Test
+    fun `GIVEN_a_waypoint_WHEN_its_drag_is_cancelled_THEN_it_is_back_where_it_was`() {
+        showRoute()
+
+        marker().performTouchInput {
+            down(center)
+            repeat(STEPS) { moveBy(Offset(STEP_PX, 0f)) }
+            cancel()
+        }
+        compose.waitForIdle()
+        val result = route.items[WAYPOINT_ITEM]
+
+        result shouldBeEqualTo ROUTE.items[WAYPOINT_ITEM]
+    }
+
+    @Test
+    fun `GIVEN_a_waypoint_WHEN_it_is_dragged_THEN_the_map_adds_no_waypoint`() {
+        showRoute()
+
+        marker().performTouchInput {
+            down(center)
+            repeat(STEPS) { moveBy(Offset(STEP_PX, 0f)) }
+            up()
+        }
+        compose.waitForIdle()
+        val result = taps.toList()
+
+        result shouldBeEqualTo emptyList()
+    }
+
+    private fun showRoute() {
+        compose.setContent {
+            GcsTheme {
+                RouteEditMap(
+                    route = route,
+                    home = HOME,
+                    selected = null,
+                    onTap = { latitude, longitude -> taps += latitude to longitude },
+                    onSelect = {},
+                    onMove = { item, latitude, longitude ->
+                        route = route.copy(
+                            items = route.items.toMutableList().also {
+                                it[item] =
+                                    (it[item] as RouteItem.Waypoint).copy(latitude = latitude, longitude = longitude)
+                            },
+                        )
+                    },
+                )
+            }
+        }
+        compose.waitUntil(MAP_TIMEOUT_MS) {
+            compose.onAllNodes(hasContentDescription(WAYPOINT)).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.mainClock.advanceTimeBy(CAMERA_SETTLE_MS)
+        compose.waitForIdle()
+    }
+
+    private fun marker() = compose.onNodeWithContentDescription(WAYPOINT)
+
+    private fun markerCentreX(): Float = marker().fetchSemanticsNode().boundsInRoot.center.x
+
+    private companion object {
+        const val MAP_TIMEOUT_MS = 15_000L
+        const val CAMERA_SETTLE_MS = 3_000L
+        const val WAYPOINT = "Waypoint 1, 30 m"
+        const val WAYPOINT_ITEM = 1
+        const val STEPS = 10
+        const val STEP_PX = 20f
+        const val TOLERANCE_PX = 10f
+        val HOME = Home(latitude = -35.3632621, longitude = 149.1652374, altitudeMsl = 584.0)
+        val ROUTE = Route(
+            items = listOf(
+                RouteItem.TakeOff(altitudeMetres = 10.0),
+                RouteItem.Waypoint(
+                    latitude = -35.3632621,
+                    longitude = 149.1640,
+                    altitudeMetres = 30.0,
+                    holdSeconds = 0.0,
+                ),
+                RouteItem.ReturnToLaunch,
+            ),
+        )
+    }
+}

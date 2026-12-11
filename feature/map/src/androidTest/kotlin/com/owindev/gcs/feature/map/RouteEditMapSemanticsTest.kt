@@ -68,6 +68,7 @@ class RouteEditMapSemanticsTest {
                     selected = selected,
                     onTap = { _, _ -> },
                     onSelect = { selectedItems += it },
+                    onMove = { _, _, _ -> },
                 )
             }
         }

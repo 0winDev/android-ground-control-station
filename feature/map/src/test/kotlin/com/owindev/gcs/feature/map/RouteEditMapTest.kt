@@ -1,5 +1,8 @@
 package com.owindev.gcs.feature.map
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.dp
 import org.amshove.kluent.shouldBeEqualTo
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -34,6 +37,15 @@ class RouteEditMapTest {
         val result = MultiLineString(lineOf(legs)).coordinates
 
         result shouldBeEqualTo listOf(listOf(HOME, WAYPOINT))
+    }
+
+    @Test
+    fun `GIVEN a finger in the root's pixels WHEN placing it on the map THEN it is in dp from the map's corner`() {
+        val finger = Offset(x = 450f, y = 900f)
+
+        val result = onMap(fingerInRoot = finger, mapInRoot = Offset(x = 150f, y = 300f), density = 3f)
+
+        result shouldBeEqualTo DpOffset(x = 100.dp, y = 200.dp)
     }
 
     private companion object {
