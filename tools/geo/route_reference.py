@@ -6,7 +6,8 @@ expected values; the app's own code is never used here. For each home it puts a 
 Geodesic.Direct, rounds it to 1e-7 degrees as MISSION_ITEM_INT carries it, and measures it back with Geodesic.Inverse.
 
 It also measures the largest error of the app's formula (a local plane with WGS84's radii of curvature at the mean
-latitude, re-implemented here) against GeographicLib up to 500 m, at every bearing and latitude listed.
+latitude, re-implemented here) against GeographicLib up to 500 m, at every bearing and latitude listed, and prints the
+points of the 500 m geofence circle (#156) at a few bearings, unrounded, for the map's circle.
 
 Usage:
   py -m pip install --user geographiclib==2.1
@@ -64,6 +65,12 @@ def main():
                 error = abs(plane_distance(lat0, 0.0, point["lat2"], point["lon2"]) - distance)
                 worst = max(worst, error)
     print(f"largest plane error up to 500 m, latitudes -80..80: {worst * 1000:.4f} mm")
+    print("circle home\tbearing\tlatitude\tlongitude")
+    for name in ("SITL", "70N", "antimeridian"):
+        lat0, lon0 = HOMES[name]
+        for bearing in BEARINGS:
+            point = WGS84.Direct(lat0, lon0, bearing, 500.0)
+            print(f"{name}\t{bearing:g}\t{point['lat2']:.9f}\t{point['lon2']:.9f}")
 
 
 if __name__ == "__main__":

@@ -31,14 +31,24 @@ internal object LocalPlane {
     /** The distance in m between two WGS84 positions in degrees, a few kilometres apart at most. */
     fun distance(fromLatitude: Double, fromLongitude: Double, toLatitude: Double, toLongitude: Double): Double {
         val meanPhi = Math.toRadians((fromLatitude + toLatitude) / 2)
-        val sinPhi = sin(meanPhi)
-        val w = sqrt(1 - ECCENTRICITY_SQUARED * sinPhi * sinPhi)
-        val meridional = SEMI_MAJOR_AXIS_METRES * (1 - ECCENTRICITY_SQUARED) / (w * w * w)
-        val primeVertical = SEMI_MAJOR_AXIS_METRES / w
         val deltaLongitude =
             (toLongitude - fromLongitude + HALF_TURN_DEGREES).mod(FULL_TURN_DEGREES) - HALF_TURN_DEGREES
-        val north = Math.toRadians(toLatitude - fromLatitude) * meridional
-        val east = Math.toRadians(deltaLongitude) * primeVertical * cos(meanPhi)
+        val north = Math.toRadians(toLatitude - fromLatitude) * meridionalRadius(meanPhi)
+        val east = Math.toRadians(deltaLongitude) * primeVerticalRadius(meanPhi) * cos(meanPhi)
         return hypot(north, east)
+    }
+
+    /** M(φ) = a(1 − e²) / W³, in m, at a latitude [phi] in radians. */
+    fun meridionalRadius(phi: Double): Double {
+        val w = w(phi)
+        return SEMI_MAJOR_AXIS_METRES * (1 - ECCENTRICITY_SQUARED) / (w * w * w)
+    }
+
+    /** N(φ) = a / W, in m, at a latitude [phi] in radians. */
+    fun primeVerticalRadius(phi: Double): Double = SEMI_MAJOR_AXIS_METRES / w(phi)
+
+    private fun w(phi: Double): Double {
+        val sinPhi = sin(phi)
+        return sqrt(1 - ECCENTRICITY_SQUARED * sinPhi * sinPhi)
     }
 }
