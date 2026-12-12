@@ -14,11 +14,14 @@ sealed interface RouteEdit {
     /** The route already holds [RouteLimits.MAX_ITEMS] items. */
     data object Full : RouteEdit
 
-    /** The index names no waypoint: the take off and the end are never moved or deleted. */
+    /** The index names no waypoint, nor a take off where the edit is its altitude: the rest have no such value. */
     data object NotAWaypoint : RouteEdit
 
     /** A latitude outside ±90° or a coordinate that is not finite. */
     data object InvalidPosition : RouteEdit
+
+    /** A typed value outside what the item may hold; nothing is clamped or cut to fit. */
+    data object OutOfRange : RouteEdit
 }
 
 /**

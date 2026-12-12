@@ -1,0 +1,37 @@
+package com.owindev.gcs.core.domain.route
+
+import kotlin.math.floor
+
+/**
+ * An item's values as the operator types them (REQ-061). Each is refused as [RouteEdit.OutOfRange] outside REQ-055's
+ * limits, NaN included, and never changed to fit; [RouteValidator] still judges the whole route.
+ */
+object RouteItemEditing {
+
+    /** Sets the altitude above home of the take off or the waypoint at [item]. */
+    fun Route.withAltitude(item: Int, metres: Double): RouteEdit {
+        val changed = when (val current = items.getOrNull(item)) {
+            is RouteItem.TakeOff -> current.copy(altitudeMetres = metres)
+            is RouteItem.Waypoint -> current.copy(altitudeMetres = metres)
+            RouteItem.ReturnToLaunch, RouteItem.Land, null -> return RouteEdit.NotAWaypoint
+        }
+        return if (metres in RouteLimits.MIN_ALTITUDE_METRES..RouteLimits.MAX_ALTITUDE_METRES) {
+            withItem(item, changed)
+        } else {
+            RouteEdit.OutOfRange
+        }
+    }
+
+    /** Sets the hold of the waypoint at [item], in whole seconds: ArduCopter would cut a fraction. */
+    fun Route.withHold(item: Int, seconds: Double): RouteEdit {
+        val waypoint = items.getOrNull(item) as? RouteItem.Waypoint ?: return RouteEdit.NotAWaypoint
+        return if (seconds in 0.0..RouteLimits.MAX_HOLD_SECONDS && seconds == floor(seconds)) {
+            withItem(item, waypoint.copy(holdSeconds = seconds))
+        } else {
+            RouteEdit.OutOfRange
+        }
+    }
+
+    private fun Route.withItem(index: Int, item: RouteItem): RouteEdit =
+        RouteEdit.Edited(copy(items = items.toMutableList().apply { set(index, item) }), index)
+}

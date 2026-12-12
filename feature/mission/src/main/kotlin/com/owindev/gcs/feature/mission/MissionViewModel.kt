@@ -70,7 +70,7 @@ class MissionViewModel @Inject constructor(telemetry: TelemetryRepository) : Vie
 
             RouteEdit.Full -> current.copy(full = true)
 
-            RouteEdit.NotAWaypoint, RouteEdit.InvalidPosition -> current
+            RouteEdit.NotAWaypoint, RouteEdit.InvalidPosition, RouteEdit.OutOfRange -> current
         }
     }
 
