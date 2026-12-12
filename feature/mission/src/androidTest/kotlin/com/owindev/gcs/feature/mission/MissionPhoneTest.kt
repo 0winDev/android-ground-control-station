@@ -21,18 +21,18 @@ import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.owindev.gcs.core.designsystem.theme.GcsTheme
-import com.owindev.gcs.core.domain.route.RouteEdit
-import com.owindev.gcs.core.domain.route.RouteEditing
-import com.owindev.gcs.core.domain.route.RouteEditing.withWaypointAdded
+import com.owindev.gcs.core.domain.route.Route
+import com.owindev.gcs.core.domain.route.RouteItem
+import com.owindev.gcs.core.domain.route.RouteLimits
 import org.amshove.kluent.shouldBeEqualTo
 import org.amshove.kluent.shouldBeGreaterThan
 import org.junit.Rule
 import org.junit.Test
 
 /**
- * The route editor on a 360 × 640 dp phone in Spanish, upright and on its side (REQ-061), with its longest notes: home
- * unknown and the route full. Every text shows whole, inside the screen, and the map keeps room. Names use
- * underscores: DEX before API 30 refuses spaces in method names.
+ * The route editor on a 360 × 640 dp phone in Spanish, upright and on its side (REQ-061), with its longest notes, home
+ * unknown and the route full, and its longest row, the last waypoint. Every text shows whole, inside the screen, and
+ * the map keeps room. Names use underscores: DEX before API 30 refuses spaces in method names.
  */
 class MissionPhoneTest {
 
@@ -58,7 +58,7 @@ class MissionPhoneTest {
     }
 
     @Test
-    fun `GIVEN_an_upright_phone_WHEN_shown_THEN_the_map_keeps_half_the_height`() {
+    fun `GIVEN_an_upright_phone_WHEN_shown_THEN_the_map_keeps_two_fifths_of_the_height`() {
         show(Upright)
 
         val result = mapBounds().height / compose.onRoot().fetchSemanticsNode().boundsInRoot.height
@@ -83,7 +83,7 @@ class MissionPhoneTest {
             ) {
                 GcsTheme {
                     MissionContent(
-                        state = MissionUiState(route = fullRoute(), home = null, selected = 1, full = true),
+                        state = MissionUiState(route = fullRoute(), home = null, selected = WAYPOINTS, full = true),
                         actions = MissionActions(
                             onBack = {},
                             onDelete = {},
@@ -132,16 +132,26 @@ class MissionPhoneTest {
         return layouts.firstOrNull()
     }
 
-    private fun fullRoute() = (1..WAYPOINTS).fold(RouteEditing.newRoute()) { route, index ->
-        (route.withWaypointAdded(latitude = index * STEP_DEGREES, longitude = 0.0) as RouteEdit.Edited).route
-    }
+    /** The highest waypoints, the last one over 10 km away: the longest altitude and leg on one row. */
+    private fun fullRoute() = Route(
+        items = listOf(RouteItem.TakeOff(altitudeMetres = 10.0)) +
+            (1..WAYPOINTS).map { index ->
+                RouteItem.Waypoint(
+                    latitude = if (index == WAYPOINTS) 1.0 else index * STEP_DEGREES,
+                    longitude = 0.0,
+                    altitudeMetres = RouteLimits.MAX_ALTITUDE_METRES,
+                    holdSeconds = 0.0,
+                )
+            } +
+            RouteItem.ReturnToLaunch,
+    )
 
     private companion object {
         const val SPANISH = "es"
         const val MAP = "map"
         const val WAYPOINTS = 158
         const val STEP_DEGREES = 0.0001
-        const val MIN_MAP_SHARE = 0.5f
+        const val MIN_MAP_SHARE = 0.4f
         const val BESIDE_MAP_SHARE = 0.8f
 
         /** A 360 × 640 dp phone less its system bars, upright and on its side. */

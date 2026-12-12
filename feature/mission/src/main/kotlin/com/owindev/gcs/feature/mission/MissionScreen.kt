@@ -1,21 +1,16 @@
 package com.owindev.gcs.feature.mission
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -41,9 +36,9 @@ import com.owindev.gcs.core.domain.route.RouteEnd
 import com.owindev.gcs.core.domain.route.RouteLimits
 
 /**
- * The route editor (REQ-061): the map, drawn by [map], takes the operator's taps and drags; the bar below deletes the
- * selected waypoint and chooses the route's end. `:app` opens it only while the operator may leave the flight screen
- * and leaves it on its own when a live vehicle arms or an emergency is raised (ADR 0007).
+ * The route editor (REQ-061): the map, drawn by [map], takes the operator's taps and drags, and the list beside or
+ * below it shows the route's items. `:app` opens it only while the operator may leave the flight screen and leaves it
+ * on its own when a live vehicle arms or an emergency is raised (ADR 0007).
  */
 @Composable
 fun MissionScreen(
@@ -61,7 +56,7 @@ fun MissionScreen(
             onEnd = viewModel::onEndChosen,
             map = RouteMapActions(
                 onTap = viewModel::onMapTapped,
-                onSelect = viewModel::onWaypointSelected,
+                onSelect = viewModel::onItemSelected,
                 onMove = viewModel::onWaypointMoved,
             ),
         ),
@@ -103,10 +98,14 @@ internal fun MissionContent(
                             modifier = Modifier.fillMaxHeight().width(SIDE_PANEL_WIDTH),
                             verticalArrangement = Arrangement.spacedBy(GcsTheme.spacing.content),
                         ) {
-                            Header(state, onBack = actions.onBack)
+                            Header(state, actions)
                             Notes(state)
-                            Spacer(modifier = Modifier.weight(1f))
-                            Toolbar(state, actions)
+                            RouteItemList(
+                                state = state,
+                                onSelect = actions.map.onSelect,
+                                onEnd = actions.onEnd,
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                     }
                 } else {
@@ -114,10 +113,15 @@ internal fun MissionContent(
                         modifier = Modifier.padding(all = GcsTheme.spacing.screen),
                         verticalArrangement = Arrangement.spacedBy(GcsTheme.spacing.content),
                     ) {
-                        Header(state, onBack = actions.onBack)
+                        Header(state, actions)
                         Notes(state)
-                        mapBox(Modifier.fillMaxWidth().weight(1f))
-                        Toolbar(state, actions)
+                        mapBox(Modifier.fillMaxWidth().weight(MAP_WEIGHT))
+                        RouteItemList(
+                            state = state,
+                            onSelect = actions.map.onSelect,
+                            onEnd = actions.onEnd,
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
             }
@@ -131,18 +135,22 @@ internal fun MissionContent(
  */
 internal fun mapBesidePanel(width: Dp, height: Dp): Boolean = width >= CompactWidth && width > height
 
-/** Half of a 640 dp phone on its side: the longest Spanish texts fit, and Delete wraps above the end. */
+/** Half of a 640 dp phone on its side: the longest Spanish texts fit. */
 private val SIDE_PANEL_WIDTH = 320.dp
 
+/** The map's height over the list's on a phone held upright: the map leads, and three rows still show. */
+private const val MAP_WEIGHT = 1.3f
+
+/** Delete stays in one place, away from the rows: in the selected row, a second tap there could delete a waypoint. */
 @Composable
-private fun Header(state: MissionUiState, onBack: () -> Unit) {
+private fun Header(state: MissionUiState, actions: MissionActions) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(GcsTheme.spacing.content),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val backDescription = stringResource(R.string.mission_back_description)
         OutlinedButton(
-            onClick = onBack,
+            onClick = actions.onBack,
             modifier = Modifier
                 .heightIn(min = GcsTheme.sizes.button)
                 .semantics { contentDescription = backDescription },
@@ -156,6 +164,16 @@ private fun Header(state: MissionUiState, onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+        val deleteDescription = stringResource(R.string.mission_delete_description)
+        OutlinedButton(
+            onClick = actions.onDelete,
+            enabled = state.canDelete,
+            modifier = Modifier
+                .heightIn(min = GcsTheme.sizes.button)
+                .semantics { contentDescription = deleteDescription },
+        ) {
+            Text(text = stringResource(R.string.mission_delete).uppercase())
         }
     }
 }
@@ -174,42 +192,4 @@ private fun Notes(state: MissionUiState) {
 @Composable
 private fun Note(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     Text(text = text, style = MaterialTheme.typography.bodyMedium, color = color)
-}
-
-/** Delete and the end apart, so a tap meant for one never lands on the other; they wrap on a phone, never cut. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun Toolbar(state: MissionUiState, actions: MissionActions) {
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalArrangement = Arrangement.spacedBy(GcsTheme.spacing.content),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        OutlinedButton(
-            onClick = actions.onDelete,
-            enabled = state.canDelete,
-            modifier = Modifier.heightIn(min = GcsTheme.sizes.button),
-        ) {
-            Text(text = stringResource(R.string.mission_delete).uppercase())
-        }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(GcsTheme.spacing.chip),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(text = stringResource(R.string.mission_end).uppercase(), style = MaterialTheme.typography.labelLarge)
-            EndChip(RouteEnd.RETURN_TO_LAUNCH, R.string.mission_end_rtl, state.end, actions.onEnd)
-            EndChip(RouteEnd.LAND, R.string.mission_end_land, state.end, actions.onEnd)
-        }
-    }
-}
-
-@Composable
-private fun EndChip(end: RouteEnd, @StringRes label: Int, chosen: RouteEnd?, onEnd: (RouteEnd) -> Unit) {
-    FilterChip(
-        selected = chosen == end,
-        onClick = { onEnd(end) },
-        label = { Text(text = stringResource(label).uppercase()) },
-        modifier = Modifier.heightIn(min = GcsTheme.sizes.minTouchTarget),
-    )
 }

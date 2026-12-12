@@ -41,8 +41,12 @@ class MissionViewModel @Inject constructor(telemetry: TelemetryRepository) : Vie
     fun onWaypointMoved(item: Int, latitude: Double, longitude: Double) =
         edit { route.withWaypointMoved(item, latitude, longitude) }
 
-    fun onWaypointSelected(item: Int) = editor.update { current ->
-        if (current.route.items.getOrNull(item) is RouteItem.Waypoint) current.copy(selected = item) else current
+    /** Selects the take off or a waypoint; the end has nothing to show. */
+    fun onItemSelected(item: Int) = editor.update { current ->
+        when (current.route.items.getOrNull(item)) {
+            is RouteItem.TakeOff, is RouteItem.Waypoint -> current.copy(selected = item)
+            RouteItem.ReturnToLaunch, RouteItem.Land, null -> current
+        }
     }
 
     fun onDeleteSelected() = editor.update { current ->
