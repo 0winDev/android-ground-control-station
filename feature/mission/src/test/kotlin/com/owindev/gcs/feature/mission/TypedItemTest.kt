@@ -19,8 +19,8 @@ internal class TypedItemTest {
 
     @Test
     fun `GIVEN every field typed WHEN applied THEN the waypoint takes them all`() {
-        val typed = TypedItem(altitude = "45,5", hold = "7")
-        val expected = WAYPOINT.copy(altitudeMetres = 45.5, holdSeconds = 7.0)
+        val typed = TypedItem(altitude = "45,55", hold = "7")
+        val expected = WAYPOINT.copy(altitudeMetres = 45.55, holdSeconds = 7.0)
 
         val result = route.withTyped(item = 1, typed)
 
