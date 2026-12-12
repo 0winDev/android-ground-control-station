@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -19,8 +20,8 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * A waypoint dragged on the editor's map (REQ-061): it follows the finger and a cancelled drag puts it back. Names use
- * underscores: DEX before API 30 (minSdk 26) refuses spaces in method names.
+ * A waypoint dragged on the editor's map (REQ-061): it follows the finger while the camera stays, and a cancelled
+ * drag puts it back. Names use underscores: DEX before API 30 (minSdk 26) refuses spaces in method names.
  */
 class RouteEditMapDragTest {
 
@@ -76,12 +77,29 @@ class RouteEditMapDragTest {
         result shouldBeEqualTo emptyList()
     }
 
-    private fun showRoute() {
+    @Test
+    fun `GIVEN_no_home_WHEN_the_first_waypoint_is_dragged_THEN_the_camera_stays`() {
+        route = ROUTE.copy(items = ROUTE.items.toMutableList().also { it.add(index = WAYPOINT_ITEM + 1, NORTH) })
+        showRoute(home = null)
+        val before = northBounds()
+
+        marker().performTouchInput {
+            down(center)
+            repeat(STEPS) { moveBy(Offset(STEP_PX, 0f)) }
+        }
+        compose.mainClock.advanceTimeBy(CAMERA_SETTLE_MS)
+        compose.waitForIdle()
+        val result = northBounds()
+
+        result shouldBeEqualTo before
+    }
+
+    private fun showRoute(home: Home? = HOME) {
         compose.setContent {
             GcsTheme {
                 RouteEditMap(
                     route = route,
-                    home = HOME,
+                    home = home,
                     selected = null,
                     onTap = { latitude, longitude -> taps += latitude to longitude },
                     onSelect = {},
@@ -103,6 +121,9 @@ class RouteEditMapDragTest {
         compose.waitForIdle()
     }
 
+    private fun northBounds(): Rect =
+        compose.onNodeWithContentDescription(NORTH_WAYPOINT).fetchSemanticsNode().boundsInRoot
+
     private fun marker() = compose.onNodeWithContentDescription(WAYPOINT)
 
     private fun markerCentreX(): Float = marker().fetchSemanticsNode().boundsInRoot.center.x
@@ -111,11 +132,18 @@ class RouteEditMapDragTest {
         const val MAP_TIMEOUT_MS = 15_000L
         const val CAMERA_SETTLE_MS = 3_000L
         const val WAYPOINT = "Waypoint 1, 30 m"
+        const val NORTH_WAYPOINT = "Waypoint 2, 30 m"
         const val WAYPOINT_ITEM = 1
         const val STEPS = 10
         const val STEP_PX = 20f
         const val TOLERANCE_PX = 10f
         val HOME = Home(latitude = -35.3632621, longitude = 149.1652374, altitudeMsl = 584.0)
+        val NORTH = RouteItem.Waypoint(
+            latitude = -35.3620,
+            longitude = 149.1640,
+            altitudeMetres = 30.0,
+            holdSeconds = 0.0,
+        )
         val ROUTE = Route(
             items = listOf(
                 RouteItem.TakeOff(altitudeMetres = 10.0),
