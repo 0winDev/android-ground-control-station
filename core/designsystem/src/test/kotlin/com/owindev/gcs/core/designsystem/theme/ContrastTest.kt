@@ -181,6 +181,7 @@ private fun textPairs(scheme: ColorScheme, colors: GcsColors): Map<String, Pair<
     "stale on surface" to (colors.stale to scheme.surface),
     "stale on surfaceContainer" to (colors.stale to scheme.surfaceContainer),
     "primary on surface" to (scheme.primary to scheme.surface),
+    "chosen chip" to (scheme.onSecondaryContainer to scheme.secondaryContainer),
     "onPrimary on primary" to (scheme.onPrimary to scheme.primary),
     "caution text on background" to (colors.caution to scheme.background),
     "caution text on surfaceContainer" to (colors.caution to scheme.surfaceContainer),
