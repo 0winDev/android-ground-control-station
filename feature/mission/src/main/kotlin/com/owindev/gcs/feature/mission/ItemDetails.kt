@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import com.owindev.gcs.core.designsystem.number.decimalText
 import com.owindev.gcs.core.designsystem.theme.GcsTheme
 import com.owindev.gcs.core.domain.route.RouteItem
 import com.owindev.gcs.core.domain.route.RouteLimits
@@ -54,7 +55,7 @@ internal fun ItemDetails(
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(GcsTheme.spacing.chip)) {
             NumberField(
-                text = typed.altitude ?: textOf(altitudeMetres, ALTITUDE_DECIMALS, locale),
+                text = typed.altitude ?: decimalText(altitudeMetres, RouteLimits.ALTITUDE_DECIMALS, locale),
                 onText = { actions.onTyping(item, ItemField.ALTITUDE, it) },
                 label = R.string.mission_field_altitude,
                 onDone = apply,
@@ -63,12 +64,12 @@ internal fun ItemDetails(
                     R.string.mission_refused_altitude,
                     RouteLimits.MIN_ALTITUDE_METRES.roundToInt(),
                     RouteLimits.MAX_ALTITUDE_METRES.roundToInt(),
-                    ALTITUDE_DECIMALS,
+                    RouteLimits.ALTITUDE_DECIMALS,
                 ).takeIf { ItemField.ALTITUDE in refused },
             )
             if (waypoint != null) {
                 NumberField(
-                    text = typed.hold ?: textOf(waypoint.holdSeconds, decimals = 0, locale),
+                    text = typed.hold ?: decimalText(waypoint.holdSeconds, maxDecimals = 0, locale),
                     onText = { actions.onTyping(item, ItemField.HOLD, it) },
                     label = R.string.mission_field_hold,
                     onDone = apply,

@@ -27,8 +27,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.owindev.gcs.core.designsystem.number.decimalText
 import com.owindev.gcs.core.designsystem.theme.GcsTheme
 import com.owindev.gcs.core.domain.route.RouteEnd
+import com.owindev.gcs.core.domain.route.RouteLimits
 
 /**
  * The route's items in order (REQ-061), each with its altitude above home and the length of the leg into it. A tap on
@@ -137,7 +139,7 @@ private fun Leg(leg: LegLength) {
 
 @Composable
 private fun Altitude(metres: Double) {
-    val altitude = textOf(metres, ALTITUDE_DECIMALS, LocalConfiguration.current.locales[0])
+    val altitude = decimalText(metres, RouteLimits.ALTITUDE_DECIMALS, LocalConfiguration.current.locales[0])
     Measure(
         text = stringResource(R.string.mission_altitude, altitude),
         description = stringResource(R.string.mission_altitude_description, altitude),

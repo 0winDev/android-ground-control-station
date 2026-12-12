@@ -15,6 +15,9 @@ object RouteLimits {
      */
     const val MAX_ALTITUDE_METRES = 120.0
 
+    /** Centimetres, the finest altitude ArduCopter keeps. */
+    const val ALTITUDE_DECIMALS = 2
+
     /**
      * ArduCopter's smallest mission storage area, 2422 bytes (`StorageManager.cpp`), holds (2422 − 4) / 15 = 161
      * commands (`AP_Mission.cpp`), home included. SITL's 9758 bytes hold 650: a count of 651 was refused as

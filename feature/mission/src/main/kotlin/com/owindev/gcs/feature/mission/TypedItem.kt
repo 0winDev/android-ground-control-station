@@ -4,6 +4,7 @@ import com.owindev.gcs.core.domain.route.Route
 import com.owindev.gcs.core.domain.route.RouteEdit
 import com.owindev.gcs.core.domain.route.RouteItemEditing.withAltitude
 import com.owindev.gcs.core.domain.route.RouteItemEditing.withHold
+import com.owindev.gcs.core.domain.route.RouteLimits
 
 /** What the operator typed for one item, as text; `null` for what was not touched, which stays exactly as it was. */
 internal data class TypedItem(val altitude: String? = null, val hold: String? = null) {
@@ -31,7 +32,7 @@ internal sealed interface TypedResult {
 internal fun Route.withTyped(item: Int, typed: TypedItem): TypedResult {
     val edits = listOfNotNull<Pair<ItemField, Route.() -> RouteEdit>>(
         typed.altitude?.let { text ->
-            ItemField.ALTITUDE to { withAltitude(item, typedNumber(text, ALTITUDE_DECIMALS)) }
+            ItemField.ALTITUDE to { withAltitude(item, typedNumber(text, RouteLimits.ALTITUDE_DECIMALS)) }
         },
         typed.hold?.let { text -> ItemField.HOLD to { withHold(item, typedNumber(text, maxDecimals = 0)) } },
     )
@@ -47,6 +48,3 @@ internal fun Route.withTyped(item: Int, typed: TypedItem): TypedResult {
 
 /** Text that is no number is NaN, which every limit refuses. */
 private fun typedNumber(text: String, maxDecimals: Int): Double = numberOf(text, maxDecimals) ?: Double.NaN
-
-/** Centimetres, the finest altitude ArduCopter keeps. */
-internal const val ALTITUDE_DECIMALS = 2
