@@ -1,7 +1,11 @@
 package com.owindev.gcs.feature.map
 
+import android.os.SystemClock
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.Locales
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasContentDescription
@@ -9,6 +13,7 @@ import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.intl.LocaleList
 import com.owindev.gcs.core.designsystem.theme.GcsTheme
 import com.owindev.gcs.core.domain.route.Route
 import com.owindev.gcs.core.domain.route.RouteItem
@@ -19,8 +24,8 @@ import org.junit.Test
 
 /**
  * What TalkBack hears and can do with a route's waypoints on the editor's map (REQ-061): each says its number and
- * altitude, whether it is the one selected, and selects itself on a click. Names use underscores: DEX before API 30
- * (minSdk 26) refuses spaces in method names.
+ * its exact altitude, here in Spanish, whether it is the one selected, and selects itself on a click. Names use
+ * underscores: DEX before API 30 (minSdk 26) refuses spaces in method names.
  */
 class RouteEditMapSemanticsTest {
 
@@ -61,29 +66,53 @@ class RouteEditMapSemanticsTest {
 
     private fun showRoute(selected: Int?) {
         compose.setContent {
-            GcsTheme {
-                RouteEditMap(
-                    route = ROUTE,
-                    home = HOME,
-                    selected = selected,
-                    onTap = { _, _ -> },
-                    onSelect = { selectedItems += it },
-                    onMove = { _, _, _ -> },
-                )
+            DeviceConfigurationOverride(DeviceConfigurationOverride.Locales(LocaleList("es"))) {
+                GcsTheme {
+                    RouteEditMap(
+                        route = ROUTE,
+                        home = HOME,
+                        selected = selected,
+                        onTap = { _, _ -> },
+                        onSelect = { selectedItems += it },
+                        onMove = { _, _, _ -> },
+                    )
+                }
             }
         }
-        compose.waitUntil(MAP_TIMEOUT_MS) {
-            compose.onAllNodes(hasContentDescription(SECOND_WAYPOINT)).fetchSemanticsNodes().isNotEmpty()
+        awaitMarkersPlaced()
+    }
+
+    /** The map places its markers in real time, not the test's clock: until then they sit in its corner or move. */
+    private fun awaitMarkersPlaced() {
+        var corners = emptyList<Offset>()
+        var stillSince = SystemClock.uptimeMillis()
+        compose.waitUntil(
+            conditionDescription = "both waypoints placed by the map: out of its corner and still for $STILL_MS ms",
+            timeoutMillis = MAP_TIMEOUT_MS,
+        ) {
+            val now = markerCorners()
+            if (now != corners) {
+                corners = now
+                stillSince = SystemClock.uptimeMillis()
+            }
+            val placed = now.size == WAYPOINTS && Offset.Zero !in now
+            placed && SystemClock.uptimeMillis() - stillSince >= STILL_MS
         }
     }
+
+    private fun markerCorners(): List<Offset> = listOf(FIRST_WAYPOINT, SECOND_WAYPOINT)
+        .flatMap { compose.onAllNodes(hasContentDescription(it)).fetchSemanticsNodes() }
+        .map { it.positionInRoot }
 
     private fun marker(description: String): SemanticsNodeInteraction =
         compose.onNodeWithContentDescription(description)
 
     private companion object {
         const val MAP_TIMEOUT_MS = 15_000L
+        const val STILL_MS = 300L
+        const val WAYPOINTS = 2
         const val FIRST_WAYPOINT = "Waypoint 1, 30 m"
-        const val SECOND_WAYPOINT = "Waypoint 2, 45 m"
+        const val SECOND_WAYPOINT = "Waypoint 2, 45,5 m"
         const val FIRST_WAYPOINT_ITEM = 1
         const val SECOND_WAYPOINT_ITEM = 2
         val HOME = Home(latitude = -35.3632621, longitude = 149.1652374, altitudeMsl = 584.0)
@@ -91,7 +120,7 @@ class RouteEditMapSemanticsTest {
             items = listOf(
                 RouteItem.TakeOff(altitudeMetres = 10.0),
                 RouteItem.Waypoint(latitude = -35.3620, longitude = 149.1660, altitudeMetres = 30.0, holdSeconds = 0.0),
-                RouteItem.Waypoint(latitude = -35.3640, longitude = 149.1640, altitudeMetres = 45.0, holdSeconds = 0.0),
+                RouteItem.Waypoint(latitude = -35.3640, longitude = 149.1640, altitudeMetres = 45.5, holdSeconds = 0.0),
                 RouteItem.ReturnToLaunch,
             ),
         )

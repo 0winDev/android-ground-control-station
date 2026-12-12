@@ -5,19 +5,27 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.Locales
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -40,6 +48,8 @@ class RouteItemListTest {
     val compose: ComposeContentTestRule = createComposeRule()
 
     private var state by mutableStateOf(MissionUiState(route = ROUTE, home = HOME, selected = 1))
+    private var typed by mutableStateOf(TypedItem())
+    private val typing = mutableListOf<Int>()
     private val selections = mutableListOf<Int>()
     private val ends = mutableListOf<RouteEnd>()
 
@@ -49,7 +59,7 @@ class RouteItemListTest {
 
         val result = row(FIRST).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)
 
-        result shouldBeEqualTo listOf("400 m from the previous point", "altitude 30 m above home")
+        result shouldBeEqualTo listOf("400 m from the previous point", "altitude 30.5 m above home")
         row(FIRST).assertIsSelected()
         row(TAKE_OFF).assertIsNotSelected()
     }
@@ -73,6 +83,49 @@ class RouteItemListTest {
         val result = row(LAST_WAYPOINT.toString())
 
         result.assertIsDisplayed().assertIsSelected()
+    }
+
+    @Test
+    fun `GIVEN_the_selected_row_out_of_sight_WHEN_what_was_typed_is_refused_THEN_its_limits_come_into_sight`() {
+        show()
+        compose.onNodeWithTag(LIST).performScrollToIndex(LAST_WAYPOINT)
+
+        state = state.copy(refused = setOf(ItemField.ALTITUDE))
+        compose.waitForIdle()
+        val result = compose.onNodeWithText("From 2 to 120 m, up to 2 decimals", useUnmergedTree = true)
+
+        result.assertIsDisplayed()
+    }
+
+    @Test
+    fun `GIVEN_a_text_typed_and_scrolled_away_WHEN_its_item_is_selected_again_THEN_the_route_s_value_shows`() {
+        show()
+        altitude().performTextReplacement("77")
+        typed = TypedItem(altitude = "77")
+        // Done takes the focus away: a focused row is kept, however far the list scrolls.
+        altitude().performImeAction()
+        compose.onNodeWithTag(LIST).performScrollToIndex(LAST_WAYPOINT)
+        compose.waitForIdle()
+
+        typed = TypedItem()
+        state = state.copy(selected = LAST_WAYPOINT)
+        compose.waitForIdle()
+        state = state.copy(selected = 1)
+        compose.waitForIdle()
+        val result = altitude()
+
+        result.assert(hasText("30.5"))
+    }
+
+    @Test
+    fun `GIVEN_the_last_waypoint_selected_WHEN_its_altitude_is_typed_THEN_it_is_for_that_item`() {
+        state = state.copy(selected = LAST_WAYPOINT)
+        show()
+
+        altitude().performTextReplacement("77")
+        val result = typing.toList()
+
+        result shouldBeEqualTo listOf(LAST_WAYPOINT)
     }
 
     @Test
@@ -102,9 +155,20 @@ class RouteItemListTest {
                 GcsTheme {
                     RouteItemList(
                         state = state,
-                        onSelect = { selections += it },
-                        onEnd = { ends += it },
-                        modifier = Modifier.size(width = 320.dp, height = 240.dp),
+                        typed = { typed },
+                        actions = MissionActions(
+                            onBack = {},
+                            onDelete = {},
+                            onEnd = { ends += it },
+                            map = RouteMapActions(
+                                onTap = { _, _ -> },
+                                onSelect = { selections += it },
+                                onMove = { _, _, _ -> },
+                            ),
+                            onTyping = { item, _, _ -> typing += item },
+                            onApply = {},
+                        ),
+                        modifier = Modifier.testTag(LIST).size(width = 320.dp, height = 600.dp),
                     )
                 }
             }
@@ -112,9 +176,12 @@ class RouteItemListTest {
         compose.waitForIdle()
     }
 
+    private fun altitude() = compose.onNode(hasSetTextAction() and hasText("Altitude (m)"))
+
     private fun row(text: String) = compose.onNode(hasClickAction() and hasText(text))
 
     private companion object {
+        const val LIST = "list"
         const val TAKE_OFF = "Take off"
         const val FIRST = "1"
         const val LAST_WAYPOINT = 40
@@ -124,7 +191,7 @@ class RouteItemListTest {
         val ROUTE = Route(
             items = listOf(RouteItem.TakeOff(altitudeMetres = 10.0)) +
                 List(LAST_WAYPOINT) {
-                    RouteItem.Waypoint(-35.3614594, 149.1690489, altitudeMetres = 30.0, holdSeconds = 0.0)
+                    RouteItem.Waypoint(-35.3614594, 149.1690489, altitudeMetres = 30.5, holdSeconds = 0.0)
                 } +
                 RouteItem.ReturnToLaunch,
         )

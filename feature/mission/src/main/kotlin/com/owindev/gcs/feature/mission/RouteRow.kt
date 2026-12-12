@@ -10,10 +10,10 @@ import kotlin.math.roundToInt
 /** One item of the route as the list shows it (REQ-061). */
 internal sealed interface RouteRow {
 
-    data class TakeOff(val altitudeMetres: Int) : RouteRow
+    data class TakeOff(val altitudeMetres: Double) : RouteRow
 
     /** [number] is the one its marker has on the map; [leg] is `null` from a home that is unknown. */
-    data class Waypoint(val number: Int, val altitudeMetres: Int, val leg: LegLength?) : RouteRow
+    data class Waypoint(val number: Int, val altitudeMetres: Double, val leg: LegLength?) : RouteRow
 
     data class End(val end: RouteEnd) : RouteRow
 }
@@ -34,11 +34,11 @@ internal fun routeRows(route: Route, home: Home?): List<RouteRow> {
     var number = 0
     return route.items.mapIndexed { index, item ->
         when (item) {
-            is RouteItem.TakeOff -> RouteRow.TakeOff(item.altitudeMetres.roundToInt())
+            is RouteItem.TakeOff -> RouteRow.TakeOff(item.altitudeMetres)
 
             is RouteItem.Waypoint -> {
                 number += 1
-                RouteRow.Waypoint(number, item.altitudeMetres.roundToInt(), legs[index]?.let(::legLength))
+                RouteRow.Waypoint(number, item.altitudeMetres, legs[index]?.let(::legLength))
             }
 
             RouteItem.ReturnToLaunch -> RouteRow.End(RouteEnd.RETURN_TO_LAUNCH)

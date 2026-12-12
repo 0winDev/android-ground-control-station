@@ -11,8 +11,8 @@
     <string name="mission_delete_description">Delete the selected waypoint</string>
     <string name="mission_item_take_off">Take off</string>
     <string name="mission_item_waypoint">Waypoint</string>
-    <string name="mission_altitude">Alt. %1$d m</string>
-    <string name="mission_altitude_description">altitude %1$d m above home</string>
+    <string name="mission_altitude">Alt. %1$s m</string>
+    <string name="mission_altitude_description">altitude %1$s m above home</string>
     <string name="mission_leg_metres">%1$d m</string>
     <string name="mission_leg_kilometres">%1$.1f km</string>
     <string name="mission_leg_far">&gt; 10 km</string>
@@ -26,4 +26,9 @@
         <item quantity="other">Route full: %1$d items at most</item>
     </plurals>
     <string name="mission_tap_to_add">Tap the map to add a waypoint</string>
+    <string name="mission_field_altitude">Altitude (m)</string>
+    <string name="mission_field_hold">Hold (s)</string>
+    <string name="mission_apply">Apply</string>
+    <string name="mission_refused_altitude">From %1$d to %2$d m, up to %3$d decimals</string>
+    <string name="mission_refused_hold">Whole seconds, digits only, up to %1$d</string>
 </resources>

@@ -1,14 +1,19 @@
 package com.owindev.gcs.feature.mission
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
@@ -16,10 +21,13 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -50,6 +58,7 @@ fun MissionScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     MissionContent(
         state = state,
+        typed = { viewModel.typed },
         actions = MissionActions(
             onBack = onBack,
             onDelete = viewModel::onDeleteSelected,
@@ -59,6 +68,8 @@ fun MissionScreen(
                 onSelect = viewModel::onItemSelected,
                 onMove = viewModel::onWaypointMoved,
             ),
+            onTyping = viewModel::onItemTyping,
+            onApply = viewModel::onApplyTyped,
         ),
         map = map,
         modifier = modifier,
@@ -70,18 +81,23 @@ internal class MissionActions(
     val onDelete: () -> Unit,
     val onEnd: (RouteEnd) -> Unit,
     val map: RouteMapActions,
+    val onTyping: (item: Int, ItemField, text: String) -> Unit,
+    val onApply: (item: Int) -> Unit,
 )
 
 @Composable
 internal fun MissionContent(
     state: MissionUiState,
+    typed: () -> TypedItem,
     actions: MissionActions,
     map: @Composable (RouteMapState, RouteMapActions) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val beside = mapBesidePanel(maxWidth, maxHeight)
-        GcsCompact(enabled = maxWidth < CompactWidth || maxHeight < CompactHeight) {
+        val short = maxHeight < CompactHeight
+        val typing = keyboardShows()
+        GcsCompact(enabled = maxWidth < CompactWidth || short) {
             Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 val mapBox: @Composable (Modifier) -> Unit = { boxModifier ->
                     Box(modifier = boxModifier) {
@@ -95,17 +111,15 @@ internal fun MissionContent(
                     ) {
                         mapBox(Modifier.fillMaxHeight().weight(1f))
                         Column(
-                            modifier = Modifier.fillMaxHeight().width(SIDE_PANEL_WIDTH),
+                            modifier = Modifier.fillMaxHeight().width(SIDE_PANEL_WIDTH).imePadding(),
                             verticalArrangement = Arrangement.spacedBy(GcsTheme.spacing.content),
                         ) {
-                            Header(state, actions)
-                            Notes(state)
-                            RouteItemList(
-                                state = state,
-                                onSelect = actions.map.onSelect,
-                                onEnd = actions.onEnd,
-                                modifier = Modifier.weight(1f),
-                            )
+                            // On a phone on its side the keyboard leaves room for the field alone.
+                            if (!(short && typing)) {
+                                Header(state, actions)
+                                Notes(state)
+                            }
+                            RouteItemList(state, typed, actions, modifier = Modifier.weight(1f))
                         }
                     }
                 } else {
@@ -115,11 +129,10 @@ internal fun MissionContent(
                     ) {
                         Header(state, actions)
                         Notes(state)
-                        mapBox(Modifier.fillMaxWidth().weight(MAP_WEIGHT))
-                        RouteItemList(
-                            state = state,
-                            onSelect = actions.map.onSelect,
-                            onEnd = actions.onEnd,
+                        MapAbovePanel(
+                            typing = typing,
+                            map = { mapBox(it) },
+                            list = { RouteItemList(state, typed, actions, modifier = it) },
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -127,6 +140,35 @@ internal fun MissionContent(
             }
         }
     }
+}
+
+/** The list under the map, or over it while the keyboard shows: a map resized or removed would lose its camera. */
+@Composable
+private fun MapAbovePanel(
+    typing: Boolean,
+    map: @Composable (Modifier) -> Unit,
+    list: @Composable (Modifier) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val room = maxHeight - GcsTheme.spacing.content
+        map(Modifier.fillMaxWidth().height(room * MAP_SHARE))
+        list(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(if (typing) maxHeight else room * (1 - MAP_SHARE))
+                .background(MaterialTheme.colorScheme.background)
+                .imePadding(),
+        )
+    }
+}
+
+@Composable
+internal fun keyboardShows(): Boolean {
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    return remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }.value
 }
 
 /**
@@ -138,8 +180,8 @@ internal fun mapBesidePanel(width: Dp, height: Dp): Boolean = width >= CompactWi
 /** Half of a 640 dp phone on its side: the longest Spanish texts fit. */
 private val SIDE_PANEL_WIDTH = 320.dp
 
-/** The map's height over the list's on a phone held upright: the map leads, and three rows still show. */
-private const val MAP_WEIGHT = 1.3f
+/** The map's part of the height on a phone held upright: the map leads, and three rows still show. */
+private const val MAP_SHARE = 0.565f
 
 /** Delete stays in one place, away from the rows: in the selected row, a second tap there could delete a waypoint. */
 @Composable

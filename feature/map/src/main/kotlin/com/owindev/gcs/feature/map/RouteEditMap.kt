@@ -26,6 +26,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -33,12 +34,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import com.owindev.gcs.core.designsystem.number.decimalText
 import com.owindev.gcs.core.designsystem.theme.GcsTheme
 import com.owindev.gcs.core.domain.geo.GeoCircle
 import com.owindev.gcs.core.domain.route.Route
 import com.owindev.gcs.core.domain.route.RouteItem
+import com.owindev.gcs.core.domain.route.RouteLimits
 import com.owindev.gcs.core.domain.telemetry.Home
-import kotlin.math.roundToInt
 import org.maplibre.compose.camera.CameraPosition
 import org.maplibre.compose.camera.CameraUpdate
 import org.maplibre.compose.expressions.dsl.const
@@ -191,7 +193,9 @@ private fun WaypointMarker(
 ) {
     var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val currentDrag by rememberUpdatedState(drag)
-    val description = stringResource(R.string.map_waypoint, number, altitudeMetres.roundToInt())
+    val locale = LocalConfiguration.current.locales[0]
+    val altitude = decimalText(altitudeMetres, RouteLimits.ALTITUDE_DECIMALS, locale)
+    val description = stringResource(R.string.map_waypoint, number, altitude)
     val primary = MaterialTheme.colorScheme.primary
     Box(
         modifier = modifier

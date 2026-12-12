@@ -19,30 +19,39 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.owindev.gcs.core.designsystem.number.decimalText
 import com.owindev.gcs.core.designsystem.theme.GcsTheme
 import com.owindev.gcs.core.domain.route.RouteEnd
+import com.owindev.gcs.core.domain.route.RouteLimits
 
 /**
  * The route's items in order (REQ-061), each with its altitude above home and the length of the leg into it. A tap on
- * the take off or a waypoint selects it, the end's row chooses RTL or land, and the selected row is scrolled into
- * sight when the selection comes from the map.
+ * the take off or a waypoint selects it, which opens its values under its row; the end's row chooses RTL or land. The
+ * selected row is scrolled into sight when the selection comes from the map or when what was typed in it is refused.
  */
 @Composable
 internal fun RouteItemList(
     state: MissionUiState,
-    onSelect: (item: Int) -> Unit,
-    onEnd: (RouteEnd) -> Unit,
+    typed: () -> TypedItem,
+    actions: MissionActions,
     modifier: Modifier = Modifier,
 ) {
     val rows = remember(state.route, state.home) { routeRows(state.route, state.home) }
     val listState = rememberLazyListState()
-    LaunchedEffect(state.selected) {
+    val typing = keyboardShows()
+    LaunchedEffect(state.selected, state.refused, typing) {
+        // While the keyboard shows, the field typed in is what stays in sight.
+        if (typing) return@LaunchedEffect
+        // The row grows with its values, so it is judged once it is laid out with them.
+        withFrameNanos { }
         state.selected?.let { if (!listState.showsWhole(it)) listState.animateScrollToItem(it) }
     }
     LazyColumn(
@@ -52,18 +61,25 @@ internal fun RouteItemList(
     ) {
         itemsIndexed(rows) { item, row ->
             when (row) {
-                is RouteRow.TakeOff -> SelectableRow(selected = item == state.selected, onClick = { onSelect(item) }) {
+                is RouteRow.TakeOff -> SelectableRow(selected = item == state.selected, onClick = {
+                    actions.map.onSelect(item)
+                }) {
                     RowTitle(number = null, title = R.string.mission_item_take_off)
                     Altitude(row.altitudeMetres)
                 }
 
-                is RouteRow.Waypoint -> SelectableRow(selected = item == state.selected, onClick = { onSelect(item) }) {
+                is RouteRow.Waypoint -> SelectableRow(selected = item == state.selected, onClick = {
+                    actions.map.onSelect(item)
+                }) {
                     RowTitle(number = row.number, title = R.string.mission_item_waypoint)
                     row.leg?.let { Leg(it) }
                     Altitude(row.altitudeMetres)
                 }
 
-                is RouteRow.End -> EndRow(chosen = row.end, onEnd = onEnd)
+                is RouteRow.End -> EndRow(chosen = row.end, onEnd = actions.onEnd)
+            }
+            if (item == state.selected) {
+                ItemDetails(item, state.route.items[item], typed(), state.refused, actions)
             }
         }
     }
@@ -122,10 +138,11 @@ private fun Leg(leg: LegLength) {
 }
 
 @Composable
-private fun Altitude(metres: Int) {
+private fun Altitude(metres: Double) {
+    val altitude = decimalText(metres, RouteLimits.ALTITUDE_DECIMALS, LocalConfiguration.current.locales[0])
     Measure(
-        text = stringResource(R.string.mission_altitude, metres),
-        description = stringResource(R.string.mission_altitude_description, metres),
+        text = stringResource(R.string.mission_altitude, altitude),
+        description = stringResource(R.string.mission_altitude_description, altitude),
     )
 }
 

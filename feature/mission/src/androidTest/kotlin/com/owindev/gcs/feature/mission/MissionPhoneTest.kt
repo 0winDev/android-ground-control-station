@@ -2,6 +2,9 @@ package com.owindev.gcs.feature.mission
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.testTag
@@ -11,6 +14,8 @@ import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.ForcedSize
 import androidx.compose.ui.test.Locales
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -23,7 +28,6 @@ import androidx.compose.ui.unit.dp
 import com.owindev.gcs.core.designsystem.theme.GcsTheme
 import com.owindev.gcs.core.domain.route.Route
 import com.owindev.gcs.core.domain.route.RouteItem
-import com.owindev.gcs.core.domain.route.RouteLimits
 import org.amshove.kluent.shouldBeEqualTo
 import org.amshove.kluent.shouldBeGreaterThan
 import org.junit.Rule
@@ -38,6 +42,9 @@ class MissionPhoneTest {
 
     @get:Rule
     val compose: ComposeContentTestRule = createComposeRule()
+
+    private var shownSize by mutableStateOf(Upright)
+    private var typed by mutableStateOf(TypedItem())
 
     @Test
     fun `GIVEN_a_full_route_without_home_in_Spanish_on_an_upright_phone_WHEN_shown_THEN_every_text_fits`() {
@@ -75,20 +82,51 @@ class MissionPhoneTest {
         result shouldBeGreaterThan BESIDE_MAP_SHARE
     }
 
-    private fun show(size: DpSize) {
+    @Test
+    fun `GIVEN_every_field_refused_in_Spanish_on_an_upright_phone_WHEN_shown_THEN_every_text_fits`() {
+        show(Upright, refused = ItemField.entries.toSet())
+
+        val result = textsCut()
+
+        result shouldBeEqualTo emptyList()
+    }
+
+    @Test
+    fun `GIVEN_an_altitude_typed_on_an_upright_phone_WHEN_it_is_turned_THEN_the_text_stays`() {
+        typed = TypedItem(altitude = "77")
+        show(Upright)
+
+        shownSize = OnItsSide
+        compose.waitForIdle()
+        val result = compose.onNode(hasSetTextAction() and hasText("77"))
+
+        result.assertExists()
+    }
+
+    private fun show(size: DpSize, refused: Set<ItemField> = emptySet()) {
+        shownSize = size
         compose.setContent {
             DeviceConfigurationOverride(
-                DeviceConfigurationOverride.ForcedSize(size) then
+                DeviceConfigurationOverride.ForcedSize(shownSize) then
                     DeviceConfigurationOverride.Locales(LocaleList(SPANISH)),
             ) {
                 GcsTheme {
                     MissionContent(
-                        state = MissionUiState(route = fullRoute(), home = null, selected = WAYPOINTS, full = true),
+                        state = MissionUiState(
+                            route = fullRoute(),
+                            home = null,
+                            selected = WAYPOINTS,
+                            full = true,
+                            refused = refused,
+                        ),
+                        typed = { typed },
                         actions = MissionActions(
                             onBack = {},
                             onDelete = {},
                             onEnd = {},
                             map = RouteMapActions(onTap = { _, _ -> }, onSelect = {}, onMove = { _, _, _ -> }),
+                            onTyping = { _, _, _ -> },
+                            onApply = {},
                         ),
                         map = { _, _ -> Box(modifier = Modifier.fillMaxSize().testTag(MAP)) },
                     )
@@ -139,7 +177,7 @@ class MissionPhoneTest {
                 RouteItem.Waypoint(
                     latitude = if (index == WAYPOINTS) 1.0 else index * STEP_DEGREES,
                     longitude = 0.0,
-                    altitudeMetres = RouteLimits.MAX_ALTITUDE_METRES,
+                    altitudeMetres = LONGEST_ALTITUDE,
                     holdSeconds = 0.0,
                 )
             } +
@@ -150,6 +188,7 @@ class MissionPhoneTest {
         const val SPANISH = "es"
         const val MAP = "map"
         const val WAYPOINTS = 158
+        const val LONGEST_ALTITUDE = 119.95
         const val STEP_DEGREES = 0.0001
         const val MIN_MAP_SHARE = 0.4f
         const val BESIDE_MAP_SHARE = 0.8f
