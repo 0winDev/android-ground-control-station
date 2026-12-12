@@ -8,7 +8,16 @@
     </plurals>
     <string name="mission_back">‹ Vuelo</string>
     <string name="mission_back_description">Volver a la pantalla de vuelo</string>
-    <string name="mission_delete">Borrar waypoint</string>
+    <string name="mission_delete">Borrar</string>
+    <string name="mission_delete_description">Borrar el waypoint seleccionado</string>
+    <string name="mission_item_take_off">Despegue</string>
+    <string name="mission_item_waypoint">Waypoint</string>
+    <string name="mission_altitude">Alt. %1$d m</string>
+    <string name="mission_altitude_description">altitud %1$d m sobre home</string>
+    <string name="mission_leg_metres">%1$d m</string>
+    <string name="mission_leg_kilometres">%1$.1f km</string>
+    <string name="mission_leg_far">&gt; 10 km</string>
+    <string name="mission_leg_description">%1$s desde el punto anterior</string>
     <string name="mission_end">Final</string>
     <string name="mission_end_rtl">RTL</string>
     <string name="mission_end_land">Aterrizar</string>

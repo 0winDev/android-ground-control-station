@@ -19,6 +19,8 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 
 @Tag("REQ-061")
 class MissionViewModelTest {
@@ -115,7 +117,7 @@ class MissionViewModelTest {
     fun `GIVEN two waypoints WHEN the first is selected THEN it is the one deleted`() = runTest {
         viewModel.onMapTapped(LATITUDE, LONGITUDE)
         viewModel.onMapTapped(OTHER_LATITUDE, OTHER_LONGITUDE)
-        viewModel.onWaypointSelected(item = 1)
+        viewModel.onItemSelected(item = 1)
         viewModel.state.test {
             skipItems(1)
 
@@ -131,16 +133,32 @@ class MissionViewModelTest {
     }
 
     @Test
-    fun `GIVEN a selected waypoint WHEN the take off is selected THEN the waypoint stays selected`() = runTest {
-        viewModel.onMapTapped(LATITUDE, LONGITUDE)
+    fun `GIVEN a selected waypoint WHEN the take off is selected THEN it is selected and cannot be deleted`() =
+        runTest {
+            viewModel.onMapTapped(LATITUDE, LONGITUDE)
 
-        viewModel.onWaypointSelected(item = 0)
-        viewModel.state.test {
-            val result = expectMostRecentItem()
+            viewModel.onItemSelected(item = 0)
+            viewModel.state.test {
+                val result = expectMostRecentItem()
 
-            result.selected shouldBeEqualTo 1
+                result.selected shouldBeEqualTo 0
+                result.canDelete shouldBeEqualTo false
+            }
         }
-    }
+
+    @ParameterizedTest
+    @ValueSource(ints = [2, 3, -1])
+    fun `GIVEN a selected waypoint WHEN the end or no item is selected THEN the waypoint stays selected`(item: Int) =
+        runTest {
+            viewModel.onMapTapped(LATITUDE, LONGITUDE)
+
+            viewModel.onItemSelected(item)
+            viewModel.state.test {
+                val result = expectMostRecentItem()
+
+                result.selected shouldBeEqualTo 1
+            }
+        }
 
     @Test
     fun `GIVEN a route returning to launch WHEN landing is chosen THEN the route ends with a land`() = runTest {
