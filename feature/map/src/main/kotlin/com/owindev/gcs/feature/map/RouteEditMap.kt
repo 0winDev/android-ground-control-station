@@ -1,6 +1,7 @@
 package com.owindev.gcs.feature.map
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
@@ -19,11 +20,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.UiComposable
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.owindev.gcs.core.designsystem.theme.GcsTheme
 import com.owindev.gcs.core.domain.geo.GeoCircle
@@ -49,8 +57,9 @@ import org.maplibre.spatialk.geojson.Position
 
 /**
  * A route to edit on the map (REQ-061): home, the route's geofence circle around it (REQ-055), the legs from home
- * through each waypoint, and the waypoints, numbered in order. A tap on the map is [onTap] at that position and a
- * tap on a waypoint is [onSelect] with its index in the route's items. The camera centres once on home, or on the
+ * through each waypoint, and the waypoints, numbered in order. A tap on the map is [onTap] at that position, a
+ * tap on a waypoint is [onSelect] with its index in the route's items, and a drag moves it under the finger through
+ * [onMove]; a cancelled drag puts it back where it was. The camera centres once on home, or on the
  * first waypoint while home is unknown.
  */
 // Without @UiComposable the compiler infers MapLibre's own applier from the map content, and callers cannot use it.
@@ -62,6 +71,7 @@ fun RouteEditMap(
     selected: Int?,
     onTap: (latitude: Double, longitude: Double) -> Unit,
     onSelect: (item: Int) -> Unit,
+    onMove: (item: Int, latitude: Double, longitude: Double) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val start = rememberMapStyleStart()
@@ -96,8 +106,23 @@ fun RouteEditMap(
             }
         }
     }
+    val density = LocalDensity.current
+    var mapInRoot by remember { mutableStateOf(Offset.Zero) }
+    var dragged by remember { mutableStateOf<Pair<Int, Position>?>(null) }
+    val drag = WaypointDrag(
+        onStart = { item, from -> dragged = item to from },
+        onTo = { item, fingerInRoot ->
+            mapState.positionFromScreenLocation(onMap(fingerInRoot, mapInRoot, density.density))
+                ?.let { onMove(item, it.latitude, it.longitude) }
+        },
+        onCancel = {
+            dragged?.let { (item, from) -> onMove(item, from.latitude, from.longitude) }
+            dragged = null
+        },
+        onEnd = { dragged = null },
+    )
     MaplibreMap(
-        modifier = modifier,
+        modifier = modifier.onGloballyPositioned { mapInRoot = it.positionInRoot() },
         state = mapState,
         interactions = interactions,
         overlay = {
@@ -113,6 +138,7 @@ fun RouteEditMap(
                     altitudeMetres = routeItem.altitudeMetres,
                     selected = item == selected,
                     onClick = { onSelect(item) },
+                    drag = drag.of(item, routeItem.toPosition()),
                     modifier = Modifier.placedAt(routeItem.toPosition()),
                 )
             }
@@ -160,13 +186,26 @@ private fun WaypointMarker(
     altitudeMetres: Double,
     selected: Boolean,
     onClick: () -> Unit,
+    drag: MarkerDrag,
     modifier: Modifier = Modifier,
 ) {
+    var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val currentDrag by rememberUpdatedState(drag)
     val description = stringResource(R.string.map_waypoint, number, altitudeMetres.roundToInt())
     val primary = MaterialTheme.colorScheme.primary
     Box(
         modifier = modifier
             .size(GcsTheme.sizes.minTouchTarget)
+            .onGloballyPositioned { coordinates = it }
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragStart = { currentDrag.onStart() },
+                    onDragEnd = { currentDrag.onEnd() },
+                    onDragCancel = { currentDrag.onCancel() },
+                ) { change, _ ->
+                    coordinates?.let { currentDrag.onTo(it.localToRoot(change.position)) }
+                }
+            }
             .selectable(selected = selected, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
@@ -187,6 +226,36 @@ private fun WaypointMarker(
         }
     }
 }
+
+/** One waypoint's drag: where it started, the finger in the root's pixels, its end or cancellation. */
+internal class MarkerDrag(
+    val onStart: () -> Unit,
+    val onTo: (fingerInRoot: Offset) -> Unit,
+    val onEnd: () -> Unit,
+    val onCancel: () -> Unit,
+)
+
+/** The map's drag callbacks, handed to each waypoint with its index and position. */
+private class WaypointDrag(
+    val onStart: (item: Int, from: Position) -> Unit,
+    val onTo: (item: Int, fingerInRoot: Offset) -> Unit,
+    val onCancel: () -> Unit,
+    val onEnd: () -> Unit,
+) {
+    fun of(item: Int, from: Position) = MarkerDrag(
+        onStart = { onStart(item, from) },
+        onTo = { onTo(item, it) },
+        onEnd = onEnd,
+        onCancel = onCancel,
+    )
+}
+
+/**
+ * The finger on the map, in dp from its top left corner. It is read in the root's pixels, never the marker's: the
+ * marker follows the finger, so in its own coordinates the finger would barely move.
+ */
+internal fun onMap(fingerInRoot: Offset, mapInRoot: Offset, density: Float): DpOffset =
+    DpOffset(x = ((fingerInRoot.x - mapInRoot.x) / density).dp, y = ((fingerInRoot.y - mapInRoot.y) / density).dp)
 
 /** A line through [positions], or none: GeoJSON refuses a line of fewer than two, as home alone would be. */
 internal fun lineOf(positions: List<Position>): List<List<Position>> =
