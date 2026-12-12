@@ -1,5 +1,8 @@
 package com.owindev.gcs.feature.mission
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.owindev.gcs.core.domain.route.RouteEdit
@@ -19,7 +22,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 
 /**
  * Holds the route being edited (REQ-061) and draws it around the active vehicle's home. The route lives here until
@@ -29,6 +31,13 @@ import kotlinx.coroutines.flow.update
 class MissionViewModel @Inject constructor(telemetry: TelemetryRepository) : ViewModel() {
 
     private val editor = MutableStateFlow(MissionUiState())
+
+    /**
+     * What is typed for the selected item and not applied. Compose state instead of part of [state]: a text field fed
+     * through a flow, a frame late, can drop a keystroke and turn 120 m into 12 m.
+     */
+    internal var typed by mutableStateOf(TypedItem())
+        private set
 
     val state: StateFlow<MissionUiState> = combine(
         editor,
@@ -42,14 +51,14 @@ class MissionViewModel @Inject constructor(telemetry: TelemetryRepository) : Vie
         edit { route.withWaypointMoved(item, latitude, longitude) }
 
     /** Selects the take off or a waypoint; the end has nothing to show. */
-    fun onItemSelected(item: Int) = editor.update { current ->
+    fun onItemSelected(item: Int) = update { current ->
         when (current.route.items.getOrNull(item)) {
             is RouteItem.TakeOff, is RouteItem.Waypoint -> current.copy(selected = item)
             RouteItem.ReturnToLaunch, RouteItem.Land, null -> current
         }
     }
 
-    fun onDeleteSelected() = editor.update { current ->
+    fun onDeleteSelected() = update { current ->
         val selected = current.selected ?: return@update current
         when (val edit = current.route.withWaypointDeleted(selected)) {
             is RouteEdit.Edited -> current.copy(route = edit.route, selected = null, full = false)
@@ -59,8 +68,38 @@ class MissionViewModel @Inject constructor(telemetry: TelemetryRepository) : Vie
 
     fun onEndChosen(end: RouteEnd) = edit { route.withEnd(end) }
 
+    internal fun onItemTyping(item: Int, field: ItemField, text: String) {
+        if (editor.value.selected == item) typed = typed.with(field, text)
+    }
+
+    /** Applies all that was typed for [item], or none of it and says which fields were refused. */
+    fun onApplyTyped(item: Int) {
+        val current = editor.value
+        if (current.selected != item) return
+        when (val result = current.route.withTyped(item, typed)) {
+            is TypedResult.Applied -> {
+                typed = TypedItem()
+                editor.value = current.copy(route = result.route, refused = emptySet())
+            }
+
+            is TypedResult.Refused -> editor.value = current.copy(refused = result.fields)
+        }
+    }
+
+    /** What was typed and not applied goes with the item it was typed for. */
+    private fun update(change: (MissionUiState) -> MissionUiState) {
+        val current = editor.value
+        val changed = change(current)
+        if (changed.selected == current.selected) {
+            editor.value = changed
+        } else {
+            typed = TypedItem()
+            editor.value = changed.copy(refused = emptySet())
+        }
+    }
+
     /** Applies an edit to the current route: what it touched becomes the selection, a full route says so. */
-    private fun edit(change: MissionUiState.() -> RouteEdit) = editor.update { current ->
+    private fun edit(change: MissionUiState.() -> RouteEdit) = update { current ->
         when (val result = current.change()) {
             is RouteEdit.Edited -> current.copy(
                 route = result.route,

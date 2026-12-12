@@ -40,11 +40,14 @@ private fun MissionPreview() {
                 home = Home(latitude = -35.3632621, longitude = 149.1652374, altitudeMsl = 584.0),
                 selected = 1,
             ),
+            typed = { TypedItem() },
             actions = MissionActions(
                 onBack = {},
                 onDelete = {},
                 onEnd = {},
                 map = RouteMapActions(onTap = { _, _ -> }, onSelect = {}, onMove = { _, _, _ -> }),
+                onTyping = { _, _, _ -> },
+                onApply = {},
             ),
             map = { _, _ ->
                 Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant))

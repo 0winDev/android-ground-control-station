@@ -24,9 +24,9 @@ internal class RouteRowTest {
     @Test
     fun `GIVEN a route around home WHEN listed THEN each item has its number, altitude and leg in order`() {
         val expected = listOf(
-            RouteRow.TakeOff(altitudeMetres = 10),
-            RouteRow.Waypoint(number = 1, altitudeMetres = 30, leg = LegLength.Metres(400)),
-            RouteRow.Waypoint(number = 2, altitudeMetres = 46, leg = LegLength.Metres(650)),
+            RouteRow.TakeOff(altitudeMetres = 10.0),
+            RouteRow.Waypoint(number = 1, altitudeMetres = 30.0, leg = LegLength.Metres(400)),
+            RouteRow.Waypoint(number = 2, altitudeMetres = 45.6, leg = LegLength.Metres(650)),
             RouteRow.End(RouteEnd.RETURN_TO_LAUNCH),
         )
 

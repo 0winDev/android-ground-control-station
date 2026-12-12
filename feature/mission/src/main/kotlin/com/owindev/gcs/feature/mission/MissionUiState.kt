@@ -9,13 +9,15 @@ import com.owindev.gcs.core.domain.telemetry.Home
 
 /**
  * The route being edited (REQ-061), with the active vehicle's home to draw it around, `null` until the vehicle sent
- * one. [selected] is an index into the route's items; [full] says the last add was refused by the item cap.
+ * one. [selected] is an index into the route's items; [full] says the last add was refused by the item cap; [refused]
+ * are the selected item's fields out of their limits when they were applied.
  */
 data class MissionUiState(
     val route: Route = RouteEditing.newRoute(),
     val home: Home? = null,
     val selected: Int? = null,
     val full: Boolean = false,
+    val refused: Set<ItemField> = emptySet(),
 ) {
     val waypointCount: Int get() = route.items.count { it is RouteItem.Waypoint }
     val end: RouteEnd? get() = route.end

@@ -174,6 +174,162 @@ class MissionViewModelTest {
     }
 
     @Test
+    fun `GIVEN a waypoint's altitude typed WHEN it is applied THEN the route takes it`() = runTest {
+        viewModel.onMapTapped(LATITUDE, LONGITUDE)
+        viewModel.onItemTyping(item = 1, ItemField.ALTITUDE, "45")
+
+        viewModel.onApplyTyped(item = 1)
+        viewModel.state.test {
+            val result = expectMostRecentItem()
+
+            result.route.items[1] shouldBeEqualTo waypoint().copy(altitudeMetres = 45.0)
+            viewModel.typed shouldBeEqualTo TypedItem()
+            result.refused shouldBeEqualTo emptySet()
+        }
+    }
+
+    @Test
+    fun `GIVEN 200 m typed WHEN it is applied THEN it is refused, kept as typed, and the route stays as it was`() =
+        runTest {
+            viewModel.onMapTapped(LATITUDE, LONGITUDE)
+            viewModel.onItemTyping(item = 1, ItemField.ALTITUDE, "200")
+
+            viewModel.onApplyTyped(item = 1)
+            viewModel.state.test {
+                val result = expectMostRecentItem()
+
+                result.route.items[1] shouldBeEqualTo waypoint()
+                viewModel.typed shouldBeEqualTo TypedItem(altitude = "200")
+                result.refused shouldBeEqualTo setOf(ItemField.ALTITUDE)
+            }
+        }
+
+    @Test
+    fun `GIVEN a selected waypoint WHEN both its fields are typed THEN both wait and the route stays as it was`() =
+        runTest {
+            viewModel.onMapTapped(LATITUDE, LONGITUDE)
+
+            viewModel.onItemTyping(item = 1, ItemField.ALTITUDE, "45")
+            viewModel.onItemTyping(item = 1, ItemField.HOLD, "7")
+            viewModel.state.test {
+                val result = expectMostRecentItem()
+
+                result.route.items[1] shouldBeEqualTo waypoint()
+                viewModel.typed shouldBeEqualTo TypedItem(altitude = "45", hold = "7")
+                result.refused shouldBeEqualTo emptySet()
+            }
+        }
+
+    @Test
+    fun `GIVEN a selected waypoint WHEN another item's field is typed THEN nothing waits`() = runTest {
+        viewModel.onMapTapped(LATITUDE, LONGITUDE)
+
+        viewModel.onItemTyping(item = 0, ItemField.ALTITUDE, "45")
+        viewModel.state.test {
+            val result = expectMostRecentItem()
+
+            result.route.items[1] shouldBeEqualTo waypoint()
+            viewModel.typed shouldBeEqualTo TypedItem()
+            result.refused shouldBeEqualTo emptySet()
+        }
+    }
+
+    @Test
+    fun `GIVEN an altitude typed WHEN another item's values are applied THEN nothing changes`() = runTest {
+        viewModel.onMapTapped(LATITUDE, LONGITUDE)
+        viewModel.onItemTyping(item = 1, ItemField.ALTITUDE, "45")
+
+        viewModel.onApplyTyped(item = 0)
+        viewModel.state.test {
+            val result = expectMostRecentItem()
+
+            result.route.items[1] shouldBeEqualTo waypoint()
+            viewModel.typed shouldBeEqualTo TypedItem(altitude = "45")
+            result.refused shouldBeEqualTo emptySet()
+        }
+    }
+
+    @Test
+    fun `GIVEN refused values WHEN valid ones are applied THEN nothing waits any more`() = runTest {
+        refuseAltitude()
+
+        viewModel.onItemTyping(item = 1, ItemField.ALTITUDE, "45")
+        viewModel.onApplyTyped(item = 1)
+        viewModel.state.test {
+            val result = expectMostRecentItem()
+
+            result.route.items[1] shouldBeEqualTo waypoint().copy(altitudeMetres = 45.0)
+            viewModel.typed shouldBeEqualTo TypedItem()
+            result.refused shouldBeEqualTo emptySet()
+        }
+    }
+
+    @Test
+    fun `GIVEN refused values WHEN another item is selected THEN they go with it`() = runTest {
+        refuseAltitude()
+
+        viewModel.onItemSelected(item = 0)
+        viewModel.state.test {
+            val result = expectMostRecentItem()
+
+            viewModel.typed shouldBeEqualTo TypedItem()
+            result.refused shouldBeEqualTo emptySet()
+        }
+    }
+
+    @Test
+    fun `GIVEN refused values WHEN the map is tapped THEN they go with their item`() = runTest {
+        refuseAltitude()
+
+        viewModel.onMapTapped(OTHER_LATITUDE, OTHER_LONGITUDE)
+        viewModel.state.test {
+            val result = expectMostRecentItem()
+
+            viewModel.typed shouldBeEqualTo TypedItem()
+            result.refused shouldBeEqualTo emptySet()
+        }
+    }
+
+    @Test
+    fun `GIVEN refused values WHEN the waypoint is deleted THEN they go with it`() = runTest {
+        refuseAltitude()
+
+        viewModel.onDeleteSelected()
+        viewModel.state.test {
+            val result = expectMostRecentItem()
+
+            viewModel.typed shouldBeEqualTo TypedItem()
+            result.refused shouldBeEqualTo emptySet()
+        }
+    }
+
+    @Test
+    fun `GIVEN refused values WHEN the end is chosen THEN they stay, still shown`() = runTest {
+        refuseAltitude()
+
+        viewModel.onEndChosen(RouteEnd.LAND)
+        viewModel.state.test {
+            val result = expectMostRecentItem()
+
+            viewModel.typed shouldBeEqualTo TypedItem(altitude = "200")
+            result.refused shouldBeEqualTo setOf(ItemField.ALTITUDE)
+        }
+    }
+
+    @Test
+    fun `GIVEN refused values WHEN the same waypoint is dragged THEN they stay, still shown`() = runTest {
+        refuseAltitude()
+
+        viewModel.onWaypointMoved(item = 1, OTHER_LATITUDE, OTHER_LONGITUDE)
+        viewModel.state.test {
+            val result = expectMostRecentItem()
+
+            viewModel.typed shouldBeEqualTo TypedItem(altitude = "200")
+            result.refused shouldBeEqualTo setOf(ItemField.ALTITUDE)
+        }
+    }
+
+    @Test
     fun `GIVEN the vehicle sent its home WHEN shown THEN the route is drawn around it`() = runTest {
         activeTelemetry.value = Telemetry(origin = DataOrigin.LIVE, home = Timed(HOME, TestTimeSource().markNow()))
 
@@ -193,6 +349,12 @@ class MissionViewModelTest {
 
             result.home shouldBeEqualTo null
         }
+    }
+
+    private fun refuseAltitude() {
+        viewModel.onMapTapped(LATITUDE, LONGITUDE)
+        viewModel.onItemTyping(item = 1, ItemField.ALTITUDE, "200")
+        viewModel.onApplyTyped(item = 1)
     }
 
     private companion object {
