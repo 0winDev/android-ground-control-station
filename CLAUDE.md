@@ -289,6 +289,7 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - A start on a transition misses the stop that comes after it: start a service by level, not by edge (#28).
 - A counter moved twice per change lies between the two: compare what a change shows with the value before it (#104).
 - A `StateFlow` collector misses a value replaced at once, and virtual time hides a race: hook the gap the race opens (#153).
+- A save that ends late writes on whatever is open by then: give each document its own state and capture it at the call (#157).
 
 **Safety review**
 - Whatever is kept per system ID grows with made-up IDs: keep history (the trail) for the active vehicle only (#72).
@@ -350,6 +351,10 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - MapLibre ignores the system proxy: test no network with a build pointing the style at an unreachable host (#73).
 - MapLibre draws no overlay before a style is presented: start the map on an offline style (#73).
 - A night map is the day style recoloured; OpenFreeMap answers 403 to a script without a User-Agent (#73).
+- MapLibre places overlay markers in real time, at (0, 0) first: the test clock does not wait, so wait for the place (#157).
+- A power cut corrupts Gradle's build cache: rerun with `--rerun-tasks` before believing an odd failure (#157).
+- A gate run in the background returns Gradle's exit code, never that of the last `grep` (#157).
+- A list row can be taller than the phone's list: bring the refused field into sight, not its row (#157).
 - A screen holding MapLibre content needs `@UiComposable`, or callers get MapLibre's applier (#73).
 - Never `--no-verify` a split commit: the hooks check the files as staged (#73).
 - A mutant whose pattern ktlint rewrapped never applies: a mutation script reports every pattern it did not find (#151).
