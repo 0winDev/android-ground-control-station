@@ -3,8 +3,6 @@ package com.owindev.gcs.data.vehicle.mission
 import android.util.Log
 import com.owindev.gcs.core.domain.link.DataOrigin
 import com.owindev.gcs.core.domain.route.Route
-import com.owindev.gcs.core.domain.route.RouteValidator
-import com.owindev.gcs.core.domain.route.RouteVerdict
 import com.owindev.gcs.core.domain.route.upload.MissionClear
 import com.owindev.gcs.core.domain.route.upload.RouteUploadRepository
 import com.owindev.gcs.core.domain.route.upload.UploadNotSentReason
@@ -25,7 +23,6 @@ import com.owindev.gcs.data.vehicle.di.ApplicationScope
 import com.owindev.gcs.data.vehicle.link.GcsMessageSender
 import com.owindev.gcs.data.vehicle.link.LinkSession
 import com.owindev.gcs.data.vehicle.link.SessionId
-import com.owindev.gcs.data.vehicle.telemetry.TelemetryStore
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration
@@ -52,8 +49,7 @@ import kotlinx.coroutines.launch
 internal class DefaultRouteUploadRepository @Inject constructor(
     private val keys: CommandKeys,
     private val vehicles: VehicleRepository,
-    private val telemetry: TelemetryStore,
-    private val validator: RouteValidator,
+    private val preparer: UploadPreparer,
     private val gates: UploadGates,
     private val sender: GcsMessageSender,
     private val session: LinkSession,
@@ -83,26 +79,14 @@ internal class DefaultRouteUploadRepository @Inject constructor(
         }
     }
 
-    /** Judged, routed, planned and admitted now, or why not, in that order. */
-    private fun admit(key: CommandKey, route: Route): Start {
-        val verdict = validator.judge(route, key.systemId, telemetry.telemetry.value)
-        val open = keys.keyedBy(key).routeTo(key.systemId)
-        val upload = (verdict as? RouteVerdict.Valid)?.let { valid ->
-            (open as? CommandRoute.Open)?.let { GatedUpload(key, route, valid.home.value, it.address) }
-        }
-        val plan = upload?.let(::missionPlanOf)
-        return when {
-            verdict !is RouteVerdict.Valid -> Start.Refused(UploadNotSentReason.NotValid(verdict))
+    private fun admit(key: CommandKey, route: Route): Start = when (val prepared = preparer.prepare(key, route)) {
+        is PreparedUpload.Refused -> Start.Refused(prepared.reason)
 
-            open is CommandRoute.Closed -> Start.Refused(UploadNotSentReason.Refused(open.reason))
-
-            upload == null || plan == null -> Start.Refused(UploadNotSentReason.InvalidPlan)
-
-            else -> admission.admitUpload()?.let { token ->
-                val readWait = reads.uploadStarted()
-                Start.Admitted(Running(upload, plan, token, readWait).also { synchronized(lock) { running = it } })
-            } ?: Start.Refused(UploadNotSentReason.Refused(NotSentReason.Busy))
-        }
+        is PreparedUpload.Ready -> admission.admitUpload()?.let { token ->
+            val upload = Running(prepared.upload, prepared.plan, token, readWait = reads.uploadStarted())
+            synchronized(lock) { running = upload }
+            Start.Admitted(upload)
+        } ?: Start.Refused(UploadNotSentReason.Refused(NotSentReason.Busy))
     }
 
     private suspend fun runAdmitted(upload: Running): UploadResult {

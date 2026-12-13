@@ -163,8 +163,7 @@ internal class DefaultRouteUploadRepositoryTest {
         repository = DefaultRouteUploadRepository(
             keys = keys,
             vehicles = vehicleRepository,
-            telemetry = telemetryStore,
-            validator = validator,
+            preparer = UploadPreparer(keys, telemetryStore, validator),
             gates = UploadGates(keys, vehicleRepository, telemetryStore, LandedRule(), validator),
             sender = sender,
             session = session,
