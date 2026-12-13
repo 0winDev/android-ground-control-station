@@ -5,12 +5,15 @@ import com.owindev.gcs.core.domain.route.RouteEditing
 import com.owindev.gcs.core.domain.route.RouteEditing.end
 import com.owindev.gcs.core.domain.route.RouteEnd
 import com.owindev.gcs.core.domain.route.RouteItem
+import com.owindev.gcs.core.domain.route.saved.RouteName
+import com.owindev.gcs.core.domain.route.saved.SavedRoute
 import com.owindev.gcs.core.domain.telemetry.Home
 
 /**
  * The route being edited (REQ-061), with the active vehicle's home to draw it around, `null` until the vehicle sent
  * one. [selected] is an index into the route's items; [full] says the last add was refused by the item cap; [refused]
- * are the selected item's fields out of their limits when they were applied.
+ * are the selected item's fields out of their limits when they were applied. [saved] is what the storage was last
+ * given, `null` before the first save; [saveFailed] says the last attempt kept nothing.
  */
 data class MissionUiState(
     val route: Route = RouteEditing.newRoute(),
@@ -18,7 +21,14 @@ data class MissionUiState(
     val selected: Int? = null,
     val full: Boolean = false,
     val refused: Set<ItemField> = emptySet(),
+    val name: RouteName? = null,
+    val saved: SavedRoute? = null,
+    val saveFailed: Boolean = false,
 ) {
+    /** Whether a process death would lose something; a new route nobody touched has nothing to lose. */
+    val unsaved: Boolean
+        get() = name != saved?.name || route != (saved?.route ?: RouteEditing.newRoute())
+
     val waypointCount: Int get() = route.items.count { it is RouteItem.Waypoint }
     val end: RouteEnd? get() = route.end
     val canDelete: Boolean get() = selected?.let { route.items.getOrNull(it) } is RouteItem.Waypoint
