@@ -6,7 +6,9 @@ import com.owindev.gcs.core.domain.route.Route
 import com.owindev.gcs.core.domain.route.upload.MissionClear
 import com.owindev.gcs.core.domain.route.upload.RouteUploadRepository
 import com.owindev.gcs.core.domain.route.upload.UploadNotSentReason
+import com.owindev.gcs.core.domain.route.upload.UploadProgress
 import com.owindev.gcs.core.domain.route.upload.UploadResult
+import com.owindev.gcs.core.domain.route.upload.UploadState
 import com.owindev.gcs.core.domain.vehicle.VehicleLink
 import com.owindev.gcs.core.domain.vehicle.VehicleRepository
 import com.owindev.gcs.core.domain.vehicle.command.CommandKey
@@ -23,6 +25,7 @@ import com.owindev.gcs.data.vehicle.di.ApplicationScope
 import com.owindev.gcs.data.vehicle.link.GcsMessageSender
 import com.owindev.gcs.data.vehicle.link.LinkSession
 import com.owindev.gcs.data.vehicle.link.SessionId
+import com.owindev.gcs.data.vehicle.mission.MissionUploadMachine.State
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration
@@ -33,6 +36,9 @@ import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -64,6 +70,11 @@ internal class DefaultRouteUploadRepository @Inject constructor(
     /** The running upload, published when it is admitted, before its job starts; guarded by [lock]. */
     private var running: Running? = null
 
+    /** Written only between an upload's admission and its release, one upload at a time, and by [dismiss]. */
+    private val mutableState = MutableStateFlow<UploadState?>(null)
+
+    override val state: StateFlow<UploadState?> = mutableState.asStateFlow()
+
     override suspend fun upload(key: CommandKey, route: Route): UploadResult = when (val start = admit(key, route)) {
         is Start.Refused -> UploadResult.NotSent(start.reason).also { report(key, it) }
 
@@ -79,12 +90,19 @@ internal class DefaultRouteUploadRepository @Inject constructor(
         }
     }
 
+    override fun dismiss(ended: UploadState.Ended) {
+        mutableState.compareAndSet(ended, null)
+    }
+
     private fun admit(key: CommandKey, route: Route): Start = when (val prepared = preparer.prepare(key, route)) {
         is PreparedUpload.Refused -> Start.Refused(prepared.reason)
 
         is PreparedUpload.Ready -> admission.admitUpload()?.let { token ->
-            val upload = Running(prepared.upload, prepared.plan, token, readWait = reads.uploadStarted())
+            val readWait = reads.uploadStarted()
+            val upload = Running(prepared.upload, prepared.plan, token, readWait)
+            // Before the state is published: an operator who sees the upload running can already stop it.
             synchronized(lock) { running = upload }
+            mutableState.value = UploadState.Running(key, route, UploadProgress.Starting)
             Start.Admitted(upload)
         } ?: Start.Refused(UploadNotSentReason.Refused(NotSentReason.Busy))
     }
@@ -95,6 +113,8 @@ internal class DefaultRouteUploadRepository @Inject constructor(
             return run(upload).also { result = it }
         } finally {
             synchronized(lock) { if (running === upload) running = null }
+            // Before the admission is released: the next upload's state must never be overwritten by this one's.
+            mutableState.value = result?.let { UploadState.Ended(upload.gated.key, upload.gated.route, it) }
             admission.uploadEnded(upload.token, clearUnanswered = result?.clear is MissionClear.NoAnswer)
             reads.uploadEnded()
             result?.let { report(upload.gated.key, it) }
@@ -120,7 +140,12 @@ internal class DefaultRouteUploadRepository @Inject constructor(
             }
         }
         stopsOn(upload.gated, current, inputs)
-        val result = runner.run(upload.plan, send = { message -> send(message, upload) }, inputs)
+        val result = runner.run(
+            plan = upload.plan,
+            send = { message -> send(message, upload) },
+            inputs = inputs,
+            onState = { state -> mutableState.value = upload.gated.runningIn(state) },
+        )
         coroutineContext.cancelChildren()
         result
     }
@@ -217,3 +242,13 @@ private val UploadResult.clear: MissionClear?
         is UploadResult.NoAnswer -> clear
         UploadResult.Accepted, is UploadResult.NotSent -> null
     }
+
+private fun GatedUpload.runningIn(state: State) = UploadState.Running(key, route, state.progress(route.items.size))
+
+/** Seq 0 is home, so a later seq is the route's item counted from 1; the highest one asked for never goes back. */
+private fun State.progress(routeItems: Int): UploadProgress = when (this) {
+    is State.SendingCount -> UploadProgress.Starting
+    is State.Transferring -> if (highest == 0) UploadProgress.Starting else UploadProgress.Item(highest, routeItems)
+    is State.Clearing -> UploadProgress.Clearing
+    is State.Outwaiting, is State.Ended -> UploadProgress.Stopping
+}
