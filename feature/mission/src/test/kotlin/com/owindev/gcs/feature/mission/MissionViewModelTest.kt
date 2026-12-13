@@ -4,6 +4,7 @@ import app.cash.turbine.test
 import com.owindev.gcs.core.domain.link.DataOrigin
 import com.owindev.gcs.core.domain.route.RouteEnd
 import com.owindev.gcs.core.domain.route.RouteItem
+import com.owindev.gcs.core.domain.route.saved.SavedRouteRepository
 import com.owindev.gcs.core.domain.telemetry.Home
 import com.owindev.gcs.core.domain.telemetry.Telemetry
 import com.owindev.gcs.core.domain.telemetry.TelemetryRepository
@@ -32,13 +33,14 @@ class MissionViewModelTest {
 
     private val activeTelemetry = MutableStateFlow<Telemetry?>(null)
     private val telemetry: TelemetryRepository = mockk()
+    private val routes: SavedRouteRepository = mockk()
 
     private lateinit var viewModel: MissionViewModel
 
     @BeforeEach
     fun setUp() {
         every { telemetry.activeTelemetry } returns activeTelemetry
-        viewModel = MissionViewModel(telemetry)
+        viewModel = MissionViewModel(RouteDraft(routes), telemetry)
     }
 
     @Test

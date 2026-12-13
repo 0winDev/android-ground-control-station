@@ -15,22 +15,23 @@ import com.owindev.gcs.core.domain.route.RouteItem
 import com.owindev.gcs.core.domain.telemetry.TelemetryRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 
 /**
- * Holds the route being edited (REQ-061) and draws it around the active vehicle's home. The route lives here until
- * it is saved (#157): a process death loses it.
+ * Edits the [RouteDraft] (REQ-061) and draws it around the active vehicle's home. What is typed and not applied lives
+ * here, so it goes when the editor closes.
  */
 @HiltViewModel
-class MissionViewModel @Inject constructor(telemetry: TelemetryRepository) : ViewModel() {
+class MissionViewModel @Inject constructor(private val draft: RouteDraft, telemetry: TelemetryRepository) :
+    ViewModel() {
 
-    private val editor = MutableStateFlow(MissionUiState())
+    private val editor = draft.state
 
     /**
      * What is typed for the selected item and not applied. Compose state instead of part of [state]: a text field fed
@@ -39,11 +40,23 @@ class MissionViewModel @Inject constructor(telemetry: TelemetryRepository) : Vie
     internal var typed by mutableStateOf(TypedItem())
         private set
 
+    internal val settings = SettingsEditor(
+        draft = draft,
+        scope = viewModelScope,
+        itemUnapplied = { typed.unapplied },
+        onOpen = { update { it.copy(selected = null) } },
+    )
+
+    init {
+        // The refused texts went with the last screen.
+        editor.update { it.copy(refused = emptySet()) }
+    }
+
     val state: StateFlow<MissionUiState> = combine(
         editor,
         telemetry.activeTelemetry.map { it?.home?.value }.distinctUntilChanged(),
     ) { edited, home -> edited.copy(home = home) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), MissionUiState())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), editor.value)
 
     fun onMapTapped(latitude: Double, longitude: Double) = edit { route.withWaypointAdded(latitude, longitude) }
 
@@ -90,7 +103,7 @@ class MissionViewModel @Inject constructor(telemetry: TelemetryRepository) : Vie
         }
     }
 
-    /** What was typed and not applied goes with the item it was typed for. */
+    /** What was typed and not applied goes with the item it was typed for, or the settings when an item opens. */
     private fun update(change: (MissionUiState) -> MissionUiState) {
         val current = editor.value
         val changed = change(current)
@@ -98,6 +111,7 @@ class MissionViewModel @Inject constructor(telemetry: TelemetryRepository) : Vie
             editor.value = changed
         } else {
             typed = TypedItem()
+            if (changed.selected != null) settings.close()
             editor.value = changed.copy(refused = emptySet())
         }
     }

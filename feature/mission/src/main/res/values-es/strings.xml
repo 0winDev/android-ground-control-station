@@ -47,4 +47,17 @@
     <string name="mission_refused_altitude">De %1$d a %2$d m, hasta %3$d decimales</string>
     <string name="mission_refused_hold">Segundos enteros, solo cifras, hasta %1$d</string>
     <string name="mission_refused_degrees">Sin signo, hasta %1$d° y %2$d decimales</string>
+    <string name="mission_unnamed">Ruta sin nombre</string>
+    <string name="mission_geofence">Geovalla %1$s m</string>
+    <string name="mission_save">Guardar</string>
+    <string name="mission_save_description">Guardar la ruta en este dispositivo</string>
+    <string name="mission_saved">Guardada</string>
+    <string name="mission_unsaved">Cambios sin guardar</string>
+    <string name="mission_unapplied">Escrito, sin aplicar</string>
+    <string name="mission_save_failed">No guardada: falló el almacenamiento</string>
+    <string name="mission_field_name">Nombre</string>
+    <string name="mission_field_radius">Radio de la geovalla (m)</string>
+    <string name="mission_refused_name">Escribe un nombre de 1 a %1$d caracteres</string>
+    <string name="mission_refused_radius">Más de 0, hasta %1$d m y %2$d decimales</string>
+    <string name="mission_not_saved">Sin guardar</string>
 </resources>

@@ -98,6 +98,14 @@ object RouteEditing {
         else -> RouteEdit.Edited(copy(items = items + end.item), items.size)
     }
 
+    /** The route with its geofence at [metres] from home, or `null` outside REQ-055's limits, NaN included. */
+    fun Route.withGeofenceRadius(metres: Double): Route? =
+        if (metres > 0.0 && metres <= RouteLimits.MAX_GEOFENCE_RADIUS_METRES) {
+            copy(geofenceRadiusMetres = metres)
+        } else {
+            null
+        }
+
     /** The end the route has, `null` if its last item is not one. */
     val Route.end: RouteEnd? get() = RouteEnd.entries.firstOrNull { it.item == items.lastOrNull() }
 

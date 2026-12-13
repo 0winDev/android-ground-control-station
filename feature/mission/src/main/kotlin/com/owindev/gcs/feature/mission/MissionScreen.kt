@@ -58,7 +58,7 @@ fun MissionScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     MissionContent(
         state = state,
-        typed = { viewModel.typed },
+        typed = Typed(item = { viewModel.typed }, settings = { viewModel.settings.typed }),
         actions = MissionActions(
             onBack = onBack,
             onDelete = viewModel::onDeleteSelected,
@@ -73,6 +73,12 @@ fun MissionScreen(
                 onHemisphere = viewModel::onHemisphereChosen,
                 onApply = viewModel::onApplyTyped,
             ),
+            settings = SettingsActions(
+                onToggle = viewModel.settings::onToggle,
+                onTyping = viewModel.settings::onTyping,
+                onApply = viewModel.settings::onApply,
+                onSave = viewModel.settings::onSave,
+            ),
         ),
         map = map,
         modifier = modifier,
@@ -85,6 +91,7 @@ internal class MissionActions(
     val onEnd: (RouteEnd) -> Unit,
     val map: RouteMapActions,
     val typing: TypingActions,
+    val settings: SettingsActions,
 )
 
 internal class TypingActions(
@@ -96,7 +103,7 @@ internal class TypingActions(
 @Composable
 internal fun MissionContent(
     state: MissionUiState,
-    typed: () -> TypedItem,
+    typed: Typed,
     actions: MissionActions,
     map: @Composable (RouteMapState, RouteMapActions) -> Unit,
     modifier: Modifier = Modifier,
@@ -124,7 +131,7 @@ internal fun MissionContent(
                         ) {
                             // On a phone on its side the keyboard leaves room for the field alone.
                             if (!(short && typing)) {
-                                Header(state, actions)
+                                Header(state, typed, actions)
                                 Notes(state)
                             }
                             RouteItemList(state, typed, actions, modifier = Modifier.weight(1f))
@@ -135,7 +142,7 @@ internal fun MissionContent(
                         modifier = Modifier.padding(all = GcsTheme.spacing.screen),
                         verticalArrangement = Arrangement.spacedBy(GcsTheme.spacing.content),
                     ) {
-                        Header(state, actions)
+                        Header(state, typed, actions)
                         Notes(state)
                         MapAbovePanel(
                             typing = typing,
@@ -193,7 +200,7 @@ private const val MAP_SHARE = 0.565f
 
 /** Delete stays in one place, away from the rows: in the selected row, a second tap there could delete a waypoint. */
 @Composable
-private fun Header(state: MissionUiState, actions: MissionActions) {
+private fun Header(state: MissionUiState, typed: Typed, actions: MissionActions) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(GcsTheme.spacing.content),
         verticalAlignment = Alignment.CenterVertically,
@@ -214,6 +221,8 @@ private fun Header(state: MissionUiState, actions: MissionActions) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            // The settings' row says it too, but scrolls away with the list.
+            if (state.unsaved || typed.unapplied) Note(stringResource(R.string.mission_not_saved))
         }
         val deleteDescription = stringResource(R.string.mission_delete_description)
         OutlinedButton(
