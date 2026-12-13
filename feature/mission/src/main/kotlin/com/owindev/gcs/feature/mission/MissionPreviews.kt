@@ -51,7 +51,13 @@ private fun MissionPreview() {
                     onHemisphere = { _, _ -> },
                     onApply = {},
                 ),
-                settings = SettingsActions(onToggle = {}, onTyping = { _, _ -> }, onApply = {}, onSave = {}),
+                settings = SettingsActions(
+                    onToggle = {},
+                    onTyping = { _, _ -> },
+                    onApply = {},
+                    onSave = {},
+                    onRoutes = {},
+                ),
             ),
             map = { _, _ ->
                 Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant))

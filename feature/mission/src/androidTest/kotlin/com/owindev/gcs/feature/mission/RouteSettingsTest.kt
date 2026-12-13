@@ -46,6 +46,7 @@ class RouteSettingsTest {
     private var settings by mutableStateOf<TypedSettings?>(null)
     private val applied = mutableListOf<TypedSettings?>()
     private var saves = 0
+    private var lists = 0
 
     @Test
     fun `GIVEN_a_name_and_a_radius_typed_WHEN_Done_is_pressed_THEN_both_are_applied`() {
@@ -148,9 +149,20 @@ class RouteSettingsTest {
         settings = TypedSettings()
         show()
 
-        val result = listOf("SAVE", "APPLY").filter { button(it).getUnclippedBoundsInRoot().height < 48.dp }
+        val result = listOf("SAVE", "ROUTES", "APPLY").filter { button(it).getUnclippedBoundsInRoot().height < 48.dp }
 
         result shouldBeEqualTo emptyList()
+    }
+
+    @Test
+    fun `GIVEN_a_text_not_applied_WHEN_routes_is_tapped_THEN_the_list_opens`() {
+        settings = TypedSettings(radius = "300")
+        show()
+
+        button("ROUTES").assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
+        val result = lists
+
+        result shouldBeEqualTo 1
     }
 
     private fun show() {
@@ -166,6 +178,7 @@ class RouteSettingsTest {
                                 onTyping = { field, text -> settings = settings?.with(field, text) },
                                 onApply = { applied += settings },
                                 onSave = { saves += 1 },
+                                onRoutes = { lists += 1 },
                             ),
                         )
                     }

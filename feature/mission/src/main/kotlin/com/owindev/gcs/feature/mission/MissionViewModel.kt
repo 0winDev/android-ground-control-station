@@ -44,7 +44,17 @@ class MissionViewModel @Inject constructor(private val draft: RouteDraft, teleme
         draft = draft,
         scope = viewModelScope,
         itemUnapplied = { typed.unapplied },
-        onOpen = { update { it.copy(selected = null) } },
+        onOpen = { update(covered = true) { it.copy(selected = null) } },
+    )
+
+    internal val savedRoutes = SavedRoutesEditor(
+        draft = draft,
+        scope = viewModelScope,
+        unapplied = { settings.unapplied },
+        onReplaced = {
+            typed = TypedItem()
+            settings.close()
+        },
     )
 
     init {
@@ -103,8 +113,12 @@ class MissionViewModel @Inject constructor(private val draft: RouteDraft, teleme
         }
     }
 
-    /** What was typed and not applied goes with the item it was typed for, or the settings when an item opens. */
-    private fun update(change: (MissionUiState) -> MissionUiState) {
+    /**
+     * What was typed and not applied goes with the item it was typed for, or the settings when an item opens. Nothing
+     * changes while the list of routes covers the editor, unless [covered] allows it.
+     */
+    private fun update(covered: Boolean = false, change: (MissionUiState) -> MissionUiState) {
+        if (savedRoutes.covers && !covered) return
         val current = editor.value
         val changed = change(current)
         if (changed.selected == current.selected) {

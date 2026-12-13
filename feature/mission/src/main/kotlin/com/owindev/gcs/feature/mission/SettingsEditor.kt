@@ -21,6 +21,9 @@ internal class SettingsEditor(
     var typed by mutableStateOf<TypedSettings?>(null)
         private set
 
+    /** Whether something typed, here or for an item, waits. */
+    val unapplied: Boolean get() = itemUnapplied() || typed?.unapplied == true
+
     /** Opens the settings, or closes them without what was not applied. */
     fun onToggle() {
         if (typed == null) open(TypedSettings()) else close()
@@ -53,7 +56,7 @@ internal class SettingsEditor(
      * on the screen's state, which can lag behind an Apply.
      */
     fun onSave() {
-        if (itemUnapplied() || typed?.unapplied == true) return
+        if (unapplied) return
         val name = draft.state.value.name
         if (name == null) {
             open(TypedSettings(refused = setOf(SettingField.NAME)))
