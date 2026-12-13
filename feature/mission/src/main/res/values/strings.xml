@@ -45,4 +45,17 @@
     <string name="mission_refused_altitude">From %1$d to %2$d m, up to %3$d decimals</string>
     <string name="mission_refused_hold">Whole seconds, digits only, up to %1$d</string>
     <string name="mission_refused_degrees">No sign, up to %1$d° and %2$d decimals</string>
+    <string name="mission_unnamed">Unnamed route</string>
+    <string name="mission_geofence">Geofence %1$s m</string>
+    <string name="mission_save">Save</string>
+    <string name="mission_save_description">Save the route on this device</string>
+    <string name="mission_saved">Saved</string>
+    <string name="mission_unsaved">Unsaved changes</string>
+    <string name="mission_unapplied">Typed, not applied</string>
+    <string name="mission_save_failed">Not saved: the storage failed</string>
+    <string name="mission_field_name">Name</string>
+    <string name="mission_field_radius">Geofence radius (m)</string>
+    <string name="mission_refused_name">Type a name of 1 to %1$d characters</string>
+    <string name="mission_refused_radius">More than 0, up to %1$d m and %2$d decimals</string>
+    <string name="mission_not_saved">Not saved</string>
 </resources>

@@ -40,7 +40,7 @@ private fun MissionPreview() {
                 home = Home(latitude = -35.3632621, longitude = 149.1652374, altitudeMsl = 584.0),
                 selected = 1,
             ),
-            typed = { TypedItem() },
+            typed = Typed(item = { TypedItem() }, settings = { null }),
             actions = MissionActions(
                 onBack = {},
                 onDelete = {},
@@ -51,6 +51,7 @@ private fun MissionPreview() {
                     onHemisphere = { _, _ -> },
                     onApply = {},
                 ),
+                settings = SettingsActions(onToggle = {}, onTyping = { _, _ -> }, onApply = {}, onSave = {}),
             ),
             map = { _, _ ->
                 Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant))

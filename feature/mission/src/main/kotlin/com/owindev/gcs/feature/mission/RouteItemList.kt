@@ -33,15 +33,15 @@ import com.owindev.gcs.core.domain.route.RouteEnd
 import com.owindev.gcs.core.domain.route.RouteLimits
 
 /**
- * The route's items in order (REQ-061), each with its altitude above home and the length of the leg into it. A tap on
- * the take off or a waypoint selects it, which opens its values under its row; the end's row chooses RTL or land. The
- * selected row is scrolled into sight when the selection comes from the map, and the first field refused when what was
- * typed is: with its values open, a row can be taller than a phone's list.
+ * The route's settings and then its items in order (REQ-061), each with its altitude above home and the length of the
+ * leg into it. A tap on the take off or a waypoint selects it, which opens its values under its row; the end's row
+ * chooses RTL or land. The selected row is scrolled into sight when the selection comes from the map, and the first
+ * field refused when what was typed is: with its values open, a row can be taller than a phone's list.
  */
 @Composable
 internal fun RouteItemList(
     state: MissionUiState,
-    typed: () -> TypedItem,
+    typed: Typed,
     actions: MissionActions,
     modifier: Modifier = Modifier,
 ) {
@@ -53,7 +53,7 @@ internal fun RouteItemList(
         if (typing) return@LaunchedEffect
         // The row grows with its values, so it is judged once it is laid out with them.
         withFrameNanos { }
-        val selected = state.selected ?: return@LaunchedEffect
+        val selected = SETTINGS_ROWS + (state.selected ?: return@LaunchedEffect)
         when {
             state.refused.isEmpty() -> if (!listState.showsWhole(selected)) listState.animateScrollToItem(selected)
             !listState.shows(selected) -> listState.scrollToItem(selected)
@@ -64,6 +64,7 @@ internal fun RouteItemList(
         state = listState,
         verticalArrangement = Arrangement.spacedBy(GcsTheme.spacing.chip),
     ) {
+        item { RouteSettings(state, typed, actions.settings) }
         itemsIndexed(rows) { item, row ->
             when (row) {
                 is RouteRow.TakeOff -> SelectableRow(selected = item == state.selected, onClick = {
@@ -84,11 +85,14 @@ internal fun RouteItemList(
                 is RouteRow.End -> EndRow(chosen = row.end, onEnd = actions.onEnd)
             }
             if (item == state.selected) {
-                ItemDetails(item, state.route.items[item], typed(), state.refused, actions.typing)
+                ItemDetails(item, state.route.items[item], typed.item(), state.refused, actions.typing)
             }
         }
     }
 }
+
+/** The rows above the route's first item. */
+private const val SETTINGS_ROWS = 1
 
 private fun LazyListState.shows(item: Int): Boolean = layoutInfo.visibleItemsInfo.any { it.index == item }
 

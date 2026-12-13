@@ -40,6 +40,13 @@ class MissionViewModel @Inject constructor(private val draft: RouteDraft, teleme
     internal var typed by mutableStateOf(TypedItem())
         private set
 
+    internal val settings = SettingsEditor(
+        draft = draft,
+        scope = viewModelScope,
+        itemUnapplied = { typed.unapplied },
+        onOpen = { update { it.copy(selected = null) } },
+    )
+
     init {
         // The refused texts went with the last screen.
         editor.update { it.copy(refused = emptySet()) }
@@ -96,7 +103,7 @@ class MissionViewModel @Inject constructor(private val draft: RouteDraft, teleme
         }
     }
 
-    /** What was typed and not applied goes with the item it was typed for. */
+    /** What was typed and not applied goes with the item it was typed for, or the settings when an item opens. */
     private fun update(change: (MissionUiState) -> MissionUiState) {
         val current = editor.value
         val changed = change(current)
@@ -104,6 +111,7 @@ class MissionViewModel @Inject constructor(private val draft: RouteDraft, teleme
             editor.value = changed
         } else {
             typed = TypedItem()
+            if (changed.selected != null) settings.close()
             editor.value = changed.copy(refused = emptySet())
         }
     }
