@@ -2,6 +2,7 @@ package com.owindev.gcs.core.domain.route
 
 import com.owindev.gcs.core.domain.route.RouteEditing.end
 import com.owindev.gcs.core.domain.route.RouteEditing.withEnd
+import com.owindev.gcs.core.domain.route.RouteEditing.withGeofenceRadius
 import com.owindev.gcs.core.domain.route.RouteEditing.withWaypointAdded
 import com.owindev.gcs.core.domain.route.RouteEditing.withWaypointDeleted
 import com.owindev.gcs.core.domain.route.RouteEditing.withWaypointMoved
@@ -220,6 +221,24 @@ class RouteEditingTest {
         route = route.copy(items = listOf(takeOff, waypoint()))
 
         val result = route.end
+
+        result shouldBeEqualTo null
+    }
+
+    @ParameterizedTest
+    @ValueSource(doubles = [0.01, 120.5, 500.0])
+    fun `GIVEN a route WHEN its geofence radius is within 500 m THEN only the radius changes`(metres: Double) {
+        val expected = Route(items = route.items, geofenceRadiusMetres = metres)
+
+        val result = route.withGeofenceRadius(metres)
+
+        result shouldBeEqualTo expected
+    }
+
+    @ParameterizedTest
+    @ValueSource(doubles = [0.0, -1.0, 500.01, Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY])
+    fun `GIVEN a route WHEN its geofence radius is not within 500 m THEN it is refused`(metres: Double) {
+        val result = route.withGeofenceRadius(metres)
 
         result shouldBeEqualTo null
     }
