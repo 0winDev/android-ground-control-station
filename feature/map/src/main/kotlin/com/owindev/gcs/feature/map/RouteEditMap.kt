@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -61,8 +62,9 @@ import org.maplibre.spatialk.geojson.Position
  * A route to edit on the map (REQ-061): home, the route's geofence circle around it (REQ-055), the legs from home
  * through each waypoint, and the waypoints, numbered in order. A tap on the map is [onTap] at that position, a
  * tap on a waypoint is [onSelect] with its index in the route's items, and a drag moves it under the finger through
- * [onMove]; a cancelled drag puts it back where it was. The camera centres once on home, or on the
- * first waypoint while home is unknown.
+ * [onMove]; a cancelled drag puts it back where it was. The camera centres on the first
+ * waypoint, or on home without one, once for each [session]: a saved route just opened may be far away. A drag never
+ * goes on into another session's route.
  */
 // Without @UiComposable the compiler infers MapLibre's own applier from the map content, and callers cannot use it.
 @Composable
@@ -71,6 +73,7 @@ fun RouteEditMap(
     route: Route,
     home: Home?,
     selected: Int?,
+    session: Int,
     onTap: (latitude: Double, longitude: Double) -> Unit,
     onSelect: (item: Int) -> Unit,
     onMove: (item: Int, latitude: Double, longitude: Double) -> Unit,
@@ -86,14 +89,14 @@ fun RouteEditMap(
         RouteLayers(route = route, home = home, legColor = legColor, geofenceColor = geofenceColor)
     }
     start.Follow(mapState)
-    val centre = home?.let { Position(longitude = it.longitude, latitude = it.latitude) }
-        ?: route.items.firstNotNullOfOrNull { (it as? RouteItem.Waypoint)?.toPosition() }
-    var centred by remember { mutableStateOf(false) }
-    LaunchedEffect(mapState, centre != null) {
-        if (centred || centre == null) return@LaunchedEffect
+    val centre = route.items.firstNotNullOfOrNull { (it as? RouteItem.Waypoint)?.toPosition() }
+        ?: home?.let { Position(longitude = it.longitude, latitude = it.latitude) }
+    var centred by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(mapState, centre != null, session) {
+        if (centred == session || centre == null) return@LaunchedEffect
         mapState.awaitViewport()
         mapState.animateCamera(CameraUpdate(center = centre, zoom = ROUTE_ZOOM))
-        centred = true
+        centred = session
     }
     val currentOnTap by rememberUpdatedState(onTap)
     val interactions = remember {
@@ -110,15 +113,20 @@ fun RouteEditMap(
     }
     val density = LocalDensity.current
     var mapInRoot by remember { mutableStateOf(Offset.Zero) }
-    var dragged by remember { mutableStateOf<Pair<Int, Position>?>(null) }
+    var dragged by remember(session) { mutableStateOf<Pair<Int, Position>?>(null) }
+    // A marker removed in mid drag still cancels it, after the next route is in place.
+    val currentSession by rememberUpdatedState(session)
+    val move = { item: Int, to: Position ->
+        if (session == currentSession) onMove(item, to.latitude, to.longitude)
+    }
     val drag = WaypointDrag(
         onStart = { item, from -> dragged = item to from },
         onTo = { item, fingerInRoot ->
             mapState.positionFromScreenLocation(onMap(fingerInRoot, mapInRoot, density.density))
-                ?.let { onMove(item, it.latitude, it.longitude) }
+                ?.let { move(item, it) }
         },
         onCancel = {
-            dragged?.let { (item, from) -> onMove(item, from.latitude, from.longitude) }
+            dragged?.let { (item, from) -> move(item, from) }
             dragged = null
         },
         onEnd = { dragged = null },
@@ -135,14 +143,16 @@ fun RouteEditMap(
             route.items.forEachIndexed { item, routeItem ->
                 if (routeItem !is RouteItem.Waypoint) return@forEachIndexed
                 number += 1
-                WaypointMarker(
-                    number = number,
-                    altitudeMetres = routeItem.altitudeMetres,
-                    selected = item == selected,
-                    onClick = { onSelect(item) },
-                    drag = drag.of(item, routeItem.toPosition()),
-                    modifier = Modifier.placedAt(routeItem.toPosition()),
-                )
+                key(session, item) {
+                    WaypointMarker(
+                        number = number,
+                        altitudeMetres = routeItem.altitudeMetres,
+                        selected = item == selected,
+                        onClick = { onSelect(item) },
+                        drag = drag.of(item, routeItem.toPosition()),
+                        modifier = Modifier.placedAt(routeItem.toPosition()),
+                    )
+                }
             }
             MapControls(
                 mapState = mapState,

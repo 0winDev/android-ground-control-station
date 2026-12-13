@@ -60,4 +60,22 @@
     <string name="mission_refused_name">Escribe un nombre de 1 a %1$d caracteres</string>
     <string name="mission_refused_radius">Más de 0, hasta %1$d m y %2$d decimales</string>
     <string name="mission_not_saved">Sin guardar</string>
+    <string name="mission_routes">Rutas</string>
+    <string name="mission_routes_description">Abrir, empezar o borrar una ruta guardada</string>
+    <string name="mission_routes_title">Rutas guardadas</string>
+    <string name="mission_routes_new">Ruta nueva</string>
+    <string name="mission_routes_close">Cerrar</string>
+    <string name="mission_routes_empty">Aún no hay rutas guardadas</string>
+    <string name="mission_routes_in_editor">En el editor</string>
+    <string name="mission_routes_delete_description">Borrar %1$s</string>
+    <string name="mission_routes_unreadable">Falló el almacenamiento: no se pueden leer las rutas guardadas. Cierra esta lista y ábrela para reintentar</string>
+    <string name="mission_routes_not_opened">No se pudo abrir la ruta</string>
+    <string name="mission_routes_not_deleted">No borrada: falló el almacenamiento</string>
+    <string name="mission_discard_title">¿Descartar los cambios?</string>
+    <string name="mission_discard_body">La ruta del editor tiene cambios sin guardar. Se perderán.</string>
+    <string name="mission_discard_confirm">Descartar</string>
+    <string name="mission_delete_route_title">¿Borrar la ruta?</string>
+    <string name="mission_delete_route_body">«%1$s» se borrará de este dispositivo. No se puede deshacer.</string>
+    <string name="mission_delete_route_in_editor">Sigue en el editor, sin guardar.</string>
+    <string name="mission_question_cancel">Cancelar</string>
 </resources>

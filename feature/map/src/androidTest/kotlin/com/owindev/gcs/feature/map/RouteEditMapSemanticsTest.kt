@@ -69,6 +69,7 @@ class RouteEditMapSemanticsTest {
                         route = ROUTE,
                         home = HOME,
                         selected = selected,
+                        session = 0,
                         onTap = { _, _ -> },
                         onSelect = { selectedItems += it },
                         onMove = { _, _, _ -> },

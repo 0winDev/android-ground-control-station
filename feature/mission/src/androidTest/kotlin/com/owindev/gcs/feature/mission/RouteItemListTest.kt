@@ -170,8 +170,13 @@ class RouteItemListTest {
                                 onHemisphere = { _, _ -> },
                                 onApply = {},
                             ),
-                            settings = SettingsActions(onToggle = {
-                            }, onTyping = { _, _ -> }, onApply = {}, onSave = {}),
+                            settings = SettingsActions(
+                                onToggle = {},
+                                onTyping = { _, _ -> },
+                                onApply = {},
+                                onSave = {},
+                                onRoutes = {},
+                            ),
                         ),
                         modifier = Modifier.testTag(LIST).size(width = 320.dp, height = 600.dp),
                     )

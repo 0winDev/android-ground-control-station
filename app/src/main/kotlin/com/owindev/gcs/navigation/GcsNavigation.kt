@@ -81,6 +81,7 @@ internal fun GcsNavigation(
                                 route = map.route,
                                 home = map.home,
                                 selected = map.selected,
+                                session = map.session,
                                 onTap = actions.onTap,
                                 onSelect = actions.onSelect,
                                 onMove = actions.onMove,

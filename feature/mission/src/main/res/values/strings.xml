@@ -58,4 +58,22 @@
     <string name="mission_refused_name">Type a name of 1 to %1$d characters</string>
     <string name="mission_refused_radius">More than 0, up to %1$d m and %2$d decimals</string>
     <string name="mission_not_saved">Not saved</string>
+    <string name="mission_routes">Routes</string>
+    <string name="mission_routes_description">Open, start or delete a saved route</string>
+    <string name="mission_routes_title">Saved routes</string>
+    <string name="mission_routes_new">New route</string>
+    <string name="mission_routes_close">Close</string>
+    <string name="mission_routes_empty">No saved routes yet</string>
+    <string name="mission_routes_in_editor">In the editor</string>
+    <string name="mission_routes_delete_description">Delete %1$s</string>
+    <string name="mission_routes_unreadable">The storage failed: the saved routes cannot be read. Close this list and open it to try again</string>
+    <string name="mission_routes_not_opened">The route could not be opened</string>
+    <string name="mission_routes_not_deleted">Not deleted: the storage failed</string>
+    <string name="mission_discard_title">Discard the changes?</string>
+    <string name="mission_discard_body">The route in the editor has changes that are not saved. They will be lost.</string>
+    <string name="mission_discard_confirm">Discard</string>
+    <string name="mission_delete_route_title">Delete the route?</string>
+    <string name="mission_delete_route_body">“%1$s” will be deleted from this device. This cannot be undone.</string>
+    <string name="mission_delete_route_in_editor">It stays in the editor, not saved.</string>
+    <string name="mission_question_cancel">Cancel</string>
 </resources>

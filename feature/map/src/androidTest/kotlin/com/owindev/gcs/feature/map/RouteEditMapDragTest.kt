@@ -8,6 +8,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import com.owindev.gcs.core.designsystem.theme.GcsTheme
 import com.owindev.gcs.core.domain.route.Route
@@ -28,6 +29,7 @@ class RouteEditMapDragTest {
     val compose: ComposeContentTestRule = createComposeRule()
 
     private var route by mutableStateOf(ROUTE)
+    private var session by mutableStateOf(0)
     private val taps = mutableListOf<Pair<Double, Double>>()
 
     @Test
@@ -117,6 +119,42 @@ class RouteEditMapDragTest {
         result shouldBeEqualTo before
     }
 
+    @Test
+    fun `GIVEN_the_camera_on_home_WHEN_a_route_far_away_is_opened_THEN_its_first_waypoint_is_centred`() {
+        showRoute()
+
+        route = ROUTE.copy(items = ROUTE.items.take(WAYPOINT_ITEM) + FAR + ROUTE.items.takeLast(1))
+        session += 1
+        compose.mainClock.advanceTimeBy(CAMERA_SETTLE_MS)
+        compose.awaitMarkersPlaced(WAYPOINT)
+        val result = markerCentreX()
+
+        val centre = compose.onRoot().fetchSemanticsNode().boundsInRoot.center.x
+        result shouldBeInRange (centre - TOLERANCE_PX)..(centre + TOLERANCE_PX)
+    }
+
+    @Test
+    fun `GIVEN_a_waypoint_held_WHEN_another_route_is_opened_THEN_the_drag_does_not_move_its_waypoint`() {
+        showRoute()
+        marker().performTouchInput {
+            down(center)
+            repeat(STEPS) { moveBy(Offset(STEP_PX, 0f)) }
+        }
+
+        val other = ROUTE.copy(items = ROUTE.items.take(WAYPOINT_ITEM) + NORTH + ROUTE.items.takeLast(1))
+        route = other
+        session += 1
+        compose.waitForIdle()
+        compose.onRoot().performTouchInput {
+            repeat(STEPS) { moveBy(Offset(STEP_PX, 0f)) }
+            cancel()
+        }
+        compose.waitForIdle()
+        val result = route
+
+        result shouldBeEqualTo other
+    }
+
     private fun showRoute(home: Home? = HOME) {
         compose.setContent {
             GcsTheme {
@@ -124,6 +162,7 @@ class RouteEditMapDragTest {
                     route = route,
                     home = home,
                     selected = null,
+                    session = session,
                     onTap = { latitude, longitude -> taps += latitude to longitude },
                     onSelect = {},
                     onMove = { item, latitude, longitude ->
@@ -162,6 +201,7 @@ class RouteEditMapDragTest {
             altitudeMetres = 30.0,
             holdSeconds = 0.0,
         )
+        val FAR = RouteItem.Waypoint(latitude = 40.0, longitude = -3.0, altitudeMetres = 30.0, holdSeconds = 0.0)
         val ROUTE = Route(
             items = listOf(
                 RouteItem.TakeOff(altitudeMetres = 10.0),

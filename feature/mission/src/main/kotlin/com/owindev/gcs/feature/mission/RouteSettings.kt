@@ -1,12 +1,15 @@
 package com.owindev.gcs.feature.mission
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +46,7 @@ internal class SettingsActions(
     val onTyping: (SettingField, text: String) -> Unit,
     val onApply: () -> Unit,
     val onSave: () -> Unit,
+    val onRoutes: () -> Unit,
 )
 
 /**
@@ -58,18 +62,39 @@ internal fun RouteSettings(state: MissionUiState, typed: Typed, actions: Setting
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Summary(state, unapplied = typed.unapplied, onClick = actions.onToggle, modifier = Modifier.weight(1f))
-            val description = stringResource(R.string.mission_save_description)
-            OutlinedButton(
-                onClick = actions.onSave,
-                enabled = state.unsaved && !typed.unapplied,
-                modifier = Modifier
-                    .heightIn(min = GcsTheme.sizes.button)
-                    .semantics { contentDescription = description },
+            Column(
+                modifier = Modifier.width(IntrinsicSize.Max),
+                verticalArrangement = Arrangement.spacedBy(GcsTheme.spacing.chip),
             ) {
-                Text(text = stringResource(R.string.mission_save).uppercase())
+                Action(
+                    label = R.string.mission_save,
+                    description = R.string.mission_save_description,
+                    onClick = actions.onSave,
+                    enabled = state.unsaved && !typed.unapplied,
+                )
+                Action(
+                    label = R.string.mission_routes,
+                    description = R.string.mission_routes_description,
+                    onClick = actions.onRoutes,
+                )
             }
         }
         if (settings != null) SettingsFields(state, settings, actions)
+    }
+}
+
+@Composable
+private fun Action(@StringRes label: Int, @StringRes description: Int, onClick: () -> Unit, enabled: Boolean = true) {
+    val spoken = stringResource(description)
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = GcsTheme.sizes.button)
+            .semantics { contentDescription = spoken },
+    ) {
+        Text(text = stringResource(label).uppercase())
     }
 }
 

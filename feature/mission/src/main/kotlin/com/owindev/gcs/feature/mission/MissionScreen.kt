@@ -78,11 +78,25 @@ fun MissionScreen(
                 onTyping = viewModel.settings::onTyping,
                 onApply = viewModel.settings::onApply,
                 onSave = viewModel.settings::onSave,
+                onRoutes = viewModel.savedRoutes::onShow,
             ),
         ),
         map = map,
         modifier = modifier,
     )
+    val savedRoutes by viewModel.savedRoutes.state.collectAsStateWithLifecycle()
+    savedRoutes?.let {
+        SavedRoutesDialog(
+            state = it,
+            inEditor = state.saved?.id,
+            actions = SavedRoutesActions(
+                onAction = viewModel.savedRoutes::onAction,
+                onConfirm = viewModel.savedRoutes::onConfirm,
+                onCancel = viewModel.savedRoutes::onCancel,
+                onClose = viewModel.savedRoutes::onClose,
+            ),
+        )
+    }
 }
 
 internal class MissionActions(
@@ -116,7 +130,7 @@ internal fun MissionContent(
             Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 val mapBox: @Composable (Modifier) -> Unit = { boxModifier ->
                     Box(modifier = boxModifier) {
-                        map(RouteMapState(state.route, state.home, state.selected), actions.map)
+                        map(RouteMapState(state.route, state.home, state.selected, state.session), actions.map)
                     }
                 }
                 if (beside) {
