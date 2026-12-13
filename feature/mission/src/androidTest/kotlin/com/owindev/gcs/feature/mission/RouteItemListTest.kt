@@ -88,7 +88,7 @@ class RouteItemListTest {
     @Test
     fun `GIVEN_the_selected_row_out_of_sight_WHEN_what_was_typed_is_refused_THEN_its_limits_come_into_sight`() {
         show()
-        compose.onNodeWithTag(LIST).performScrollToIndex(LAST_WAYPOINT)
+        compose.onNodeWithTag(LIST).performScrollToIndex(LAST_WAYPOINT + 1)
 
         state = state.copy(refused = setOf(ItemField.ALTITUDE))
         compose.waitForIdle()
@@ -104,7 +104,7 @@ class RouteItemListTest {
         typed = TypedItem(altitude = "77")
         // Done takes the focus away: a focused row is kept, however far the list scrolls.
         altitude().performImeAction()
-        compose.onNodeWithTag(LIST).performScrollToIndex(LAST_WAYPOINT)
+        compose.onNodeWithTag(LIST).performScrollToIndex(LAST_WAYPOINT + 1)
         compose.waitForIdle()
 
         typed = TypedItem()
@@ -155,7 +155,7 @@ class RouteItemListTest {
                 GcsTheme {
                     RouteItemList(
                         state = state,
-                        typed = { typed },
+                        typed = Typed(item = { typed }, settings = { null }),
                         actions = MissionActions(
                             onBack = {},
                             onDelete = {},
@@ -170,6 +170,8 @@ class RouteItemListTest {
                                 onHemisphere = { _, _ -> },
                                 onApply = {},
                             ),
+                            settings = SettingsActions(onToggle = {
+                            }, onTyping = { _, _ -> }, onApply = {}, onSave = {}),
                         ),
                         modifier = Modifier.testTag(LIST).size(width = 320.dp, height = 600.dp),
                     )

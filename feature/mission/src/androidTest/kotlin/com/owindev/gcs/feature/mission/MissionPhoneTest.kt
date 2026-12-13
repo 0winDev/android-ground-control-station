@@ -29,6 +29,9 @@ import androidx.compose.ui.unit.dp
 import com.owindev.gcs.core.designsystem.theme.GcsTheme
 import com.owindev.gcs.core.domain.route.Route
 import com.owindev.gcs.core.domain.route.RouteItem
+import com.owindev.gcs.core.domain.route.saved.RouteId
+import com.owindev.gcs.core.domain.route.saved.RouteName
+import com.owindev.gcs.core.domain.route.saved.SavedRoute
 import kotlin.math.roundToInt
 import org.amshove.kluent.shouldBeEqualTo
 import org.amshove.kluent.shouldBeGreaterThan
@@ -47,6 +50,8 @@ class MissionPhoneTest {
 
     private var shownSize by mutableStateOf(Upright)
     private var typed by mutableStateOf(TypedItem())
+    private var settings by mutableStateOf<TypedSettings?>(null)
+    private var saved by mutableStateOf<SavedRoute?>(null)
     private var refusedFields by mutableStateOf(emptySet<ItemField>())
 
     @Test
@@ -126,6 +131,50 @@ class MissionPhoneTest {
     }
 
     @Test
+    fun `GIVEN_the_settings_refused_in_Spanish_on_an_upright_phone_WHEN_shown_THEN_every_text_fits`() {
+        settings = TypedSettings(refused = SettingField.entries.toSet())
+        show(Upright, selected = null)
+
+        val result = textsCut()
+
+        result shouldBeEqualTo emptyList()
+    }
+
+    @Test
+    fun `GIVEN_a_refused_setting_on_either_phone_WHEN_shown_THEN_its_limits_are_whole_in_sight`() {
+        show(Upright, selected = null)
+
+        val result = listOf(Upright, OnItsSide).flatMap { size ->
+            shownSize = size
+            SETTING_LIMITS.filterNot { (field, limits) -> settingWholeInSight(field, limits) }.values
+        }
+
+        result shouldBeEqualTo emptyList()
+    }
+
+    @Test
+    fun `GIVEN_a_saved_route_WHEN_a_text_is_typed_THEN_the_header_says_it_is_not_saved`() {
+        saved = SavedRoute(RouteId(1), LONGEST_NAME, fullRoute())
+        show(Upright)
+        compose.onNodeWithText(NOT_SAVED).assertDoesNotExist()
+
+        typed = TypedItem(altitude = "77")
+        compose.waitForIdle()
+        val result = compose.onNodeWithText(NOT_SAVED)
+
+        result.assertExists()
+    }
+
+    @Test
+    fun `GIVEN_a_route_never_saved_WHEN_shown_THEN_the_header_says_it_is_not_saved`() {
+        show(Upright)
+
+        val result = compose.onNodeWithText(NOT_SAVED)
+
+        result.assertExists()
+    }
+
+    @Test
     fun `GIVEN_an_altitude_typed_on_an_upright_phone_WHEN_it_is_turned_THEN_the_text_stays`() {
         typed = TypedItem(altitude = "77")
         show(Upright)
@@ -137,7 +186,7 @@ class MissionPhoneTest {
         result.assertExists()
     }
 
-    private fun show(size: DpSize, refused: Set<ItemField> = emptySet()) {
+    private fun show(size: DpSize, refused: Set<ItemField> = emptySet(), selected: Int? = WAYPOINTS) {
         shownSize = size
         refusedFields = refused
         compose.setContent {
@@ -150,11 +199,14 @@ class MissionPhoneTest {
                         state = MissionUiState(
                             route = fullRoute(),
                             home = null,
-                            selected = WAYPOINTS,
+                            selected = selected,
                             full = true,
                             refused = refusedFields,
+                            name = LONGEST_NAME,
+                            saved = saved,
+                            saveFailed = true,
                         ),
-                        typed = { typed },
+                        typed = Typed(item = { typed }, settings = { settings }),
                         actions = MissionActions(
                             onBack = {},
                             onDelete = {},
@@ -165,6 +217,8 @@ class MissionPhoneTest {
                                 onHemisphere = { _, _ -> },
                                 onApply = {},
                             ),
+                            settings = SettingsActions(onToggle = {
+                            }, onTyping = { _, _ -> }, onApply = {}, onSave = {}),
                         ),
                         map = { _, _ -> Box(modifier = Modifier.fillMaxSize().testTag(MAP)) },
                     )
@@ -179,6 +233,15 @@ class MissionPhoneTest {
         refusedFields = emptySet()
         compose.waitForIdle()
         refusedFields = setOf(field)
+        compose.waitForIdle()
+        return wholeInSight(limits)
+    }
+
+    /** Refuses [field] alone. */
+    private fun settingWholeInSight(field: SettingField, limits: String): Boolean {
+        settings = null
+        compose.waitForIdle()
+        settings = TypedSettings(refused = setOf(field))
         compose.waitForIdle()
         return wholeInSight(limits)
     }
@@ -240,6 +303,7 @@ class MissionPhoneTest {
     private companion object {
         const val SPANISH = "es"
         const val MAP = "map"
+        const val NOT_SAVED = "Sin guardar"
         const val WAYPOINTS = 158
         const val LONGEST_ALTITUDE = 119.95
         const val STEP_DEGREES = 0.0001
@@ -255,6 +319,12 @@ class MissionPhoneTest {
             ItemField.LATITUDE to "Sin signo, hasta 90° y 7 decimales",
             ItemField.LONGITUDE to "Sin signo, hasta 180° y 7 decimales",
         )
+        val SETTING_LIMITS = mapOf(
+            SettingField.NAME to "Escribe un nombre de 1 a 64 caracteres",
+            SettingField.RADIUS to "Más de 0, hasta 500 m y 2 decimales",
+        )
+        val LONGEST_NAME =
+            checkNotNull(RouteName.of("Inspección de la línea eléctrica del valle norte, tramo segundo"))
         val HasText = SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult)
     }
 }
