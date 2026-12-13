@@ -71,6 +71,32 @@ class MissionUploadRunnerTest {
         }
 
     @Test
+    fun `GIVEN an item refused WHEN uploaded THEN each state is told as it is entered, but not the end`() =
+        scope.runTest {
+            val states = mutableListOf<MissionUploadMachine.State>()
+            val vehicle = answering { message ->
+                when (message) {
+                    is MissionCount -> listOf(request(seq = 0))
+                    is MissionItemInt -> listOf(if (message.seq < 1) request(message.seq + 1) else ack(ERROR))
+                    else -> emptyList()
+                }
+            }
+
+            val deferred = async(start = CoroutineStart.UNDISPATCHED) { runner.run(plan, vehicle, inputs, states::add) }
+            deferred.await()
+
+            states shouldBeEqualTo listOf(
+                MissionUploadMachine.State.SendingCount(attempt = 1),
+                MissionUploadMachine.State.Transferring(highest = 0, sent = true),
+                MissionUploadMachine.State.Transferring(highest = 1, sent = true),
+                MissionUploadMachine.State.Clearing(
+                    attempt = 1,
+                    result = rejected(MissionResult.ERROR, partial(1..1)),
+                ),
+            )
+        }
+
+    @Test
     fun `GIVEN a silent vehicle WHEN uploaded THEN counts at 0, 1,5 and 3 s and no answer at 12 s`() = scope.runTest {
         val vehicle = answering { emptyList() }
 

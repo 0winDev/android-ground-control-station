@@ -20,7 +20,8 @@ class RouteVerdictTextTest {
 
     @Test
     fun `GIVEN a start refused for an item outside the geofence WHEN shown THEN names it as the vehicle numbers it`() {
-        val result = CommandResult.NotSent(NotSentReason.RouteNotValidNow(invalid(RouteViolation.OutsideGeofence(3))))
+        val verdict = invalid(RouteViolation.OutsideGeofence(3, distanceMetres = 567.0))
+        val result = CommandResult.NotSent(NotSentReason.RouteNotValidNow(verdict))
 
         val message = messageOf(VehicleCommand.START_ROUTE, result, otherPending = false)
 
@@ -41,7 +42,7 @@ class RouteVerdictTextTest {
     fun `GIVEN three violations WHEN shown THEN names the first and counts the other two`() {
         val verdict = invalid(
             RouteViolation.LegOutsideGeofence(from = null, to = 0),
-            RouteViolation.OutsideGeofence(0),
+            RouteViolation.OutsideGeofence(0, distanceMetres = 567.0),
             RouteViolation.AltitudeOutOfRange(2),
         )
 

@@ -34,12 +34,13 @@ internal class MissionUploadRunner(private val timeSource: TimeSource.WithCompar
      * [inputs] holds only what came from the upload's vehicle and route, addressed to this GCS; the caller sends
      * [UploadInput.Stop] before closing it, since a closed one leaves the machine sending counts nobody answers. [send]
      * turns every transport failure into [UploadSend.Refused]: a throw, or a cancellation, ends the upload without a
-     * result.
+     * result. [onState] is told each state the upload enters but its end.
      */
     suspend fun run(
         plan: MissionUploadPlan,
         send: suspend (MavlinkMessage) -> UploadSend,
         inputs: ReceiveChannel<UploadInput>,
+        onState: (State) -> Unit = {},
     ): UploadResult {
         val machine = MissionUploadMachine(plan)
         val limit = timeSource.markNow() + uploadLimit(plan.count)
@@ -48,6 +49,7 @@ internal class MissionUploadRunner(private val timeSource: TimeSource.WithCompar
         while (true) {
             val state = step.state
             if (state is State.Ended) return state.result
+            onState(state)
             val refused = step.send?.let { send(it) } as? UploadSend.Refused
             if (refused != null) {
                 step = machine.onSendRefused(state, refused.reason)

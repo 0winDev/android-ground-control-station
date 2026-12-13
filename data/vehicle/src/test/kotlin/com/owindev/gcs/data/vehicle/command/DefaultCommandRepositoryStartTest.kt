@@ -4,6 +4,8 @@ import android.util.Log
 import com.owindev.gcs.core.domain.preflight.PreflightAcknowledgements
 import com.owindev.gcs.core.domain.route.Route
 import com.owindev.gcs.core.domain.route.RouteItem
+import com.owindev.gcs.core.domain.route.RouteVerdict
+import com.owindev.gcs.core.domain.route.RouteViolation
 import com.owindev.gcs.core.domain.route.readback.MissionRead
 import com.owindev.gcs.core.domain.route.readback.MissionReadRepository
 import com.owindev.gcs.core.domain.route.readback.UnknownReason
@@ -20,6 +22,7 @@ import com.owindev.gcs.core.domain.vehicle.command.TakeOffAltitudeRule
 import com.owindev.gcs.core.domain.vehicle.command.VehicleCommand
 import com.owindev.gcs.core.mavlink.MavlinkMessage.CommandAck
 import com.owindev.gcs.core.mavlink.MavlinkMessage.CommandLong
+import com.owindev.gcs.core.testing.verifyOnce
 import com.owindev.gcs.data.vehicle.link.DefaultUplinkRepository
 import com.owindev.gcs.data.vehicle.link.FIRST_SESSION
 import com.owindev.gcs.data.vehicle.link.GcsMessageSender
@@ -295,6 +298,24 @@ class DefaultCommandRepositoryStartTest {
 
             result shouldBeEqualTo CommandResult.NotSent(NotSentReason.NotAtFirstItem(seq = 3))
             sent.shouldBeEmpty()
+        }
+
+    @Test
+    fun `GIVEN a route no longer valid at the start WHEN it is refused THEN the log has no distance from home`() =
+        testScope.runTest {
+            val outside = RouteViolation.OutsideGeofence(item = 1, distanceMetres = 612.34)
+            gateRefusal = NotSentReason.RouteNotValidNow(
+                RouteVerdict.Invalid(listOf(outside, RouteViolation.LegOutsideGeofence(from = null, to = 1))),
+            )
+
+            repository.startRoute(KEY, ROUTE, ACKNOWLEDGEMENTS)
+
+            verifyOnce {
+                Log.w(
+                    "CommandRepository",
+                    "START_ROUTE to system 1: NotSent(RouteNotValidNow(OutsideGeofence, LegOutsideGeofence))",
+                )
+            }
         }
 
     @Test

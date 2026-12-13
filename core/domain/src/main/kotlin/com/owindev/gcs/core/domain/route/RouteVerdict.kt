@@ -59,7 +59,8 @@ sealed interface RouteViolation {
 
     data class HoldOutOfRange(val item: Int) : RouteViolation
 
-    data class OutsideGeofence(val item: Int) : RouteViolation
+    /** A waypoint [distanceMetres] from home, past the route's radius; `null` when its position is off the globe. */
+    data class OutsideGeofence(val item: Int, val distanceMetres: Double?) : RouteViolation
 
     /** The leg into waypoint [to] from waypoint [from], or from home when [from] is `null`. */
     data class LegOutsideGeofence(val from: Int?, val to: Int) : RouteViolation

@@ -2,6 +2,7 @@ package com.owindev.gcs.data.vehicle.mission
 
 import android.util.Log
 import com.owindev.gcs.core.domain.link.DataOrigin
+import com.owindev.gcs.core.domain.route.NotJudgedReason
 import com.owindev.gcs.core.domain.route.Route
 import com.owindev.gcs.core.domain.route.RouteItem
 import com.owindev.gcs.core.domain.route.RouteValidator
@@ -11,7 +12,9 @@ import com.owindev.gcs.core.domain.route.upload.MissionClear
 import com.owindev.gcs.core.domain.route.upload.MissionResult
 import com.owindev.gcs.core.domain.route.upload.OnBoardMission
 import com.owindev.gcs.core.domain.route.upload.UploadNotSentReason
+import com.owindev.gcs.core.domain.route.upload.UploadProgress
 import com.owindev.gcs.core.domain.route.upload.UploadResult
+import com.owindev.gcs.core.domain.route.upload.UploadState
 import com.owindev.gcs.core.domain.telemetry.Home
 import com.owindev.gcs.core.domain.telemetry.LandedRule
 import com.owindev.gcs.core.domain.telemetry.LandedState
@@ -55,12 +58,18 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.amshove.kluent.shouldBeEmpty
@@ -118,11 +127,16 @@ internal class DefaultRouteUploadRepositoryTest {
     private var admitted = true
     private var stranger: ReceivedMessage? = null
     private val ended = mutableListOf<Boolean>()
+    private var admissions = 0
+    private var stateAtRelease: UploadState? = null
     private val admission = object : UploadAdmission {
-        override fun admitUpload(): Any? = if (admitted) TOKEN else null
+        override fun admitsUpload(): Boolean = admitted
+
+        override fun admitUpload(): Any? = if (admitted) TOKEN.also { admissions++ } else null
 
         override fun uploadEnded(token: Any, clearUnanswered: Boolean) {
             ended += clearUnanswered
+            stateAtRelease = repository.state.value
         }
     }
     private var readWait = Duration.ZERO
@@ -163,15 +177,15 @@ internal class DefaultRouteUploadRepositoryTest {
         repository = DefaultRouteUploadRepository(
             keys = keys,
             vehicles = vehicleRepository,
-            telemetry = telemetryStore,
-            validator = validator,
+            preparer = UploadPreparer(keys, telemetryStore, validator),
             gates = UploadGates(keys, vehicleRepository, telemetryStore, LandedRule(), validator),
             sender = sender,
             session = session,
             admission = admission,
             reads = reads,
             runner = MissionUploadRunner(clock),
-            scope = testScope.backgroundScope,
+            // A supervisor, as the application's scope: an upload that breaks fails only its caller.
+            scope = testScope.backgroundScope + SupervisorJob(testScope.backgroundScope.coroutineContext[Job]),
         )
         testScope.vehicleStreams()
     }
@@ -529,6 +543,207 @@ internal class DefaultRouteUploadRepositoryTest {
             sent shouldBeEqualTo listOf<MavlinkMessage>(COUNT) + PLAN_ITEMS
         }
 
+    @Test
+    fun `GIVEN an upload WHEN the vehicle asks for each item THEN its progress counts them, then ends`() =
+        testScope.runTest {
+            val states = mutableListOf<UploadState?>()
+            backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { repository.state.toList(states) }
+            delay(1)
+
+            val result = repository.upload(KEY, ROUTE)
+
+            delay(1)
+            states shouldBeEqualTo listOf(
+                null,
+                running(UploadProgress.Starting),
+                running(UploadProgress.Item(number = 1, count = 3)),
+                running(UploadProgress.Item(number = 2, count = 3)),
+                running(UploadProgress.Item(number = 3, count = 3)),
+                UploadState.Ended(KEY, ROUTE, result),
+            )
+        }
+
+    @Test
+    fun `GIVEN an upload stopped in mid transfer WHEN it ends THEN it says stopping, then clearing`() =
+        testScope.runTest {
+            val progress = mutableListOf<UploadProgress>()
+            backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                repository.state.collect { state -> (state as? UploadState.Running)?.let { progress += it.progress } }
+            }
+            answer = { message ->
+                if (message is MissionItemInt && message.seq == 1) repository.stop()
+                vehicleUploads(message) ?: clearAccepted(message)
+            }
+
+            val result = repository.upload(KEY, ROUTE)
+
+            repository.state.value shouldBeEqualTo UploadState.Ended(KEY, ROUTE, result)
+            progress.takeLast(2) shouldBeEqualTo listOf(UploadProgress.Stopping, UploadProgress.Clearing)
+        }
+
+    @Test
+    fun `GIVEN the caller gone WHEN the upload ends THEN its result is kept, published before the link is freed`() =
+        testScope.runTest {
+            val caller = async(start = CoroutineStart.UNDISPATCHED) { repository.upload(KEY, ROUTE) }
+            caller.cancel()
+
+            delay(LONG_AFTER)
+
+            repository.state.value shouldBeEqualTo UploadState.Ended(KEY, ROUTE, UploadResult.Accepted)
+            stateAtRelease shouldBeEqualTo repository.state.value
+        }
+
+    @Test
+    fun `GIVEN an upload running WHEN another is refused THEN the running one still shows`() = testScope.runTest {
+        answer = { null }
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { repository.upload(KEY, ROUTE) }
+        admitted = false
+
+        val result = repository.upload(KEY, ROUTE)
+
+        result shouldBeEqualTo UploadResult.NotSent(UploadNotSentReason.Refused(NotSentReason.Busy))
+        repository.state.value shouldBeEqualTo running(UploadProgress.Starting)
+    }
+
+    @Test
+    fun `GIVEN a result WHEN the operator dismisses it THEN it is forgotten`() = testScope.runTest {
+        repository.upload(KEY, ROUTE)
+
+        repository.dismiss(repository.state.value as UploadState.Ended)
+
+        repository.state.value shouldBeEqualTo null
+    }
+
+    @Test
+    fun `GIVEN a newer upload running WHEN the operator dismisses the last result THEN the running one stays`() =
+        testScope.runTest {
+            repository.upload(KEY, ROUTE)
+            val last = repository.state.value as UploadState.Ended
+            answer = { null }
+            backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { repository.upload(KEY, ROUTE) }
+
+            repository.dismiss(last)
+
+            repository.state.value shouldBeEqualTo running(UploadProgress.Starting)
+        }
+
+    @Test
+    fun `GIVEN every gate open WHEN asked for a refusal THEN there is none, and nothing leaves`() = testScope.runTest {
+        val route = ROUTE
+
+        val result = repository.refusalNow(KEY, route)
+
+        result shouldBeEqualTo null
+        sent.shouldBeEmpty()
+        repository.state.value shouldBeEqualTo null
+        readNotices.shouldBeEmpty()
+        admissions shouldBeEqualTo 0
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("refusals")
+    fun `GIVEN one gate closed WHEN asked for a refusal THEN it says why, as the upload would`(
+        gate: String,
+        reason: NotSentReason,
+    ) = testScope.runTest {
+        when (gate) {
+            "link" -> route = CommandRoute.Closed(NotSentReason.LinkLost)
+            "key" -> currentKey = KEY.copy(connection = KEY.connection + 1)
+            "armed" -> armed = true
+            "in the air" -> landed = LandedState.IN_AIR
+            "busy" -> admitted = false
+        }
+        delay(STREAM_PERIOD)
+        val uploaded = repository.upload(KEY, ROUTE)
+
+        val result = repository.refusalNow(KEY, ROUTE)
+
+        result shouldBeEqualTo UploadNotSentReason.Refused(reason)
+        uploaded shouldBeEqualTo UploadResult.NotSent(UploadNotSentReason.Refused(reason))
+    }
+
+    @Tag("REQ-055")
+    @Test
+    fun `GIVEN home slowed past 3 s by a transfer WHEN asked during it THEN the route still cannot be judged`() =
+        testScope.runTest {
+            answer = { null.also { slowedByTransfer = true } }
+            backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { repository.upload(KEY, ROUTE) }
+            delay(HOME_TOO_OLD)
+
+            val result = repository.refusalNow(KEY, ROUTE)
+
+            result shouldBeEqualTo
+                UploadNotSentReason.NotValid(RouteVerdict.NotJudged(NotJudgedReason.STALE_HOME))
+        }
+
+    @Test
+    fun `GIVEN an armed vehicle and a command waiting WHEN asked for a refusal THEN busy, as the upload says`() =
+        testScope.runTest {
+            armed = true
+            admitted = false
+            delay(STREAM_PERIOD)
+            val uploaded = repository.upload(KEY, ROUTE)
+
+            val result = repository.refusalNow(KEY, ROUTE)
+
+            result shouldBeEqualTo UploadNotSentReason.Refused(NotSentReason.Busy)
+            uploaded shouldBeEqualTo UploadResult.NotSent(UploadNotSentReason.Refused(NotSentReason.Busy))
+        }
+
+    @Test
+    fun `GIVEN an operator stopping as soon as the upload shows WHEN uploading THEN nothing leaves`() =
+        testScope.runTest {
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                repository.state.first { it is UploadState.Running }
+                repository.stop()
+            }
+
+            val result = repository.upload(KEY, ROUTE)
+
+            result shouldBeEqualTo UploadResult.NotSent(UploadNotSentReason.Refused(NotSentReason.StoppedByOperator))
+            sent.shouldBeEmpty()
+        }
+
+    @Test
+    fun `GIVEN an item asked for again WHEN uploading THEN the progress never goes back`() = testScope.runTest {
+        val items = mutableListOf<Int>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            repository.state.collect { state ->
+                ((state as? UploadState.Running)?.progress as? UploadProgress.Item)?.let { items += it.number }
+            }
+        }
+        var repeated = false
+        answer = { message ->
+            if (message is MissionItemInt && message.seq == 2 && !repeated) {
+                repeated = true
+                request(seq = 1)
+            } else {
+                vehicleUploads(message)
+            }
+        }
+
+        val result = repository.upload(KEY, ROUTE)
+
+        result shouldBeEqualTo UploadResult.Accepted
+        sent.count { it is MissionItemInt && it.seq == 1 } shouldBeEqualTo 2
+        items shouldBeEqualTo listOf(1, 2, 3)
+    }
+
+    @Test
+    fun `GIVEN an upload that breaks WHEN it ends without a result THEN it never stays running and frees the link`() =
+        testScope.runTest {
+            coEvery { sender.sendMission(any(), any()) } throws IllegalStateException()
+
+            val result = runCatching { repository.upload(KEY, ROUTE) }
+
+            result.isFailure shouldBeEqualTo true
+            repository.state.value shouldBeEqualTo null
+            ended shouldBeEqualTo listOf(false)
+            readNotices shouldBeEqualTo listOf("started", "ended")
+        }
+
+    private fun running(progress: UploadProgress) = UploadState.Running(KEY, ROUTE, progress)
+
     /** ArduCopter's side: the next item asked for after a count or an item, ACCEPTED after the last. */
     private fun vehicleUploads(message: MavlinkMessage): MavlinkMessage? = when (message) {
         is MissionCount -> request(seq = 0)
@@ -617,6 +832,7 @@ internal class DefaultRouteUploadRepositoryTest {
         const val SLOW_ANSWER = 1_000L
         const val CLEAR_ANSWER_AT = 2_000L
         const val LONG_AFTER = 60_000L
+        const val HOME_TOO_OLD = 3_250L
         val TOKEN = Any()
         val SYSTEM = SystemId(1)
         val KEY = CommandKey(SYSTEM, connection = 7)
@@ -656,6 +872,15 @@ internal class DefaultRouteUploadRepositoryTest {
                 named("another GCS's component", own.withMessage(request(0).copy(targetComponent = 191))),
             )
         }
+
+        @JvmStatic
+        fun refusals(): List<Array<Any>> = listOf(
+            arrayOf("link", NotSentReason.LinkLost),
+            arrayOf("key", NotSentReason.KeyChanged),
+            arrayOf("armed", NotSentReason.Armed),
+            arrayOf("in the air", NotSentReason.NotLanded),
+            arrayOf("busy", NotSentReason.Busy),
+        )
 
         @JvmStatic
         fun linkStops(): List<Array<Any>> = listOf(

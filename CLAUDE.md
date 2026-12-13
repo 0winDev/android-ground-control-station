@@ -290,6 +290,7 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - A counter moved twice per change lies between the two: compare what a change shows with the value before it (#104).
 - A `StateFlow` collector misses a value replaced at once, and virtual time hides a race: hook the gap the race opens (#153).
 - A save that ends late writes on whatever is open by then: give each document its own state and capture it at the call (#157).
+- Publish a state after what its buttons need is set, or a stop pressed at once finds nothing to stop (#158).
 
 **Safety review**
 - Whatever is kept per system ID grows with made-up IDs: keep history (the trail) for the active vehicle only (#72).
@@ -302,6 +303,7 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - Retention's "keep the newest" picks the file being added: name the one kept before adding it (#74).
 - A close and the next log in one writer queue lose no frame; a gap between them would, until the next HEARTBEAT (#89).
 - Log no recording names or exception messages: an imported file carries the name the operator picked (#74).
+- A field added to a type reaches every log that prints the type whole: search its `toString` users first (#158).
 - A request kept after its sheet hid comes back when its command does: drop it the first time it cannot show (#104).
 - NaN fails every comparison: write a limit as what is allowed (`in`, `<=`), so NaN and ±∞ fall outside (#150).
 - A clear of `mission_type` 255 also removes the fence and rally points: name the mission, 0, and test that it does (#165).
