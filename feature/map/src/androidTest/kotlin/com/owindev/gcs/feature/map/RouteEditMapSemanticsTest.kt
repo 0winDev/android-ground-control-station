@@ -1,14 +1,11 @@
 package com.owindev.gcs.feature.map
 
-import android.os.SystemClock
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.Locales
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -79,38 +76,13 @@ class RouteEditMapSemanticsTest {
                 }
             }
         }
-        awaitMarkersPlaced()
+        compose.awaitMarkersPlaced(FIRST_WAYPOINT, SECOND_WAYPOINT)
     }
-
-    /** The map places its markers in real time, not the test's clock: until then they sit in its corner or move. */
-    private fun awaitMarkersPlaced() {
-        var corners = emptyList<Offset>()
-        var stillSince = SystemClock.uptimeMillis()
-        compose.waitUntil(
-            conditionDescription = "both waypoints placed by the map: out of its corner and still for $STILL_MS ms",
-            timeoutMillis = MAP_TIMEOUT_MS,
-        ) {
-            val now = markerCorners()
-            if (now != corners) {
-                corners = now
-                stillSince = SystemClock.uptimeMillis()
-            }
-            val placed = now.size == WAYPOINTS && Offset.Zero !in now
-            placed && SystemClock.uptimeMillis() - stillSince >= STILL_MS
-        }
-    }
-
-    private fun markerCorners(): List<Offset> = listOf(FIRST_WAYPOINT, SECOND_WAYPOINT)
-        .flatMap { compose.onAllNodes(hasContentDescription(it)).fetchSemanticsNodes() }
-        .map { it.positionInRoot }
 
     private fun marker(description: String): SemanticsNodeInteraction =
         compose.onNodeWithContentDescription(description)
 
     private companion object {
-        const val MAP_TIMEOUT_MS = 15_000L
-        const val STILL_MS = 300L
-        const val WAYPOINTS = 2
         const val FIRST_WAYPOINT = "Waypoint 1, 30 m"
         const val SECOND_WAYPOINT = "Waypoint 2, 45,5 m"
         const val FIRST_WAYPOINT_ITEM = 1

@@ -5,7 +5,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -45,6 +44,30 @@ class RouteEditMapDragTest {
         val result = markerCentreX() - before
 
         result shouldBeInRange (STEPS * STEP_PX - TOLERANCE_PX)..(STEPS * STEP_PX + TOLERANCE_PX)
+    }
+
+    /** Typing a position gives the same route as dragging there: `MissionViewModelTest`. */
+    @Test
+    fun `GIVEN_where_a_waypoint_was_dragged_WHEN_the_route_gets_that_position_again_THEN_its_marker_goes_there`() {
+        showRoute()
+        marker().performTouchInput {
+            down(center)
+            repeat(STEPS) { moveBy(Offset(STEP_PX, 0f)) }
+            up()
+        }
+        compose.awaitMarkersPlaced(WAYPOINT)
+        val draggedTo = route
+        val dragged = markerCentreX()
+        route = ROUTE
+        compose.awaitMarkersPlaced(WAYPOINT)
+        val before = markerCentreX()
+
+        route = draggedTo
+        compose.awaitMarkersPlaced(WAYPOINT)
+        val result = markerCentreX()
+
+        result shouldBeInRange (dragged - TOLERANCE_PX)..(dragged + TOLERANCE_PX)
+        before shouldBeInRange (dragged - STEPS * STEP_PX - TOLERANCE_PX)..(dragged - STEPS * STEP_PX + TOLERANCE_PX)
     }
 
     @Test
@@ -114,11 +137,7 @@ class RouteEditMapDragTest {
                 )
             }
         }
-        compose.waitUntil(MAP_TIMEOUT_MS) {
-            compose.onAllNodes(hasContentDescription(WAYPOINT)).fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.mainClock.advanceTimeBy(CAMERA_SETTLE_MS)
-        compose.waitForIdle()
+        compose.awaitMarkersPlaced(WAYPOINT)
     }
 
     private fun northBounds(): Rect =
@@ -129,7 +148,6 @@ class RouteEditMapDragTest {
     private fun markerCentreX(): Float = marker().fetchSemanticsNode().boundsInRoot.center.x
 
     private companion object {
-        const val MAP_TIMEOUT_MS = 15_000L
         const val CAMERA_SETTLE_MS = 3_000L
         const val WAYPOINT = "Waypoint 1, 30 m"
         const val NORTH_WAYPOINT = "Waypoint 2, 30 m"
