@@ -30,7 +30,21 @@
     <string name="mission_tap_to_add">Toca el mapa para añadir un waypoint</string>
     <string name="mission_field_altitude">Altitud (m)</string>
     <string name="mission_field_hold">Espera (s)</string>
+    <string name="mission_field_latitude">Latitud (°)</string>
+    <string name="mission_field_longitude">Longitud (°)</string>
+    <string name="mission_north">N</string>
+    <string name="mission_north_description">Norte</string>
+    <string name="mission_south">S</string>
+    <string name="mission_south_description">Sur</string>
+    <string name="mission_east">E</string>
+    <string name="mission_east_description">Este</string>
+    <string name="mission_west">O</string>
+    <string name="mission_west_description">Oeste</string>
+    <string name="mission_mgrs">MGRS %1$s</string>
+    <string name="mission_mgrs_not_available">no disponible fuera de UTM</string>
+    <string name="mission_mgrs_after_apply">al aplicar</string>
     <string name="mission_apply">Aplicar</string>
     <string name="mission_refused_altitude">De %1$d a %2$d m, hasta %3$d decimales</string>
     <string name="mission_refused_hold">Segundos enteros, solo cifras, hasta %1$d</string>
+    <string name="mission_refused_degrees">Sin signo, hasta %1$d° y %2$d decimales</string>
 </resources>

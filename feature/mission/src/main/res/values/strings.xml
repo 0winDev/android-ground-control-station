@@ -28,7 +28,21 @@
     <string name="mission_tap_to_add">Tap the map to add a waypoint</string>
     <string name="mission_field_altitude">Altitude (m)</string>
     <string name="mission_field_hold">Hold (s)</string>
+    <string name="mission_field_latitude">Latitude (°)</string>
+    <string name="mission_field_longitude">Longitude (°)</string>
+    <string name="mission_north">N</string>
+    <string name="mission_north_description">North</string>
+    <string name="mission_south">S</string>
+    <string name="mission_south_description">South</string>
+    <string name="mission_east">E</string>
+    <string name="mission_east_description">East</string>
+    <string name="mission_west">W</string>
+    <string name="mission_west_description">West</string>
+    <string name="mission_mgrs">MGRS %1$s</string>
+    <string name="mission_mgrs_not_available">not available outside UTM</string>
+    <string name="mission_mgrs_after_apply">once applied</string>
     <string name="mission_apply">Apply</string>
     <string name="mission_refused_altitude">From %1$d to %2$d m, up to %3$d decimals</string>
     <string name="mission_refused_hold">Whole seconds, digits only, up to %1$d</string>
+    <string name="mission_refused_degrees">No sign, up to %1$d° and %2$d decimals</string>
 </resources>

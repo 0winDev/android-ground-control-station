@@ -19,6 +19,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.then
 import androidx.compose.ui.text.TextLayoutResult
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.owindev.gcs.core.designsystem.theme.GcsTheme
 import com.owindev.gcs.core.domain.route.Route
 import com.owindev.gcs.core.domain.route.RouteItem
+import kotlin.math.roundToInt
 import org.amshove.kluent.shouldBeEqualTo
 import org.amshove.kluent.shouldBeGreaterThan
 import org.junit.Rule
@@ -45,6 +47,7 @@ class MissionPhoneTest {
 
     private var shownSize by mutableStateOf(Upright)
     private var typed by mutableStateOf(TypedItem())
+    private var refusedFields by mutableStateOf(emptySet<ItemField>())
 
     @Test
     fun `GIVEN_a_full_route_without_home_in_Spanish_on_an_upright_phone_WHEN_shown_THEN_every_text_fits`() {
@@ -92,6 +95,37 @@ class MissionPhoneTest {
     }
 
     @Test
+    fun `GIVEN_a_refused_field_on_an_upright_phone_WHEN_shown_THEN_its_limits_are_whole_in_sight`() {
+        show(Upright)
+
+        val result = LIMITS.filterNot { (field, limits) -> limitsWholeInSight(field, limits) }
+
+        result shouldBeEqualTo emptyMap()
+    }
+
+    @Test
+    fun `GIVEN_a_refused_field_on_a_phone_on_its_side_WHEN_shown_THEN_its_limits_are_whole_in_sight`() {
+        show(OnItsSide)
+
+        val result = LIMITS.filterNot { (field, limits) -> limitsWholeInSight(field, limits) }
+
+        result shouldBeEqualTo emptyMap()
+    }
+
+    @Test
+    fun `GIVEN_a_latitude_refused_on_a_phone_on_its_side_WHEN_the_longitude_is_too_THEN_its_limits_stay_in_sight`() {
+        show(OnItsSide)
+        refusedFields = setOf(ItemField.LATITUDE)
+        compose.waitForIdle()
+
+        refusedFields = setOf(ItemField.LATITUDE, ItemField.LONGITUDE)
+        compose.waitForIdle()
+        val result = wholeInSight(LIMITS.getValue(ItemField.LATITUDE))
+
+        result shouldBeEqualTo true
+    }
+
+    @Test
     fun `GIVEN_an_altitude_typed_on_an_upright_phone_WHEN_it_is_turned_THEN_the_text_stays`() {
         typed = TypedItem(altitude = "77")
         show(Upright)
@@ -105,6 +139,7 @@ class MissionPhoneTest {
 
     private fun show(size: DpSize, refused: Set<ItemField> = emptySet()) {
         shownSize = size
+        refusedFields = refused
         compose.setContent {
             DeviceConfigurationOverride(
                 DeviceConfigurationOverride.ForcedSize(shownSize) then
@@ -117,7 +152,7 @@ class MissionPhoneTest {
                             home = null,
                             selected = WAYPOINTS,
                             full = true,
-                            refused = refused,
+                            refused = refusedFields,
                         ),
                         typed = { typed },
                         actions = MissionActions(
@@ -125,8 +160,11 @@ class MissionPhoneTest {
                             onDelete = {},
                             onEnd = {},
                             map = RouteMapActions(onTap = { _, _ -> }, onSelect = {}, onMove = { _, _, _ -> }),
-                            onTyping = { _, _, _ -> },
-                            onApply = {},
+                            typing = TypingActions(
+                                onTyping = { _, _, _ -> },
+                                onHemisphere = { _, _ -> },
+                                onApply = {},
+                            ),
                         ),
                         map = { _, _ -> Box(modifier = Modifier.fillMaxSize().testTag(MAP)) },
                     )
@@ -134,6 +172,21 @@ class MissionPhoneTest {
             }
         }
         compose.waitForIdle()
+    }
+
+    /** Refuses [field] alone. */
+    private fun limitsWholeInSight(field: ItemField, limits: String): Boolean {
+        refusedFields = emptySet()
+        compose.waitForIdle()
+        refusedFields = setOf(field)
+        compose.waitForIdle()
+        return wholeInSight(limits)
+    }
+
+    /** What the list cuts off is shorter in the root than it was laid out. */
+    private fun wholeInSight(limits: String): Boolean {
+        val text = compose.onNodeWithText(limits, useUnmergedTree = true).fetchSemanticsNode()
+        return text.boundsInRoot.height.roundToInt() == text.size.height
     }
 
     private fun mapBounds(): Rect = compose.onNodeWithTag(MAP).fetchSemanticsNode().boundsInRoot
@@ -196,6 +249,12 @@ class MissionPhoneTest {
         /** A 360 × 640 dp phone less its system bars, upright and on its side. */
         val Upright = DpSize(width = 360.dp, height = 564.dp)
         val OnItsSide = DpSize(width = 640.dp, height = 336.dp)
+        val LIMITS = mapOf(
+            ItemField.ALTITUDE to "De 2 a 120 m, hasta 2 decimales",
+            ItemField.HOLD to "Segundos enteros, solo cifras, hasta 65535",
+            ItemField.LATITUDE to "Sin signo, hasta 90° y 7 decimales",
+            ItemField.LONGITUDE to "Sin signo, hasta 180° y 7 decimales",
+        )
         val HasText = SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult)
     }
 }

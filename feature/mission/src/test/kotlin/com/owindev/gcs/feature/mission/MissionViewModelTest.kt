@@ -13,6 +13,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlin.time.TestTimeSource
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.amshove.kluent.shouldBeEqualTo
 import org.junit.jupiter.api.BeforeEach
@@ -327,6 +328,79 @@ class MissionViewModelTest {
             viewModel.typed shouldBeEqualTo TypedItem(altitude = "200")
             result.refused shouldBeEqualTo setOf(ItemField.ALTITUDE)
         }
+    }
+
+    @Test
+    fun `GIVEN a position typed WHEN it is applied THEN the route is the same as after a drag there`() = runTest {
+        viewModel.onMapTapped(LATITUDE, LONGITUDE)
+        viewModel.onWaypointMoved(item = 1, latitude = -OTHER_LATITUDE, longitude = -OTHER_LONGITUDE)
+        val dragged = viewModel.state.first { it.route.items.size > 2 }.route
+        viewModel.onWaypointMoved(item = 1, LATITUDE, LONGITUDE)
+
+        viewModel.onItemTyping(item = 1, ItemField.LATITUDE, "40,5")
+        viewModel.onHemisphereChosen(item = 1, Hemisphere.SOUTH)
+        viewModel.onItemTyping(item = 1, ItemField.LONGITUDE, "3,5")
+        viewModel.onHemisphereChosen(item = 1, Hemisphere.EAST)
+        viewModel.onApplyTyped(item = 1)
+        viewModel.state.test {
+            val result = expectMostRecentItem()
+
+            result.route shouldBeEqualTo dragged
+            viewModel.typed shouldBeEqualTo TypedItem()
+        }
+    }
+
+    @Test
+    fun `GIVEN a refused position and an altitude typed WHEN the waypoint is dragged THEN only the altitude waits`() =
+        runTest {
+            viewModel.onMapTapped(LATITUDE, LONGITUDE)
+            viewModel.onItemTyping(item = 1, ItemField.LATITUDE, "91")
+            viewModel.onItemTyping(item = 1, ItemField.LONGITUDE, "181")
+            viewModel.onHemisphereChosen(item = 1, Hemisphere.SOUTH)
+            viewModel.onHemisphereChosen(item = 1, Hemisphere.EAST)
+            viewModel.onItemTyping(item = 1, ItemField.ALTITUDE, "200")
+            viewModel.onApplyTyped(item = 1)
+
+            viewModel.onWaypointMoved(item = 1, OTHER_LATITUDE, OTHER_LONGITUDE)
+            viewModel.state.test {
+                val result = expectMostRecentItem()
+
+                result.route.items[1] shouldBeEqualTo waypoint(OTHER_LATITUDE, OTHER_LONGITUDE)
+                viewModel.typed shouldBeEqualTo TypedItem(altitude = "200")
+                result.refused shouldBeEqualTo setOf(ItemField.ALTITUDE)
+            }
+        }
+
+    @Test
+    fun `GIVEN a position typed WHEN the map gives the waypoint none THEN it still waits`() {
+        viewModel.onMapTapped(LATITUDE, LONGITUDE)
+        viewModel.onItemTyping(item = 1, ItemField.LATITUDE, "41")
+
+        viewModel.onWaypointMoved(item = 1, latitude = Double.NaN, longitude = LONGITUDE)
+        val result = viewModel.typed
+
+        result shouldBeEqualTo TypedItem(latitude = "41")
+    }
+
+    @Test
+    fun `GIVEN a position typed WHEN the end is chosen THEN it still waits`() {
+        viewModel.onMapTapped(LATITUDE, LONGITUDE)
+        viewModel.onItemTyping(item = 1, ItemField.LATITUDE, "41")
+
+        viewModel.onEndChosen(RouteEnd.LAND)
+        val result = viewModel.typed
+
+        result shouldBeEqualTo TypedItem(latitude = "41")
+    }
+
+    @Test
+    fun `GIVEN a selected waypoint WHEN another item's hemisphere is chosen THEN nothing waits`() {
+        viewModel.onMapTapped(LATITUDE, LONGITUDE)
+
+        viewModel.onHemisphereChosen(item = 2, Hemisphere.SOUTH)
+        val result = viewModel.typed
+
+        result shouldBeEqualTo TypedItem()
     }
 
     @Test
