@@ -3,6 +3,9 @@ package com.owindev.gcs.data.vehicle.command
 /** One exchange at a time between commands and route uploads (ADR 0010), decided under the command service's lock. */
 internal interface UploadAdmission {
 
+    /** Whether [admitUpload] would admit an upload now. */
+    fun admitsUpload(): Boolean
+
     /**
      * A token for a new upload, or `null` while a command waits or listens for a late answer, another upload runs or
      * a clear's answer may still come.

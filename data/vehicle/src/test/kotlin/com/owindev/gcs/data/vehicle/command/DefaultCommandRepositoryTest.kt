@@ -1566,6 +1566,30 @@ class DefaultCommandRepositoryTest {
             result.second.shouldNotBeNull()
         }
 
+    @Tag("REQ-057")
+    @Test
+    fun `GIVEN a free link WHEN asked twice whether it admits an upload THEN it does, and asking takes nothing`() =
+        testScope.runTest {
+            val first = repository.admitsUpload()
+
+            val result = first to repository.admitsUpload()
+
+            result shouldBeEqualTo (true to true)
+        }
+
+    @Tag("REQ-057")
+    @Test
+    fun `GIVEN an upload running, then ended WHEN asked whether it admits another THEN only once it ended`() =
+        testScope.runTest {
+            val token = checkNotNull(repository.admitUpload())
+            val running = repository.admitsUpload()
+            repository.uploadEnded(token, clearUnanswered = false)
+
+            val result = running to repository.admitsUpload()
+
+            result shouldBeEqualTo (false to true)
+        }
+
     private fun vehicle(mode: FlightMode, armed: Boolean) = Vehicle(
         state = VehicleState(SYSTEM, VehicleType.COPTER, mode, armed),
         link = VehicleLink.CONNECTED,

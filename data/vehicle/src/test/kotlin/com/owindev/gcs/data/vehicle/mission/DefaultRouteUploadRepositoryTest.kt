@@ -2,6 +2,7 @@ package com.owindev.gcs.data.vehicle.mission
 
 import android.util.Log
 import com.owindev.gcs.core.domain.link.DataOrigin
+import com.owindev.gcs.core.domain.route.NotJudgedReason
 import com.owindev.gcs.core.domain.route.Route
 import com.owindev.gcs.core.domain.route.RouteItem
 import com.owindev.gcs.core.domain.route.RouteValidator
@@ -126,9 +127,12 @@ internal class DefaultRouteUploadRepositoryTest {
     private var admitted = true
     private var stranger: ReceivedMessage? = null
     private val ended = mutableListOf<Boolean>()
+    private var admissions = 0
     private var stateAtRelease: UploadState? = null
     private val admission = object : UploadAdmission {
-        override fun admitUpload(): Any? = if (admitted) TOKEN else null
+        override fun admitsUpload(): Boolean = admitted
+
+        override fun admitUpload(): Any? = if (admitted) TOKEN.also { admissions++ } else null
 
         override fun uploadEnded(token: Any, clearUnanswered: Boolean) {
             ended += clearUnanswered
@@ -624,6 +628,69 @@ internal class DefaultRouteUploadRepositoryTest {
         }
 
     @Test
+    fun `GIVEN every gate open WHEN asked for a refusal THEN there is none, and nothing leaves`() = testScope.runTest {
+        val route = ROUTE
+
+        val result = repository.refusalNow(KEY, route)
+
+        result shouldBeEqualTo null
+        sent.shouldBeEmpty()
+        repository.state.value shouldBeEqualTo null
+        readNotices.shouldBeEmpty()
+        admissions shouldBeEqualTo 0
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("refusals")
+    fun `GIVEN one gate closed WHEN asked for a refusal THEN it says why, as the upload would`(
+        gate: String,
+        reason: NotSentReason,
+    ) = testScope.runTest {
+        when (gate) {
+            "link" -> route = CommandRoute.Closed(NotSentReason.LinkLost)
+            "key" -> currentKey = KEY.copy(connection = KEY.connection + 1)
+            "armed" -> armed = true
+            "in the air" -> landed = LandedState.IN_AIR
+            "busy" -> admitted = false
+        }
+        delay(STREAM_PERIOD)
+        val uploaded = repository.upload(KEY, ROUTE)
+
+        val result = repository.refusalNow(KEY, ROUTE)
+
+        result shouldBeEqualTo UploadNotSentReason.Refused(reason)
+        uploaded shouldBeEqualTo UploadResult.NotSent(UploadNotSentReason.Refused(reason))
+    }
+
+    @Tag("REQ-055")
+    @Test
+    fun `GIVEN home slowed past 3 s by a transfer WHEN asked during it THEN the route still cannot be judged`() =
+        testScope.runTest {
+            answer = { null.also { slowedByTransfer = true } }
+            backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { repository.upload(KEY, ROUTE) }
+            delay(HOME_TOO_OLD)
+
+            val result = repository.refusalNow(KEY, ROUTE)
+
+            result shouldBeEqualTo
+                UploadNotSentReason.NotValid(RouteVerdict.NotJudged(NotJudgedReason.STALE_HOME))
+        }
+
+    @Test
+    fun `GIVEN an armed vehicle and a command waiting WHEN asked for a refusal THEN busy, as the upload says`() =
+        testScope.runTest {
+            armed = true
+            admitted = false
+            delay(STREAM_PERIOD)
+            val uploaded = repository.upload(KEY, ROUTE)
+
+            val result = repository.refusalNow(KEY, ROUTE)
+
+            result shouldBeEqualTo UploadNotSentReason.Refused(NotSentReason.Busy)
+            uploaded shouldBeEqualTo UploadResult.NotSent(UploadNotSentReason.Refused(NotSentReason.Busy))
+        }
+
+    @Test
     fun `GIVEN an operator stopping as soon as the upload shows WHEN uploading THEN nothing leaves`() =
         testScope.runTest {
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
@@ -765,6 +832,7 @@ internal class DefaultRouteUploadRepositoryTest {
         const val SLOW_ANSWER = 1_000L
         const val CLEAR_ANSWER_AT = 2_000L
         const val LONG_AFTER = 60_000L
+        const val HOME_TOO_OLD = 3_250L
         val TOKEN = Any()
         val SYSTEM = SystemId(1)
         val KEY = CommandKey(SYSTEM, connection = 7)
@@ -804,6 +872,15 @@ internal class DefaultRouteUploadRepositoryTest {
                 named("another GCS's component", own.withMessage(request(0).copy(targetComponent = 191))),
             )
         }
+
+        @JvmStatic
+        fun refusals(): List<Array<Any>> = listOf(
+            arrayOf("link", NotSentReason.LinkLost),
+            arrayOf("key", NotSentReason.KeyChanged),
+            arrayOf("armed", NotSentReason.Armed),
+            arrayOf("in the air", NotSentReason.NotLanded),
+            arrayOf("busy", NotSentReason.Busy),
+        )
 
         @JvmStatic
         fun linkStops(): List<Array<Any>> = listOf(

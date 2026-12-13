@@ -15,6 +15,12 @@ interface RouteUploadRepository {
     val state: StateFlow<UploadState?>
 
     /**
+     * Why [route] could not be uploaded on [key] now, by the same checks [upload] and its first message pass; `null`
+     * if it could. It decides what to offer, never what to send: [upload] checks everything again.
+     */
+    fun refusalNow(key: CommandKey, route: Route): UploadNotSentReason?
+
+    /**
      * Uploads [route], once judged valid against the vehicle's home now, to the vehicle [key] was confirmed for, while
      * [key] is current. Returns its one result (REQ-056); cancelling the caller never stops it, [stop] does.
      */

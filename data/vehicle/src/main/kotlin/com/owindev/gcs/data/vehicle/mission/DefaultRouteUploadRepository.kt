@@ -75,6 +75,19 @@ internal class DefaultRouteUploadRepository @Inject constructor(
 
     override val state: StateFlow<UploadState?> = mutableState.asStateFlow()
 
+    override fun refusalNow(key: CommandKey, route: Route): UploadNotSentReason? =
+        when (val prepared = preparer.prepare(key, route)) {
+            is PreparedUpload.Refused -> prepared.reason
+
+            is PreparedUpload.Ready ->
+                if (admission.admitsUpload()) {
+                    (gates.countRoute(prepared.upload) as? CommandRoute.Closed)
+                        ?.let { UploadNotSentReason.Refused(it.reason) }
+                } else {
+                    UploadNotSentReason.Refused(NotSentReason.Busy)
+                }
+        }
+
     override suspend fun upload(key: CommandKey, route: Route): UploadResult = when (val start = admit(key, route)) {
         is Start.Refused -> UploadResult.NotSent(start.reason).also { report(key, it) }
 

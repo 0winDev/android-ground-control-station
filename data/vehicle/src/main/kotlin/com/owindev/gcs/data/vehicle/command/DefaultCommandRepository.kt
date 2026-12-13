@@ -179,9 +179,12 @@ internal class DefaultCommandRepository @Inject constructor(
         }
     }
 
+    override fun admitsUpload(): Boolean = synchronized(lock) {
+        active == null && lateWindows.isEmpty() && upload == null && clearWindow == null
+    }
+
     override fun admitUpload(): Any? = synchronized(lock) {
-        val free = active == null && lateWindows.isEmpty() && upload == null && clearWindow == null
-        if (free) Any().also { upload = it } else null
+        if (admitsUpload()) Any().also { upload = it } else null
     }
 
     override fun uploadEnded(token: Any, clearUnanswered: Boolean) {
