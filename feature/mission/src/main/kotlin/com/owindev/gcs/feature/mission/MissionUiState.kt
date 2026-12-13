@@ -13,7 +13,8 @@ import com.owindev.gcs.core.domain.telemetry.Home
  * The route being edited (REQ-061), with the active vehicle's home to draw it around, `null` until the vehicle sent
  * one. [selected] is an index into the route's items; [full] says the last add was refused by the item cap; [refused]
  * are the selected item's fields out of their limits when they were applied. [saved] is what the storage was last
- * given, `null` before the first save; [saveFailed] says the last attempt kept nothing.
+ * given, `null` before the first save or once deleted; [saveFailed] says the last attempt kept nothing. [session]
+ * changes when another route is put in the editor, even the same one opened again.
  */
 data class MissionUiState(
     val route: Route = RouteEditing.newRoute(),
@@ -24,6 +25,7 @@ data class MissionUiState(
     val name: RouteName? = null,
     val saved: SavedRoute? = null,
     val saveFailed: Boolean = false,
+    val session: Int = 0,
 ) {
     /** Whether a process death would lose something; a new route nobody touched has nothing to lose. */
     val unsaved: Boolean
@@ -34,8 +36,11 @@ data class MissionUiState(
     val canDelete: Boolean get() = selected?.let { route.items.getOrNull(it) } is RouteItem.Waypoint
 }
 
-/** What the map slot gets: the route to draw and the operator's gestures on it, as map positions and item indices. */
-class RouteMapState(val route: Route, val home: Home?, val selected: Int?)
+/**
+ * What the map slot gets: the route to draw, whose [session] changes when it is another one, and the operator's
+ * gestures on it, as map positions and item indices.
+ */
+class RouteMapState(val route: Route, val home: Home?, val selected: Int?, val session: Int)
 
 class RouteMapActions(
     val onTap: (latitude: Double, longitude: Double) -> Unit,

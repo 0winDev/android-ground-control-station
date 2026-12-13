@@ -116,7 +116,7 @@ internal fun MissionContent(
             Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 val mapBox: @Composable (Modifier) -> Unit = { boxModifier ->
                     Box(modifier = boxModifier) {
-                        map(RouteMapState(state.route, state.home, state.selected), actions.map)
+                        map(RouteMapState(state.route, state.home, state.selected, state.session), actions.map)
                     }
                 }
                 if (beside) {

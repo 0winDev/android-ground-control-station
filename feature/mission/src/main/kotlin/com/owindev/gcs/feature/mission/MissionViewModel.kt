@@ -31,7 +31,7 @@ import kotlinx.coroutines.flow.update
 class MissionViewModel @Inject constructor(private val draft: RouteDraft, telemetry: TelemetryRepository) :
     ViewModel() {
 
-    private val editor = draft.state
+    private val editor get() = draft.state
 
     /**
      * What is typed for the selected item and not applied. Compose state instead of part of [state]: a text field fed
@@ -53,7 +53,7 @@ class MissionViewModel @Inject constructor(private val draft: RouteDraft, teleme
     }
 
     val state: StateFlow<MissionUiState> = combine(
-        editor,
+        draft.states,
         telemetry.activeTelemetry.map { it?.home?.value }.distinctUntilChanged(),
     ) { edited, home -> edited.copy(home = home) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), editor.value)
