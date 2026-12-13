@@ -84,7 +84,8 @@ class RouteValidator(private val timeSource: TimeSource.WithComparableMarks) {
             RouteViolation.HoldOutOfRange(index).takeIf { !isAllowedHold(waypoint.holdSeconds) }
         }
         val outside = waypoints.mapNotNull { (index, waypoint) ->
-            RouteViolation.OutsideGeofence(index).takeIf { !isInside(waypoint, home, route.geofenceRadiusMetres) }
+            RouteViolation.OutsideGeofence(index, distanceMetres(waypoint, home))
+                .takeIf { !isInside(waypoint, home, route.geofenceRadiusMetres) }
         }
         return altitudes + holds + outside
     }
@@ -104,14 +105,20 @@ class RouteValidator(private val timeSource: TimeSource.WithComparableMarks) {
     private fun isAllowedHold(seconds: Double): Boolean = seconds in 0.0..RouteLimits.MAX_HOLD_SECONDS
 
     private fun isInside(waypoint: Waypoint, home: Home, radiusMetres: Double): Boolean =
-        waypoint.latitude in -MAX_LATITUDE..MAX_LATITUDE &&
-            waypoint.longitude in -MAX_LONGITUDE..MAX_LONGITUDE &&
-            LocalPlane.distance(
-                home.latitude,
-                home.longitude,
-                waypoint.latitudeE7 / Waypoint.DEGREES_E7,
-                waypoint.longitudeE7 / Waypoint.DEGREES_E7,
-            ) <= radiusMetres
+        distanceMetres(waypoint, home)?.let { it <= radiusMetres } == true
+
+    /** From [home] to the position the upload sends, `null` off the globe. */
+    private fun distanceMetres(waypoint: Waypoint, home: Home): Double? {
+        val onTheGlobe = waypoint.latitude in -MAX_LATITUDE..MAX_LATITUDE &&
+            waypoint.longitude in -MAX_LONGITUDE..MAX_LONGITUDE
+        if (!onTheGlobe) return null
+        return LocalPlane.distance(
+            home.latitude,
+            home.longitude,
+            waypoint.latitudeE7 / Waypoint.DEGREES_E7,
+            waypoint.longitudeE7 / Waypoint.DEGREES_E7,
+        )
+    }
 
     private companion object {
         const val MAX_LATITUDE = 90.0

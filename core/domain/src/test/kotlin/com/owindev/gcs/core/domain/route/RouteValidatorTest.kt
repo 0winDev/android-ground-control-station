@@ -23,6 +23,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
 import org.amshove.kluent.shouldBeEqualTo
 import org.amshove.kluent.shouldBeInstanceOf
+import org.amshove.kluent.shouldBeNear
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -123,7 +124,20 @@ class RouteValidatorTest {
 
         val result = validator.judge(route, VEHICLE, freshHome())
 
-        result shouldBeEqualTo RouteVerdict.Invalid(listOf(OutsideGeofence(1), LegOutsideGeofence(null, 1)))
+        result.withoutDistances() shouldBeEqualTo
+            RouteVerdict.Invalid(listOf(OutsideGeofence(1, distanceMetres = null), LegOutsideGeofence(null, 1)))
+    }
+
+    @Test
+    fun `GIVEN waypoints past the geofence WHEN judging THEN each says its own distance from home`() {
+        val route = route(takeOff(), waypoint(EAST_EDGE_OUTSIDE), waypoint(NORTH_1_KM), ReturnToLaunch)
+
+        val result = validator.judge(route, VEHICLE, freshHome())
+
+        val distances = (result as RouteVerdict.Invalid).violations.filterIsInstance<OutsideGeofence>()
+            .map { checkNotNull(it.distanceMetres) }
+        distances[0].shouldBeNear(500.010, MILLIMETRE)
+        distances[1].shouldBeNear(NORTH_1_KM_METRES, MILLIMETRE)
     }
 
     @Test
@@ -132,8 +146,8 @@ class RouteValidatorTest {
 
         val result = validator.judge(route, VEHICLE, freshHome())
 
-        result shouldBeEqualTo RouteVerdict.Invalid(
-            listOf(OutsideGeofence(2), LegOutsideGeofence(1, 2), LegOutsideGeofence(2, 3)),
+        result.withoutDistances() shouldBeEqualTo RouteVerdict.Invalid(
+            listOf(OutsideGeofence(2, distanceMetres = null), LegOutsideGeofence(1, 2), LegOutsideGeofence(2, 3)),
         )
     }
 
@@ -152,7 +166,8 @@ class RouteValidatorTest {
 
         val result = validator.judge(route, VEHICLE, freshHome())
 
-        result shouldBeEqualTo RouteVerdict.Invalid(listOf(OutsideGeofence(1), LegOutsideGeofence(null, 1)))
+        result.withoutDistances() shouldBeEqualTo
+            RouteVerdict.Invalid(listOf(OutsideGeofence(1, distanceMetres = null), LegOutsideGeofence(null, 1)))
     }
 
     @ParameterizedTest
@@ -163,7 +178,8 @@ class RouteValidatorTest {
 
         val result = validator.judge(route, VEHICLE, freshHome())
 
-        result shouldBeEqualTo RouteVerdict.Invalid(listOf(OutsideGeofence(1), LegOutsideGeofence(null, 1)))
+        result shouldBeEqualTo
+            RouteVerdict.Invalid(listOf(OutsideGeofence(1, distanceMetres = null), LegOutsideGeofence(null, 1)))
     }
 
     @Test
@@ -172,7 +188,8 @@ class RouteValidatorTest {
 
         val result = validator.judge(route, VEHICLE, freshHome())
 
-        result shouldBeEqualTo RouteVerdict.Invalid(listOf(OutsideGeofence(1), LegOutsideGeofence(null, 1)))
+        result.withoutDistances() shouldBeEqualTo
+            RouteVerdict.Invalid(listOf(OutsideGeofence(1, distanceMetres = null), LegOutsideGeofence(null, 1)))
     }
 
     @Test
@@ -181,7 +198,8 @@ class RouteValidatorTest {
 
         val result = validator.judge(route, VEHICLE, freshHome())
 
-        result shouldBeEqualTo RouteVerdict.Invalid(listOf(OutsideGeofence(1), LegOutsideGeofence(null, 1)))
+        result shouldBeEqualTo
+            RouteVerdict.Invalid(listOf(OutsideGeofence(1, distanceMetres = null), LegOutsideGeofence(null, 1)))
     }
 
     @Test
@@ -190,7 +208,8 @@ class RouteValidatorTest {
 
         val result = validator.judge(route, VEHICLE, freshHome(home = NEAR_NORTH_POLE))
 
-        result shouldBeEqualTo RouteVerdict.Invalid(listOf(OutsideGeofence(1), LegOutsideGeofence(null, 1)))
+        result shouldBeEqualTo
+            RouteVerdict.Invalid(listOf(OutsideGeofence(1, distanceMetres = null), LegOutsideGeofence(null, 1)))
     }
 
     @Test
@@ -286,7 +305,7 @@ class RouteValidatorTest {
 
         val result = validator.judge(route, VEHICLE, freshHome())
 
-        result shouldBeEqualTo RouteVerdict.Invalid(
+        result.withoutDistances() shouldBeEqualTo RouteVerdict.Invalid(
             listOf(
                 FirstNotTakeOff(0),
                 LastNotReturnOrLand(2),
@@ -294,7 +313,7 @@ class RouteValidatorTest {
                 AltitudeOutOfRange(0),
                 AltitudeOutOfRange(2),
                 HoldOutOfRange(0),
-                OutsideGeofence(0),
+                OutsideGeofence(0, distanceMetres = null),
                 LegOutsideGeofence(null, 0),
                 LegOutsideGeofence(0, 2),
             ),
@@ -348,6 +367,13 @@ class RouteValidatorTest {
         result shouldBeEqualTo RouteVerdict.NotJudged(NotJudgedReason.NOT_LIVE)
     }
 
+    /** For the tests about which items are outside; the distances have their own. */
+    private fun RouteVerdict.withoutDistances(): RouteVerdict = if (this is RouteVerdict.Invalid) {
+        copy(violations = violations.map { if (it is OutsideGeofence) it.copy(distanceMetres = null) else it })
+    } else {
+        this
+    }
+
     private fun freshHome(
         systemId: SystemId = VEHICLE,
         origin: DataOrigin = DataOrigin.LIVE,
@@ -377,6 +403,8 @@ class RouteValidatorTest {
         const val HOLD_SECONDS = 3.0
         const val HOME_ALTITUDE_MSL = 584.0
         const val SMALL_RADIUS = 99.99
+        const val MILLIMETRE = 0.001
+        const val NORTH_1_KM_METRES = 1000.155
         val MAX_HOME_AGE = 3.seconds
 
         // SITL's home and points from tools/geo/route_reference.py (GeographicLib 2.1, rounded to 1e-7 degrees): their
@@ -387,6 +415,7 @@ class RouteValidatorTest {
         val EAST_EDGE_OUTSIDE = -35.3632620 to 149.1707391 // 500.010 m east
         val NORTH_EDGE_INSIDE = -35.3587555 to 149.1652374 // 499.995 m north
         val NORTH_EDGE_OUTSIDE = -35.3587554 to 149.1652374 // 500.006 m north
+        val NORTH_1_KM = -35.3542474 to 149.1652374 // NORTH_1_KM_METRES north
         val NEAR_NORTH_POLE = 89.9999 to 0.0
 
         // 499.9995 m east, rounded half up to 149.1707390 at 500.0013 m.

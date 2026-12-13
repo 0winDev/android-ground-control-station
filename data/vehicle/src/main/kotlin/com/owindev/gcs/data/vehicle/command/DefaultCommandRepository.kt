@@ -3,6 +3,7 @@ package com.owindev.gcs.data.vehicle.command
 import android.util.Log
 import com.owindev.gcs.core.domain.preflight.PreflightAcknowledgements
 import com.owindev.gcs.core.domain.route.Route
+import com.owindev.gcs.core.domain.route.RouteVerdict
 import com.owindev.gcs.core.domain.vehicle.SystemId
 import com.owindev.gcs.core.domain.vehicle.command.CommandKey
 import com.owindev.gcs.core.domain.vehicle.command.CommandRepository
@@ -247,6 +248,13 @@ internal class DefaultCommandRepository @Inject constructor(
 private const val TAG = "CommandRepository"
 
 private fun report(systemId: SystemId, command: VehicleCommand, result: CommandResult) {
-    val line = "$command to system ${systemId.value}: $result"
+    val line = "$command to system ${systemId.value}: ${result.logged()}"
     if (result == CommandResult.Accepted) Log.i(TAG, line) else Log.w(TAG, line)
+}
+
+/** A refused route's violations by kind only: how far a waypoint is from home stays out of the log (MASVS-PRIVACY). */
+private fun CommandResult.logged(): String {
+    val reason = (this as? CommandResult.NotSent)?.reason as? NotSentReason.RouteNotValidNow
+    val verdict = reason?.verdict as? RouteVerdict.Invalid ?: return toString()
+    return "NotSent(RouteNotValidNow(${verdict.violations.joinToString { it::class.simpleName.orEmpty() }}))"
 }

@@ -306,13 +306,10 @@ class RouteStartGatesTest {
 
         val result = startRoutes().routeTo(SYSTEM)
 
-        result shouldBeEqualTo CommandRoute.Closed(
-            NotSentReason.RouteNotValidNow(
-                RouteVerdict.Invalid(
-                    listOf(RouteViolation.OutsideGeofence(item = 1), RouteViolation.LegOutsideGeofence(null, to = 1)),
-                ),
-            ),
-        )
+        val reason = (result as CommandRoute.Closed).reason as NotSentReason.RouteNotValidNow
+        val (waypoint, leg) = (reason.verdict as RouteVerdict.Invalid).violations
+        (waypoint as RouteViolation.OutsideGeofence).item shouldBeEqualTo 1
+        leg shouldBeEqualTo RouteViolation.LegOutsideGeofence(null, to = 1)
     }
 
     @Tag("REQ-055")
