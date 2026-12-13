@@ -165,8 +165,11 @@ class RouteItemListTest {
                                 onSelect = { selections += it },
                                 onMove = { _, _, _ -> },
                             ),
-                            onTyping = { item, _, _ -> typing += item },
-                            onApply = {},
+                            typing = TypingActions(
+                                onTyping = { item, _, _ -> typing += item },
+                                onHemisphere = { _, _ -> },
+                                onApply = {},
+                            ),
                         ),
                         modifier = Modifier.testTag(LIST).size(width = 320.dp, height = 600.dp),
                     )

@@ -12,12 +12,15 @@ import androidx.compose.ui.test.Locales
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performSemanticsAction
@@ -44,15 +47,16 @@ class ItemDetailsTest {
     private var refused by mutableStateOf(emptySet<ItemField>())
     private var typed by mutableStateOf(TypedItem())
     private val typing = mutableListOf<Pair<Int, ItemField>>()
+    private val hemispheres = mutableListOf<Pair<Int, Hemisphere>>()
     private val applied = mutableListOf<Pair<Int, TypedItem>>()
-    private val actions = MissionActions(
-        onBack = {},
-        onDelete = {},
-        onEnd = {},
-        map = RouteMapActions(onTap = { _, _ -> }, onSelect = {}, onMove = { _, _, _ -> }),
+    private val actions = TypingActions(
         onTyping = { item, field, text ->
             typing += item to field
             typed = typed.with(field, text)
+        },
+        onHemisphere = { item, hemisphere ->
+            hemispheres += item to hemisphere
+            typed = typed.with(hemisphere)
         },
         onApply = { item -> applied += item to typed },
     )
@@ -61,10 +65,75 @@ class ItemDetailsTest {
     fun `GIVEN_nothing_typed_WHEN_shown_THEN_it_has_the_route_s_values_and_nothing_to_apply`() {
         show()
 
-        val result = listOf("30.5", "5")
+        val result = listOf("30.5", "5", "35.3632621", "149.1652374", "MGRS 55H FA 96719 84519")
 
         result.forEach { compose.onNodeWithText(it).assertExists() }
+        listOf("South", "East").forEach { compose.onNodeWithContentDescription(it).assertIsSelected() }
+        listOf("North", "West").forEach { compose.onNodeWithContentDescription(it).assertIsNotSelected() }
         apply().assertIsNotEnabled()
+    }
+
+    @Test
+    fun `GIVEN_a_position_typed_WHEN_applied_THEN_it_is_sent_whole_and_the_old_MGRS_is_gone`() {
+        show()
+
+        field("Latitude (°)").performTextReplacement("40.5")
+        field("Longitude (°)").performTextReplacement("3.5")
+        listOf("North", "West").forEach {
+            compose.onNodeWithContentDescription(it).performSemanticsAction(SemanticsActions.OnClick)
+        }
+        apply().assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
+        val result = applied.toList()
+
+        result shouldBeEqualTo
+            listOf(ITEM to TypedItem(latitude = "40.5", south = false, longitude = "3.5", west = true))
+        compose.onNodeWithText("MGRS once applied").assertExists()
+        listOf("North", "West").forEach { compose.onNodeWithContentDescription(it).assertIsSelected() }
+    }
+
+    @Test
+    fun `GIVEN_each_hemisphere_WHEN_tapped_THEN_it_is_chosen_for_the_item_shown`() {
+        show()
+
+        listOf("North", "South", "West", "East").forEach {
+            compose.onNodeWithContentDescription(it).performSemanticsAction(SemanticsActions.OnClick)
+        }
+        val result = hemispheres.toList()
+
+        result shouldBeEqualTo
+            listOf(Hemisphere.NORTH, Hemisphere.SOUTH, Hemisphere.WEST, Hemisphere.EAST).map { ITEM to it }
+    }
+
+    @Test
+    fun `GIVEN_the_hemispheres_already_chosen_WHEN_tapped_THEN_nothing_waits`() {
+        show()
+
+        listOf("South", "East").forEach {
+            compose.onNodeWithContentDescription(it).performSemanticsAction(SemanticsActions.OnClick)
+        }
+        val result = hemispheres.toList()
+
+        result shouldBeEqualTo emptyList()
+    }
+
+    @Test
+    fun `GIVEN_a_position_refused_WHEN_shown_THEN_each_field_says_its_own_limit`() {
+        refused = ItemField.Position
+        show()
+
+        val result = listOf("No sign, up to 90° and 7 decimals", "No sign, up to 180° and 7 decimals")
+
+        result.forEach { compose.onNodeWithText(it, useUnmergedTree = true).assertExists() }
+    }
+
+    @Test
+    fun `GIVEN_a_waypoint_near_the_pole_WHEN_shown_THEN_it_says_it_has_no_MGRS`() {
+        value = WAYPOINT.copy(latitude = 89.0)
+        show()
+
+        val result = compose.onNodeWithText("MGRS not available outside UTM")
+
+        result.assertExists()
     }
 
     @Test
@@ -102,14 +171,16 @@ class ItemDetailsTest {
     }
 
     @Test
-    fun `GIVEN_both_fields_WHEN_each_is_typed_THEN_each_is_said_to_wait`() {
+    fun `GIVEN_every_field_WHEN_each_is_typed_THEN_each_is_said_to_wait`() {
         show()
 
         field("Altitude (m)").performTextReplacement("45")
         field("Hold (s)").performTextReplacement("9")
+        field("Latitude (°)").performTextReplacement("40")
+        field("Longitude (°)").performTextReplacement("3")
         val result = typing.toList()
 
-        result shouldBeEqualTo listOf(ITEM to ItemField.ALTITUDE, ITEM to ItemField.HOLD)
+        result shouldBeEqualTo ItemField.entries.map { ITEM to it }
     }
 
     @Test

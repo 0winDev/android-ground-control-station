@@ -68,8 +68,11 @@ fun MissionScreen(
                 onSelect = viewModel::onItemSelected,
                 onMove = viewModel::onWaypointMoved,
             ),
-            onTyping = viewModel::onItemTyping,
-            onApply = viewModel::onApplyTyped,
+            typing = TypingActions(
+                onTyping = viewModel::onItemTyping,
+                onHemisphere = viewModel::onHemisphereChosen,
+                onApply = viewModel::onApplyTyped,
+            ),
         ),
         map = map,
         modifier = modifier,
@@ -81,7 +84,12 @@ internal class MissionActions(
     val onDelete: () -> Unit,
     val onEnd: (RouteEnd) -> Unit,
     val map: RouteMapActions,
+    val typing: TypingActions,
+)
+
+internal class TypingActions(
     val onTyping: (item: Int, ItemField, text: String) -> Unit,
+    val onHemisphere: (item: Int, Hemisphere) -> Unit,
     val onApply: (item: Int) -> Unit,
 )
 

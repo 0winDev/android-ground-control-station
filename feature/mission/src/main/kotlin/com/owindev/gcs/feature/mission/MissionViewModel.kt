@@ -48,7 +48,7 @@ class MissionViewModel @Inject constructor(telemetry: TelemetryRepository) : Vie
     fun onMapTapped(latitude: Double, longitude: Double) = edit { route.withWaypointAdded(latitude, longitude) }
 
     fun onWaypointMoved(item: Int, latitude: Double, longitude: Double) =
-        edit { route.withWaypointMoved(item, latitude, longitude) }
+        edit(dropsPosition = true) { route.withWaypointMoved(item, latitude, longitude) }
 
     /** Selects the take off or a waypoint; the end has nothing to show. */
     fun onItemSelected(item: Int) = update { current ->
@@ -70,6 +70,10 @@ class MissionViewModel @Inject constructor(telemetry: TelemetryRepository) : Vie
 
     internal fun onItemTyping(item: Int, field: ItemField, text: String) {
         if (editor.value.selected == item) typed = typed.with(field, text)
+    }
+
+    internal fun onHemisphereChosen(item: Int, hemisphere: Hemisphere) {
+        if (editor.value.selected == item) typed = typed.with(hemisphere)
     }
 
     /** Applies all that was typed for [item], or none of it and says which fields were refused. */
@@ -98,14 +102,21 @@ class MissionViewModel @Inject constructor(telemetry: TelemetryRepository) : Vie
         }
     }
 
-    /** Applies an edit to the current route: what it touched becomes the selection, a full route says so. */
-    private fun edit(change: MissionUiState.() -> RouteEdit) = update { current ->
+    /**
+     * Applies an edit to the current route: what it touched becomes the selection, a full route says so. A drag
+     * drops a position typed and not applied, or applying it later would undo the drag.
+     */
+    private fun edit(dropsPosition: Boolean = false, change: MissionUiState.() -> RouteEdit) = update { current ->
         when (val result = current.change()) {
-            is RouteEdit.Edited -> current.copy(
-                route = result.route,
-                selected = result.item.takeIf { result.route.items[it] is RouteItem.Waypoint } ?: current.selected,
-                full = false,
-            )
+            is RouteEdit.Edited -> {
+                if (dropsPosition) typed = typed.withoutPosition()
+                current.copy(
+                    route = result.route,
+                    selected = result.item.takeIf { result.route.items[it] is RouteItem.Waypoint } ?: current.selected,
+                    full = false,
+                    refused = if (dropsPosition) current.refused - ItemField.Position else current.refused,
+                )
+            }
 
             RouteEdit.Full -> current.copy(full = true)
 

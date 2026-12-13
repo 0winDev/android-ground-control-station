@@ -2,6 +2,8 @@ package com.owindev.gcs.core.domain.route
 
 import com.owindev.gcs.core.domain.route.RouteItemEditing.withAltitude
 import com.owindev.gcs.core.domain.route.RouteItemEditing.withHold
+import com.owindev.gcs.core.domain.route.RouteItemEditing.withLatitude
+import com.owindev.gcs.core.domain.route.RouteItemEditing.withLongitude
 import org.amshove.kluent.shouldBeEqualTo
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
@@ -68,12 +70,63 @@ class RouteItemEditingTest {
         result shouldBeEqualTo RouteEdit.OutOfRange
     }
 
+    @ParameterizedTest
+    @ValueSource(doubles = [40.5, 90.0, -90.0])
+    fun `GIVEN a waypoint WHEN typing a latitude THEN only its latitude changes`(degrees: Double) {
+        val expected = edited(item = 1, WAYPOINT.copy(latitude = degrees))
+
+        val result = route.withLatitude(item = 1, degrees)
+
+        result shouldBeEqualTo expected
+    }
+
+    @ParameterizedTest
+    @ValueSource(doubles = [-3.5, 179.9999999, -180.0])
+    fun `GIVEN a waypoint WHEN typing a longitude THEN only its longitude changes`(degrees: Double) {
+        val expected = edited(item = 1, WAYPOINT.copy(longitude = degrees))
+
+        val result = route.withLongitude(item = 1, degrees)
+
+        result shouldBeEqualTo expected
+    }
+
+    @Test
+    fun `GIVEN a waypoint WHEN typing 180 degrees east THEN it is the same meridian as 180 west`() {
+        val expected = edited(item = 1, WAYPOINT.copy(longitude = -180.0))
+
+        val result = route.withLongitude(item = 1, degrees = 180.0)
+
+        result shouldBeEqualTo expected
+    }
+
+    @ParameterizedTest
+    @ValueSource(doubles = [90.0000001, -90.0000001, Double.NaN, Double.POSITIVE_INFINITY])
+    fun `GIVEN a waypoint WHEN typing a latitude off the globe THEN it is refused`(degrees: Double) {
+        val item = 1
+
+        val result = route.withLatitude(item, degrees)
+
+        result shouldBeEqualTo RouteEdit.OutOfRange
+    }
+
+    @ParameterizedTest
+    @ValueSource(doubles = [180.0000001, -180.0000001, Double.NaN, Double.NEGATIVE_INFINITY])
+    fun `GIVEN a waypoint WHEN typing a longitude off the globe THEN it is refused, never wrapped`(degrees: Double) {
+        val item = 1
+
+        val result = route.withLongitude(item, degrees)
+
+        result shouldBeEqualTo RouteEdit.OutOfRange
+    }
+
     @Test
     fun `GIVEN items without the value typed WHEN typing it THEN it is refused`() {
         val edits = listOf(
             route.withAltitude(item = 2, metres = 30.0),
             route.withAltitude(item = 3, metres = 30.0),
             route.withHold(item = 0, seconds = 5.0),
+            route.withLatitude(item = 0, degrees = 0.0),
+            route.withLongitude(item = 0, degrees = 0.0),
         )
 
         val result = edits.distinct()

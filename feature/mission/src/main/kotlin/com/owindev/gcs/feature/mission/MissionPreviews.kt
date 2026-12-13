@@ -46,8 +46,11 @@ private fun MissionPreview() {
                 onDelete = {},
                 onEnd = {},
                 map = RouteMapActions(onTap = { _, _ -> }, onSelect = {}, onMove = { _, _, _ -> }),
-                onTyping = { _, _, _ -> },
-                onApply = {},
+                typing = TypingActions(
+                    onTyping = { _, _, _ -> },
+                    onHemisphere = { _, _ -> },
+                    onApply = {},
+                ),
             ),
             map = { _, _ ->
                 Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant))

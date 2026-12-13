@@ -35,7 +35,8 @@ import com.owindev.gcs.core.domain.route.RouteLimits
 /**
  * The route's items in order (REQ-061), each with its altitude above home and the length of the leg into it. A tap on
  * the take off or a waypoint selects it, which opens its values under its row; the end's row chooses RTL or land. The
- * selected row is scrolled into sight when the selection comes from the map or when what was typed in it is refused.
+ * selected row is scrolled into sight when the selection comes from the map, and the first field refused when what was
+ * typed is: with its values open, a row can be taller than a phone's list.
  */
 @Composable
 internal fun RouteItemList(
@@ -52,7 +53,11 @@ internal fun RouteItemList(
         if (typing) return@LaunchedEffect
         // The row grows with its values, so it is judged once it is laid out with them.
         withFrameNanos { }
-        state.selected?.let { if (!listState.showsWhole(it)) listState.animateScrollToItem(it) }
+        val selected = state.selected ?: return@LaunchedEffect
+        when {
+            state.refused.isEmpty() -> if (!listState.showsWhole(selected)) listState.animateScrollToItem(selected)
+            !listState.shows(selected) -> listState.scrollToItem(selected)
+        }
     }
     LazyColumn(
         modifier = modifier,
@@ -79,11 +84,13 @@ internal fun RouteItemList(
                 is RouteRow.End -> EndRow(chosen = row.end, onEnd = actions.onEnd)
             }
             if (item == state.selected) {
-                ItemDetails(item, state.route.items[item], typed(), state.refused, actions)
+                ItemDetails(item, state.route.items[item], typed(), state.refused, actions.typing)
             }
         }
     }
 }
+
+private fun LazyListState.shows(item: Int): Boolean = layoutInfo.visibleItemsInfo.any { it.index == item }
 
 private fun LazyListState.showsWhole(item: Int): Boolean = layoutInfo.visibleItemsInfo.any {
     it.index == item &&

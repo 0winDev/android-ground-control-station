@@ -7,12 +7,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
@@ -35,7 +40,7 @@ internal fun ItemDetails(
     value: RouteItem,
     typed: TypedItem,
     refused: Set<ItemField>,
-    actions: MissionActions,
+    actions: TypingActions,
 ) {
     val altitudeMetres = when (value) {
         is RouteItem.TakeOff -> value.altitudeMetres
@@ -45,6 +50,7 @@ internal fun ItemDetails(
     val waypoint = value as? RouteItem.Waypoint
     val locale = LocalConfiguration.current.locales[0]
     val focus = LocalFocusManager.current
+    val firstRefused = ItemField.entries.firstOrNull { it in refused }
     val apply = {
         focus.clearFocus()
         actions.onApply(item)
@@ -59,7 +65,7 @@ internal fun ItemDetails(
                 onText = { actions.onTyping(item, ItemField.ALTITUDE, it) },
                 label = R.string.mission_field_altitude,
                 onDone = apply,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).inSightWhen(firstRefused == ItemField.ALTITUDE),
                 error = stringResource(
                     R.string.mission_refused_altitude,
                     RouteLimits.MIN_ALTITUDE_METRES.roundToInt(),
@@ -73,7 +79,7 @@ internal fun ItemDetails(
                     onText = { actions.onTyping(item, ItemField.HOLD, it) },
                     label = R.string.mission_field_hold,
                     onDone = apply,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).inSightWhen(firstRefused == ItemField.HOLD),
                     keyboard = KeyboardType.Number,
                     error = stringResource(
                         R.string.mission_refused_hold,
@@ -82,6 +88,7 @@ internal fun ItemDetails(
                 )
             }
         }
+        if (waypoint != null) PositionFields(item, waypoint, typed, refused, actions, onDone = apply)
         OutlinedButton(
             onClick = apply,
             enabled = typed.unapplied,
@@ -92,8 +99,22 @@ internal fun ItemDetails(
     }
 }
 
+/** Scrolls what it is on into sight once [refused], after the keyboard is gone: until then the field typed in stays. */
 @Composable
-private fun NumberField(
+internal fun Modifier.inSightWhen(refused: Boolean): Modifier {
+    val requester = remember { BringIntoViewRequester() }
+    val typing = keyboardShows()
+    LaunchedEffect(refused, typing) {
+        if (!refused || typing) return@LaunchedEffect
+        // The field grows with its limits, so it is measured once it is laid out with them.
+        withFrameNanos { }
+        requester.bringIntoView()
+    }
+    return bringIntoViewRequester(requester)
+}
+
+@Composable
+internal fun NumberField(
     text: String,
     onText: (String) -> Unit,
     @StringRes label: Int,
