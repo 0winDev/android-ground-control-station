@@ -1,5 +1,6 @@
 package com.owindev.gcs.core.domain.route
 
+import com.owindev.gcs.core.domain.route.RouteEditing.withWaypointMoved
 import kotlin.math.floor
 
 /**
@@ -7,6 +8,12 @@ import kotlin.math.floor
  * limits, NaN included, and never changed to fit; [RouteValidator] still judges the whole route.
  */
 object RouteItemEditing {
+
+    const val MAX_LATITUDE = 90.0
+    const val MAX_LONGITUDE = 180.0
+
+    /** MISSION_ITEM_INT's step, 1e-7 degrees. */
+    const val DEGREE_DECIMALS = 7
 
     /** Sets the altitude above home of the take off or the waypoint at [item]. */
     fun Route.withAltitude(item: Int, metres: Double): RouteEdit {
@@ -27,6 +34,26 @@ object RouteItemEditing {
         val waypoint = items.getOrNull(item) as? RouteItem.Waypoint ?: return RouteEdit.NotAWaypoint
         return if (seconds in 0.0..RouteLimits.MAX_HOLD_SECONDS && seconds == floor(seconds)) {
             withItem(item, waypoint.copy(holdSeconds = seconds))
+        } else {
+            RouteEdit.OutOfRange
+        }
+    }
+
+    /** Sets the latitude of the waypoint at [item], south negative. */
+    fun Route.withLatitude(item: Int, degrees: Double): RouteEdit {
+        val waypoint = items.getOrNull(item) as? RouteItem.Waypoint ?: return RouteEdit.NotAWaypoint
+        return if (degrees in -MAX_LATITUDE..MAX_LATITUDE) {
+            withWaypointMoved(item, degrees, waypoint.longitude)
+        } else {
+            RouteEdit.OutOfRange
+        }
+    }
+
+    /** Sets the longitude of the waypoint at [item], west negative: unlike a map's, one past ±180° is a mistake. */
+    fun Route.withLongitude(item: Int, degrees: Double): RouteEdit {
+        val waypoint = items.getOrNull(item) as? RouteItem.Waypoint ?: return RouteEdit.NotAWaypoint
+        return if (degrees in -MAX_LONGITUDE..MAX_LONGITUDE) {
+            withWaypointMoved(item, waypoint.latitude, degrees)
         } else {
             RouteEdit.OutOfRange
         }
