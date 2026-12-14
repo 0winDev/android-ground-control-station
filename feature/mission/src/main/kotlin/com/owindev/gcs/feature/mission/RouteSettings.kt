@@ -4,12 +4,12 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
@@ -47,52 +47,57 @@ internal class SettingsActions(
     val onApply: () -> Unit,
     val onSave: () -> Unit,
     val onRoutes: () -> Unit,
+    val onUpload: () -> Unit,
 )
 
 /**
  * The route's name, its geofence radius and whether it is saved (REQ-061). A tap opens the first two to type over.
- * Save waits while something typed is not applied: the operator would see a value the saved route does not have.
+ * Save and Upload wait while something typed is not applied: the operator would see a value the route does not have.
  */
 @Composable
 internal fun RouteSettings(state: MissionUiState, typed: Typed, actions: SettingsActions) {
     val settings = typed.settings()
     Column(verticalArrangement = Arrangement.spacedBy(GcsTheme.spacing.chip)) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(GcsTheme.spacing.chip),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Summary(state, unapplied = typed.unapplied, onClick = actions.onToggle, modifier = Modifier.weight(1f))
-            Column(
-                modifier = Modifier.width(IntrinsicSize.Max),
-                verticalArrangement = Arrangement.spacedBy(GcsTheme.spacing.chip),
-            ) {
-                Action(
-                    label = R.string.mission_save,
-                    description = R.string.mission_save_description,
-                    onClick = actions.onSave,
-                    enabled = state.unsaved && !typed.unapplied,
-                )
-                Action(
-                    label = R.string.mission_routes,
-                    description = R.string.mission_routes_description,
-                    onClick = actions.onRoutes,
-                )
-            }
+        Summary(state, unapplied = typed.unapplied, onClick = actions.onToggle, modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(GcsTheme.spacing.chip)) {
+            Action(
+                label = R.string.mission_save,
+                description = R.string.mission_save_description,
+                onClick = actions.onSave,
+                enabled = state.unsaved && !typed.unapplied,
+            )
+            Action(
+                label = R.string.mission_routes,
+                description = R.string.mission_routes_description,
+                onClick = actions.onRoutes,
+            )
+            Action(
+                label = R.string.mission_upload,
+                description = R.string.mission_upload_description,
+                onClick = actions.onUpload,
+                enabled = !typed.unapplied,
+            )
         }
         if (settings != null) SettingsFields(state, settings, actions)
     }
 }
 
 @Composable
-private fun Action(@StringRes label: Int, @StringRes description: Int, onClick: () -> Unit, enabled: Boolean = true) {
+private fun RowScope.Action(
+    @StringRes label: Int,
+    @StringRes description: Int,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+) {
     val spoken = stringResource(description)
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
         modifier = Modifier
-            .fillMaxWidth()
+            .weight(1f)
             .heightIn(min = GcsTheme.sizes.button)
             .semantics { contentDescription = spoken },
+        contentPadding = PaddingValues(horizontal = GcsTheme.spacing.chip),
     ) {
         Text(text = stringResource(label).uppercase())
     }

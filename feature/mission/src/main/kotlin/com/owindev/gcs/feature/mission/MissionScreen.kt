@@ -59,6 +59,15 @@ fun MissionScreen(
     viewModel: MissionViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val upload by viewModel.uploader.state.collectAsStateWithLifecycle()
+    val uploadActions = UploadActions(
+        onShow = viewModel.uploader::onShow,
+        onShowStatus = viewModel.uploader::onShowStatus,
+        onConfirm = viewModel.uploader::onConfirm,
+        onStop = viewModel.uploader::onStop,
+        onDismiss = viewModel.uploader::onDismiss,
+        onClose = viewModel.uploader::onClose,
+    )
     MissionContent(
         state = state,
         typed = Typed(item = { viewModel.typed }, settings = { viewModel.settings.typed }),
@@ -82,11 +91,14 @@ fun MissionScreen(
                 onApply = viewModel.settings::onApply,
                 onSave = viewModel.settings::onSave,
                 onRoutes = viewModel.savedRoutes::onShow,
+                onUpload = uploadActions.onShow,
             ),
         ),
+        uploadLine = { upload.status?.let { UploadLine(it, uploadActions.onShowStatus) } },
         map = map,
         modifier = modifier,
     )
+    UploadSheetDialog(upload, uploadActions)
     val savedRoutes by viewModel.savedRoutes.state.collectAsStateWithLifecycle()
     savedRoutes?.let {
         SavedRoutesDialog(
@@ -124,6 +136,7 @@ internal fun MissionContent(
     actions: MissionActions,
     map: @Composable (RouteMapState, RouteMapActions) -> Unit,
     modifier: Modifier = Modifier,
+    uploadLine: @Composable () -> Unit = {},
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val beside = mapBesidePanel(maxWidth, maxHeight)
@@ -139,6 +152,10 @@ internal fun MissionContent(
                         )
                     }
                 }
+                val notes: @Composable () -> Unit = {
+                    Notes(state)
+                    uploadLine()
+                }
                 if (beside) {
                     Row(
                         modifier = Modifier.padding(all = GcsTheme.spacing.screen),
@@ -152,7 +169,7 @@ internal fun MissionContent(
                             // On a phone on its side the keyboard leaves room for the field alone.
                             if (!(short && typing)) {
                                 Header(state, typed, actions)
-                                Notes(state)
+                                notes()
                             }
                             RouteItemList(state, typed, actions, modifier = Modifier.weight(1f))
                         }
@@ -163,7 +180,7 @@ internal fun MissionContent(
                         verticalArrangement = Arrangement.spacedBy(GcsTheme.spacing.content),
                     ) {
                         Header(state, typed, actions)
-                        Notes(state)
+                        notes()
                         MapAbovePanel(
                             typing = typing,
                             map = { mapBox(it) },

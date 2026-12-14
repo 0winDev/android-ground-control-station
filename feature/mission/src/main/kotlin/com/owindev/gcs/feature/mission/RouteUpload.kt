@@ -54,3 +54,12 @@ internal val UploadStatus.unresolved: List<UploadState.Ended>
     get() = (upload as? UploadState.Ended)?.unresolved.orEmpty()
 
 internal data class RefusedUpload(val key: UploadKey, val reason: UploadNotSentReason)
+
+internal class UploadActions(
+    val onShow: () -> Unit = {},
+    val onShowStatus: () -> Unit = {},
+    val onConfirm: (UploadKey) -> Unit = {},
+    val onStop: () -> Unit = {},
+    val onDismiss: (UploadStatus) -> Unit = {},
+    val onClose: () -> Unit = {},
+)

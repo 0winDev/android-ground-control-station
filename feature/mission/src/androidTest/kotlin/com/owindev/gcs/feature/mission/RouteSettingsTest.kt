@@ -47,6 +47,7 @@ class RouteSettingsTest {
     private val applied = mutableListOf<TypedSettings?>()
     private var saves = 0
     private var lists = 0
+    private var uploads = 0
 
     @Test
     fun `GIVEN_a_name_and_a_radius_typed_WHEN_Done_is_pressed_THEN_both_are_applied`() {
@@ -149,7 +150,10 @@ class RouteSettingsTest {
         settings = TypedSettings()
         show()
 
-        val result = listOf("SAVE", "ROUTES", "APPLY").filter { button(it).getUnclippedBoundsInRoot().height < 48.dp }
+        val result = listOf("SAVE", "ROUTES", "UPLOAD", "APPLY").filter {
+            button(it).getUnclippedBoundsInRoot().height <
+                48.dp
+        }
 
         result shouldBeEqualTo emptyList()
     }
@@ -161,6 +165,20 @@ class RouteSettingsTest {
 
         button("ROUTES").assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
         val result = lists
+
+        result shouldBeEqualTo 1
+    }
+
+    @Test
+    fun `GIVEN_a_text_not_applied_WHEN_it_is_applied_THEN_only_then_can_the_route_be_uploaded`() {
+        settings = TypedSettings(radius = "300")
+        show()
+        button("UPLOAD").assertIsNotEnabled()
+
+        settings = null
+        compose.waitForIdle()
+        button("UPLOAD").assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
+        val result = uploads
 
         result shouldBeEqualTo 1
     }
@@ -179,6 +197,7 @@ class RouteSettingsTest {
                                 onApply = { applied += settings },
                                 onSave = { saves += 1 },
                                 onRoutes = { lists += 1 },
+                                onUpload = { uploads += 1 },
                             ),
                         )
                     }

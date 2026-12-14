@@ -195,6 +195,7 @@ class RouteItemListTest {
                                 onApply = {},
                                 onSave = {},
                                 onRoutes = {},
+                                onUpload = {},
                             ),
                         ),
                         modifier = Modifier.testTag(LIST).size(width = 320.dp, height = 600.dp),
