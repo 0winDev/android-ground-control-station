@@ -86,13 +86,15 @@ class RouteProgressRuleTest {
     }
 
     @Test
-    fun `GIVEN an active item exactly 2 s old WHEN following THEN there is no progress`() {
+    @Tag("REQ-026")
+    fun `GIVEN an active item exactly 2 s old WHEN following THEN is stale by that age`() {
         val telemetry = missionCurrent(seq = 3, total = SITL_TOTAL, active = true)
         clock += MAX_AGE
 
         val result = rule.progressOf(armedNow(), telemetry)
 
-        result.shouldBeNull()
+        result shouldBeEqualTo
+            RouteProgress(current = 3, completed = 2, total = RouteTotal.Known(SITL_TOTAL), staleFor = MAX_AGE)
     }
 
     @Test
@@ -142,13 +144,26 @@ class RouteProgressRuleTest {
     }
 
     @Test
-    fun `GIVEN an armed HEARTBEAT exactly 1,5 s old WHEN following THEN there is no progress`() {
+    fun `GIVEN an armed HEARTBEAT exactly 1,5 s old WHEN following THEN is stale by that age`() {
         val vehicle = vehicle(armed = true)
         clock += HEARTBEAT_MAX_AGE
 
         val result = rule.progressOf(vehicle, missionCurrent(seq = 2, total = SITL_TOTAL, active = true))
 
-        result.shouldBeNull()
+        result?.staleFor shouldBeEqualTo HEARTBEAT_MAX_AGE
+    }
+
+    @Tag("REQ-026")
+    @Test
+    fun `GIVEN both too old WHEN following THEN the age is the older one`() {
+        val telemetry = missionCurrent(seq = 2, total = SITL_TOTAL, active = true)
+        clock += 1.seconds
+        val vehicle = vehicle(armed = true)
+        clock += 4.seconds
+
+        val result = rule.progressOf(vehicle, telemetry)
+
+        result?.staleFor shouldBeEqualTo 5.seconds
     }
 
     @Test
