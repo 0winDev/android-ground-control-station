@@ -163,6 +163,7 @@ class RouteEditMapDragTest {
                     home = home,
                     selected = null,
                     session = session,
+                    violations = emptyList(),
                     onTap = { latitude, longitude -> taps += latitude to longitude },
                     onSelect = {},
                     onMove = { item, latitude, longitude ->

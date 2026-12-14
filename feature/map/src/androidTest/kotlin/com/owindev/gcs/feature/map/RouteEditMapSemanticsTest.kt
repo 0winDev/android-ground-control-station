@@ -6,6 +6,7 @@ import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.Locales
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -14,6 +15,7 @@ import androidx.compose.ui.text.intl.LocaleList
 import com.owindev.gcs.core.designsystem.theme.GcsTheme
 import com.owindev.gcs.core.domain.route.Route
 import com.owindev.gcs.core.domain.route.RouteItem
+import com.owindev.gcs.core.domain.route.RouteViolation
 import com.owindev.gcs.core.domain.telemetry.Home
 import org.amshove.kluent.shouldBeEqualTo
 import org.junit.Rule
@@ -29,6 +31,7 @@ class RouteEditMapSemanticsTest {
     @get:Rule
     val compose: ComposeContentTestRule = createComposeRule()
 
+    private var violations = emptyList<RouteViolation>()
     private val selectedItems = mutableListOf<Int>()
 
     @Test
@@ -61,7 +64,21 @@ class RouteEditMapSemanticsTest {
         result shouldBeEqualTo listOf(FIRST_WAYPOINT_ITEM)
     }
 
-    private fun showRoute(selected: Int?) {
+    @Test
+    fun `GIVEN_the_second_waypoint_outside_the_geofence_WHEN_reading_the_route_THEN_it_alone_says_it_is_not_valid`() {
+        violations = listOf(
+            RouteViolation.OutsideGeofence(SECOND_WAYPOINT_ITEM, distanceMetres = 567.0),
+            RouteViolation.LegOutsideGeofence(FIRST_WAYPOINT_ITEM, SECOND_WAYPOINT_ITEM),
+        )
+        showRoute(selected = null, second = "$SECOND_WAYPOINT, no válido")
+
+        val result = marker("$SECOND_WAYPOINT, no válido")
+
+        result.assertIsDisplayed()
+        marker(FIRST_WAYPOINT).assertIsDisplayed()
+    }
+
+    private fun showRoute(selected: Int?, second: String = SECOND_WAYPOINT) {
         compose.setContent {
             DeviceConfigurationOverride(DeviceConfigurationOverride.Locales(LocaleList("es"))) {
                 GcsTheme {
@@ -70,6 +87,7 @@ class RouteEditMapSemanticsTest {
                         home = HOME,
                         selected = selected,
                         session = 0,
+                        violations = violations,
                         onTap = { _, _ -> },
                         onSelect = { selectedItems += it },
                         onMove = { _, _, _ -> },
@@ -77,7 +95,7 @@ class RouteEditMapSemanticsTest {
                 }
             }
         }
-        compose.awaitMarkersPlaced(FIRST_WAYPOINT, SECOND_WAYPOINT)
+        compose.awaitMarkersPlaced(FIRST_WAYPOINT, second)
     }
 
     private fun marker(description: String): SemanticsNodeInteraction =
