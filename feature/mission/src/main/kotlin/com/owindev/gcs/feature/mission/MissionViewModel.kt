@@ -35,6 +35,8 @@ class MissionViewModel @Inject constructor(private val draft: RouteDraft, check:
     internal var typed by mutableStateOf(TypedItem())
         private set
 
+    private val cover = EditorCover(viewModelScope)
+
     internal val settings = SettingsEditor(
         draft = draft,
         scope = viewModelScope,
@@ -45,6 +47,7 @@ class MissionViewModel @Inject constructor(private val draft: RouteDraft, check:
     internal val savedRoutes = SavedRoutesEditor(
         draft = draft,
         scope = viewModelScope,
+        cover = cover,
         unapplied = { settings.unapplied },
         onReplaced = {
             typed = TypedItem()
@@ -107,10 +110,10 @@ class MissionViewModel @Inject constructor(private val draft: RouteDraft, check:
 
     /**
      * What was typed and not applied goes with the item it was typed for, or the settings when an item opens. Nothing
-     * changes while the list of routes covers the editor, unless [covered] allows it.
+     * changes while a dialog covers the editor, unless [covered] allows it.
      */
     private fun update(covered: Boolean = false, change: (MissionUiState) -> MissionUiState) {
-        if (savedRoutes.covers && !covered) return
+        if (cover.covers && !covered) return
         val current = editor.value
         val changed = change(current)
         if (changed.selected == current.selected) {
