@@ -133,9 +133,12 @@ internal class RouteUploader(
         if (!stopHold.holds) sources.uploads.stop()
     }
 
-    /** Forgets what [shown] said, once read; a newer result stays, and so does one that just took the stop's place. */
+    /**
+     * Forgets what [shown] said, once read, unless it warns of an unknown mission; a newer result stays, and so does
+     * one that just took the stop's place.
+     */
     fun onDismiss(shown: UploadStatus) {
-        if (dismissHold.holds) return
+        if (dismissHold.holds || shown.warns) return
         refused.compareAndSet(shown.refused, null)
         (shown.upload as? UploadState.Ended)?.let(sources.uploads::dismiss)
         onClose()

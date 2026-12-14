@@ -13,8 +13,9 @@ sealed interface UploadState {
         UploadState
 
     /**
-     * Kept until the next upload is admitted or the operator dismisses it. [earlier] are the uploads before
-     * it that may have left an unknown mission and that it did not resolve, one per vehicle: their warning still holds.
+     * Kept until the next upload is admitted or, with nothing [unresolved], the operator dismisses it. [earlier] are
+     * the uploads before it that may have left an unknown mission and that it did not resolve, one per vehicle: their
+     * warning still holds.
      */
     data class Ended(
         override val key: CommandKey,

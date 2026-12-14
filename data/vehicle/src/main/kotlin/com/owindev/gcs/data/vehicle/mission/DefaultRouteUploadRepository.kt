@@ -106,7 +106,7 @@ internal class DefaultRouteUploadRepository @Inject constructor(
     }
 
     override fun dismiss(ended: UploadState.Ended) {
-        mutableState.compareAndSet(ended, null)
+        if (ended.unresolved.isEmpty()) mutableState.compareAndSet(ended, null)
     }
 
     private fun admit(key: CommandKey, route: Route): Start = when (val prepared = preparer.prepare(key, route)) {

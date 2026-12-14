@@ -364,12 +364,12 @@ class RouteUploaderTest {
     @Test
     fun `GIVEN a stop about to be tapped WHEN the result takes its place THEN the tap does not forget it`() =
         scope.runTest {
-            every { uploads.dismiss(PARTIAL) } answers { uploadState.value = null }
+            every { uploads.dismiss(ACCEPTED) } answers { uploadState.value = null }
             uploadState.value = UploadState.Running(KEY, ROUTE, UploadProgress.Item(number = 3, count = 3))
             observe()
             uploader.onShowStatus()
             advanceTimeBy(501.milliseconds)
-            uploadState.value = PARTIAL
+            uploadState.value = ACCEPTED
 
             uploader.onDismiss(checkNotNull(state.status))
             val early = state
@@ -377,7 +377,7 @@ class RouteUploaderTest {
             uploader.onDismiss(checkNotNull(state.status))
             val result = state
 
-            early.status?.upload shouldBeEqualTo PARTIAL
+            early.status?.upload shouldBeEqualTo ACCEPTED
             early.sheet shouldBeEqualTo UploadSheet.Status
             result shouldBeEqualTo UploadUiState()
         }
@@ -385,7 +385,7 @@ class RouteUploaderTest {
     @Test
     fun `GIVEN the line tapped twice WHEN its sheet opens under the finger THEN nothing is stopped or forgotten`() =
         scope.runTest {
-            uploadState.value = PARTIAL
+            uploadState.value = ACCEPTED
             observe()
             advanceTimeBy(501.milliseconds)
 
@@ -395,7 +395,7 @@ class RouteUploaderTest {
             val result = state
 
             result.sheet shouldBeEqualTo UploadSheet.Status
-            result.status?.upload shouldBeEqualTo PARTIAL
+            result.status?.upload shouldBeEqualTo ACCEPTED
             verifyNever {
                 uploads.stop()
             }
@@ -417,21 +417,20 @@ class RouteUploaderTest {
     }
 
     @Test
-    fun `GIVEN a partial mission WHEN a slide is refused and a tap follows at once THEN nothing is forgotten`() =
-        scope.runTest {
-            uploadState.value = PARTIAL
-            coEvery { uploads.upload(KEY, ROUTE) } returns UploadResult.NotSent(ARMED)
-            observe()
-            uploader.onShow()
-            advanceTimeBy(501.milliseconds)
-            uploader.onConfirm(CONFIRMED)
+    fun `GIVEN a result WHEN a slide is refused and a tap follows at once THEN nothing is forgotten`() = scope.runTest {
+        uploadState.value = ACCEPTED
+        coEvery { uploads.upload(KEY, ROUTE) } returns UploadResult.NotSent(ARMED)
+        observe()
+        uploader.onShow()
+        advanceTimeBy(501.milliseconds)
+        uploader.onConfirm(CONFIRMED)
 
-            uploader.onDismiss(checkNotNull(state.status))
-            val result = state.status
+        uploader.onDismiss(checkNotNull(state.status))
+        val result = state.status
 
-            result?.upload shouldBeEqualTo PARTIAL
-            result?.refused shouldBeEqualTo RefusedUpload(CONFIRMED, ARMED)
-        }
+        result?.upload shouldBeEqualTo ACCEPTED
+        result?.refused shouldBeEqualTo RefusedUpload(CONFIRMED, ARMED)
+    }
 
     @Test
     fun `GIVEN a slide that uploaded WHEN it confirms again THEN one upload is asked for`() = scope.runTest {
@@ -519,6 +518,55 @@ class RouteUploaderTest {
 
         result shouldBeEqualTo UploadUiState()
     }
+
+    @Test
+    fun `GIVEN a partial mission, alone or before a refusal WHEN dismissed THEN its warning and its sheet stay`() =
+        scope.runTest {
+            val notSent = UploadState.Ended(KEY, ROUTE, UploadResult.NotSent(ARMED), earlier = listOf(PARTIAL))
+            observe()
+
+            val result = listOf(PARTIAL, notSent).map {
+                uploadState.value = it
+                uploader.onShowStatus()
+                advanceTimeBy(501.milliseconds)
+                uploader.onDismiss(checkNotNull(state.status))
+                state
+            }
+
+            result.map { it.status?.upload } shouldBeEqualTo listOf(PARTIAL, notSent)
+            result.map { it.sheet } shouldBeEqualTo List(2) { UploadSheet.Status }
+            verifyNever {
+                uploads.dismiss(any())
+            }
+        }
+
+    @Test
+    fun `GIVEN a partial mission and a refusal beside it WHEN dismissed THEN both stay`() = scope.runTest {
+        uploadState.value = PARTIAL
+        coEvery { uploads.upload(KEY, ROUTE) } returns UploadResult.NotSent(ARMED)
+        observe()
+        uploader.onShow()
+        uploader.onConfirm(CONFIRMED)
+        advanceTimeBy(501.milliseconds)
+
+        uploader.onDismiss(checkNotNull(state.status))
+        val result = state.status
+
+        result?.upload shouldBeEqualTo PARTIAL
+        result?.refused shouldBeEqualTo RefusedUpload(CONFIRMED, ARMED)
+    }
+
+    @Test
+    fun `GIVEN the upload's sheet open WHEN asked for the routes at the same time THEN only the sheet opens`() =
+        scope.runTest {
+            observe()
+            uploader.onShow()
+
+            viewModel.savedRoutes.onShow()
+            val result = viewModel.savedRoutes.state.value
+
+            result shouldBeEqualTo null
+        }
 
     @Test
     fun `GIVEN a sheet just closed WHEN a double tap's second tap reaches the map THEN the route stays`() =
