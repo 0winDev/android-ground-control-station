@@ -85,7 +85,9 @@ fun RouteEditMap(
     val legColor = MaterialTheme.colorScheme.primary
     val geofenceColor = GcsTheme.colors.caution
     val outsideColor = MaterialTheme.colorScheme.error
-    val legs = remember(route, home, violations) { routeLegs(route, home, violations) }
+    val legs = remember(route, home, violations) {
+        routeLegs(route, home?.let { MapPoint(it.latitude, it.longitude) }, violations)
+    }
     val notValid = remember(violations) { violations.waypointsNotValid() }
     val mapState = rememberMapState(
         baseStyle = start.style,
@@ -191,7 +193,7 @@ private fun GeofenceLayer(route: Route, home: Home?, color: Color) {
 /** The legs from home through each waypoint; one that leaves the geofence is dashed too, never told by colour alone. */
 @Composable
 @MaplibreComposable
-private fun LegLayers(legs: RouteLegs, color: Color, outsideColor: Color) {
+internal fun LegLayers(legs: RouteLegs, color: Color, outsideColor: Color) {
     LineLayer(
         id = "route-legs",
         source = rememberGeoJsonSource(GeoJsonData.Features(MultiLineString(legs.inside))),
@@ -301,14 +303,18 @@ internal fun lineOf(positions: List<Position>): List<List<Position>> =
     if (positions.size >= 2) listOf(positions) else emptyList()
 
 /** The route's legs as lines of two points, apart by whether they leave the geofence. */
-internal class RouteLegs(val inside: List<List<Position>>, val outside: List<List<Position>>)
+internal class RouteLegs(val inside: List<List<Position>>, val outside: List<List<Position>>) {
+    companion object {
+        val NONE = RouteLegs(inside = emptyList(), outside = emptyList())
+    }
+}
 
 /** From home, if it is known, through each waypoint. A leg is known by the item it goes to, as in its violation. */
-internal fun routeLegs(route: Route, home: Home?, violations: List<RouteViolation>): RouteLegs {
+internal fun routeLegs(route: Route, home: MapPoint?, violations: List<RouteViolation>): RouteLegs {
     val leaving = violations.filterIsInstance<RouteViolation.LegOutsideGeofence>().mapTo(mutableSetOf()) { it.to }
     val waypoints = route.items.withIndex()
         .mapNotNull { (item, value) -> (value as? RouteItem.Waypoint)?.let { item to it.toPosition() } }
-    val start = listOfNotNull(home?.let { HOME_POINT to Position(longitude = it.longitude, latitude = it.latitude) })
+    val start = listOfNotNull(home?.let { HOME_POINT to it.toPosition() })
     val (outside, inside) = (start + waypoints).zipWithNext().partition { (_, to) -> to.first in leaving }
     return RouteLegs(inside = inside.map { it.asLine() }, outside = outside.map { it.asLine() })
 }
@@ -325,13 +331,13 @@ internal fun List<RouteViolation>.waypointsNotValid(): Set<Int> = mapNotNullTo(m
     }
 }
 
-private fun RouteItem.Waypoint.toPosition() = Position(longitude = longitude, latitude = latitude)
+internal fun RouteItem.Waypoint.toPosition() = Position(longitude = longitude, latitude = latitude)
 
 /** About 1.2 km across a phone's map: the whole 500 m geofence in sight. */
 private const val ROUTE_ZOOM = 15.0
 
-private val WAYPOINT_SIZE = 32.dp
-private val WAYPOINT_BORDER = 2.dp
+internal val WAYPOINT_SIZE = 32.dp
+internal val WAYPOINT_BORDER = 2.dp
 private val LEG_WIDTH = 3.dp
 private val GEOFENCE_WIDTH = 2.dp
 

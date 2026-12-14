@@ -3,6 +3,12 @@ package com.owindev.gcs.feature.map
 import app.cash.turbine.testIn
 import app.cash.turbine.turbineScope
 import com.owindev.gcs.core.domain.link.DataOrigin
+import com.owindev.gcs.core.domain.replay.ReplayRepository
+import com.owindev.gcs.core.domain.replay.ReplayState
+import com.owindev.gcs.core.domain.route.FlightRoute
+import com.owindev.gcs.core.domain.route.FlightRouteSource
+import com.owindev.gcs.core.domain.route.Route
+import com.owindev.gcs.core.domain.route.RouteItem
 import com.owindev.gcs.core.domain.telemetry.GlobalPosition
 import com.owindev.gcs.core.domain.telemetry.GpsFixType
 import com.owindev.gcs.core.domain.telemetry.GpsStatus
@@ -24,6 +30,7 @@ import com.owindev.gcs.core.domain.vehicle.VehicleType
 import com.owindev.gcs.core.testing.MainDispatcherExtension
 import io.mockk.every
 import io.mockk.mockk
+import java.io.File
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -51,6 +58,10 @@ class MapViewModelTest {
     private val activeTelemetry = MutableStateFlow<Telemetry?>(null)
     private val activeTrail = MutableStateFlow<Trail?>(null)
     private val telemetryRepository: TelemetryRepository = mockk()
+    private val flightRoute = MutableStateFlow(FlightRoute(NO_WAYPOINTS, name = null))
+    private val flightRouteSource: FlightRouteSource = mockk()
+    private val replayState = MutableStateFlow<ReplayState>(ReplayState.Off)
+    private val replayRepository: ReplayRepository = mockk()
 
     private lateinit var viewModel: MapViewModel
 
@@ -60,7 +71,16 @@ class MapViewModelTest {
         every { vehicleRepository.vehicles } returns vehicles
         every { telemetryRepository.activeTelemetry } returns activeTelemetry
         every { telemetryRepository.activeTrail } returns activeTrail
-        viewModel = MapViewModel(vehicleRepository, telemetryRepository, LinkLossRule(), StalenessRule())
+        every { flightRouteSource.flightRoute } returns flightRoute
+        every { replayRepository.state } returns replayState
+        viewModel = MapViewModel(
+            vehicleRepository,
+            telemetryRepository,
+            LinkLossRule(),
+            StalenessRule(),
+            flightRouteSource,
+            replayRepository,
+        )
     }
 
     @Tag("REQ-033")
@@ -293,6 +313,44 @@ class MapViewModelTest {
         }
     }
 
+    @Tag("REQ-060")
+    @Test
+    fun `GIVEN a route with a waypoint and no vehicle WHEN observing the map THEN draws the route`() = runTest {
+        turbineScope {
+            flightRoute.value = FlightRoute(PLANNED, name = null)
+
+            val result = viewModel.state.testIn(backgroundScope)
+
+            result.expectMostRecentItem().route shouldBeEqualTo PLANNED
+        }
+    }
+
+    @Tag("REQ-060")
+    @Test
+    fun `GIVEN a route without a waypoint WHEN observing the map THEN draws no route`() = runTest {
+        turbineScope {
+            flightRoute.value = FlightRoute(NO_WAYPOINTS, name = null)
+
+            val result = viewModel.state.testIn(backgroundScope)
+
+            result.expectMostRecentItem().route shouldBeEqualTo null
+        }
+    }
+
+    @Tag("REQ-037")
+    @Tag("REQ-060")
+    @Test
+    fun `GIVEN a drawn route WHEN a replay plays THEN the route is not drawn`() = runTest {
+        turbineScope {
+            flightRoute.value = FlightRoute(PLANNED, name = null)
+            val result = viewModel.state.testIn(backgroundScope)
+
+            replayState.value = ReplayState.Playing(File("flight.tlog"))
+
+            result.expectMostRecentItem().route shouldBeEqualTo null
+        }
+    }
+
     private fun TestScope.connect() {
         activeSystemId.value = SYSTEM_1
         vehicles.value = mapOf(SYSTEM_1 to vehicle(VehicleLink.CONNECTED, heardAgo = Duration.ZERO))
@@ -330,6 +388,14 @@ class MapViewModelTest {
 }
 
 private val SYSTEM_1 = SystemId(1)
+private val NO_WAYPOINTS = Route(items = listOf(RouteItem.TakeOff(10.0), RouteItem.ReturnToLaunch))
+private val PLANNED = Route(
+    items = listOf(
+        RouteItem.TakeOff(10.0),
+        RouteItem.Waypoint(latitude = -35.3620, longitude = 149.1660, altitudeMetres = 30.0, holdSeconds = 0.0),
+        RouteItem.ReturnToLaunch,
+    ),
+)
 private val TIMEOUT = LinkLossRule.DEFAULT_TIMEOUT
 private val ONE_AND_A_HALF_SECONDS = 1_500.milliseconds
 private val PAST_TIMEOUT = TIMEOUT + 500.milliseconds

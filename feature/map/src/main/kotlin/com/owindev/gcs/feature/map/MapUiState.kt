@@ -1,16 +1,19 @@
 package com.owindev.gcs.feature.map
 
+import com.owindev.gcs.core.domain.route.Route
 import kotlin.time.Duration
 
 /**
  * What the map shows (REQ-034): the active vehicle, its home and its trail, and whether the camera follows the
- * vehicle. Each part is `null` or empty until it is known.
+ * vehicle. Each part is `null` or empty until it is known. [route] is the editor's, drawn only with a waypoint and
+ * never during a replay, which is another flight.
  */
 data class MapUiState(
     val vehicle: MapVehicle? = null,
     val home: MapPoint? = null,
     val trail: List<List<MapPoint>> = emptyList(),
     val following: Boolean = true,
+    val route: Route? = null,
 )
 
 /** A place on the map, in degrees, WGS84. */

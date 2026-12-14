@@ -6,7 +6,6 @@ import androidx.compose.ui.unit.dp
 import com.owindev.gcs.core.domain.route.Route
 import com.owindev.gcs.core.domain.route.RouteItem
 import com.owindev.gcs.core.domain.route.RouteViolation
-import com.owindev.gcs.core.domain.telemetry.Home
 import org.amshove.kluent.shouldBeEqualTo
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -94,7 +93,7 @@ class RouteEditMapTest {
         val HOME = Position(longitude = 149.1652374, latitude = -35.3632621)
         val WAYPOINT = Position(longitude = 149.1660000, latitude = -35.3620000)
         val FAR = Position(longitude = 149.1720000, latitude = -35.3620000)
-        val VEHICLE_HOME = Home(latitude = HOME.latitude, longitude = HOME.longitude, altitudeMsl = 584.0)
+        val VEHICLE_HOME = MapPoint(HOME.latitude, HOME.longitude)
         val ROUTE = Route(
             items = listOf(RouteItem.TakeOff(altitudeMetres = 10.0)) +
                 listOf(WAYPOINT, FAR).map {
