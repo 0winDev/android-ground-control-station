@@ -12,24 +12,19 @@ import com.owindev.gcs.core.domain.route.RouteEditing.withWaypointDeleted
 import com.owindev.gcs.core.domain.route.RouteEditing.withWaypointMoved
 import com.owindev.gcs.core.domain.route.RouteEnd
 import com.owindev.gcs.core.domain.route.RouteItem
-import com.owindev.gcs.core.domain.telemetry.TelemetryRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 
 /**
- * Edits the [RouteDraft] (REQ-061) and draws it around the active vehicle's home. What is typed and not applied lives
- * here, so it goes when the editor closes.
+ * Edits the [RouteDraft] (REQ-061) and shows it judged around the active vehicle's home (REQ-055). What is typed and
+ * not applied lives here, so it goes when the editor closes.
  */
 @HiltViewModel
-class MissionViewModel @Inject constructor(private val draft: RouteDraft, telemetry: TelemetryRepository) :
-    ViewModel() {
+class MissionViewModel @Inject constructor(private val draft: RouteDraft, check: LiveRouteCheck) : ViewModel() {
 
     private val editor get() = draft.state
 
@@ -62,10 +57,7 @@ class MissionViewModel @Inject constructor(private val draft: RouteDraft, teleme
         editor.update { it.copy(refused = emptySet()) }
     }
 
-    val state: StateFlow<MissionUiState> = combine(
-        draft.states,
-        telemetry.activeTelemetry.map { it?.home?.value }.distinctUntilChanged(),
-    ) { edited, home -> edited.copy(home = home) }
+    val state: StateFlow<MissionUiState> = check.of(draft.states)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), editor.value)
 
     fun onMapTapped(latitude: Double, longitude: Double) = edit { route.withWaypointAdded(latitude, longitude) }

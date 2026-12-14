@@ -34,9 +34,10 @@ import com.owindev.gcs.core.domain.route.RouteLimits
 
 /**
  * The route's settings and then its items in order (REQ-061), each with its altitude above home and the length of the
- * leg into it. A tap on the take off or a waypoint selects it, which opens its values under its row; the end's row
- * chooses RTL or land. The selected row is scrolled into sight when the selection comes from the map, and the first
- * field refused when what was typed is: with its values open, a row can be taller than a phone's list.
+ * leg into it, and what is wrong with it under its row (REQ-055). A tap on the take off or a waypoint selects it, which
+ * opens its values under its row; the end's row chooses RTL or land. The selected row is scrolled into sight
+ * when the selection comes from the map, and the first field refused when what was typed is: with its values open, a row
+ * can be taller than a phone's list.
  */
 @Composable
 internal fun RouteItemList(
@@ -84,6 +85,7 @@ internal fun RouteItemList(
 
                 is RouteRow.End -> EndRow(chosen = row.end, onEnd = actions.onEnd)
             }
+            state.violations.filter { it.item == item }.forEach { ViolationNote(it, state.route) }
             if (item == state.selected) {
                 ItemDetails(item, state.route.items[item], typed.item(), state.refused, actions.typing)
             }

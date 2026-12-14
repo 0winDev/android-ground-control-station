@@ -1,5 +1,6 @@
 package com.owindev.gcs.feature.mission
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,7 +31,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -130,7 +133,10 @@ internal fun MissionContent(
             Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 val mapBox: @Composable (Modifier) -> Unit = { boxModifier ->
                     Box(modifier = boxModifier) {
-                        map(RouteMapState(state.route, state.home, state.selected, state.session), actions.map)
+                        map(
+                            RouteMapState(state.route, state.home, state.selected, state.session, state.violations),
+                            actions.map,
+                        )
                     }
                 }
                 if (beside) {
@@ -253,7 +259,17 @@ private fun Header(state: MissionUiState, typed: Typed, actions: MissionActions)
 
 @Composable
 private fun Notes(state: MissionUiState) {
-    if (state.home == null) Note(stringResource(R.string.mission_home_unknown))
+    state.homeNote?.let { note ->
+        val text = stringResource(note.text(), RouteLimits.MAX_HOME_AGE.inWholeSeconds)
+        // Without a home nothing is drawn around it; an old one is, and may be taken for the vehicle's.
+        val color =
+            if (note == HomeNote.UNKNOWN) MaterialTheme.colorScheme.onSurfaceVariant else GcsTheme.colors.caution
+        Note(text, color = color, announced = true)
+    }
+    if (state.violations.isNotEmpty()) {
+        Note(stringResource(R.string.mission_not_valid), color = MaterialTheme.colorScheme.error, announced = true)
+    }
+    state.violations.filter { it.isOfTheRoute }.forEach { ViolationNote(it, state.route) }
     if (state.full) {
         val full = pluralStringResource(R.plurals.mission_full, RouteLimits.MAX_ITEMS, RouteLimits.MAX_ITEMS)
         Note(full, color = MaterialTheme.colorScheme.error)
@@ -262,7 +278,21 @@ private fun Notes(state: MissionUiState) {
     }
 }
 
+/** [announced] when it comes on its own, not from the operator's touch. */
 @Composable
-private fun Note(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
-    Text(text = text, style = MaterialTheme.typography.bodyMedium, color = color)
+private fun Note(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant, announced: Boolean = false) {
+    Text(
+        text = text,
+        modifier = if (announced) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
+        style = MaterialTheme.typography.bodyMedium,
+        color = color,
+    )
+}
+
+@StringRes
+private fun HomeNote.text(): Int = when (this) {
+    HomeNote.UNKNOWN -> R.string.mission_home_unknown
+    HomeNote.RECORDING -> R.string.mission_home_recording
+    HomeNote.LINK_LOST -> R.string.mission_home_link_lost
+    HomeNote.STALE -> R.string.mission_home_stale
 }

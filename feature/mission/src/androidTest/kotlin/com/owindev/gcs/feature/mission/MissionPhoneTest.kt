@@ -14,10 +14,12 @@ import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.ForcedSize
 import androidx.compose.ui.test.Locales
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -29,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.owindev.gcs.core.designsystem.theme.GcsTheme
 import com.owindev.gcs.core.domain.route.Route
 import com.owindev.gcs.core.domain.route.RouteItem
+import com.owindev.gcs.core.domain.route.RouteViolation
 import com.owindev.gcs.core.domain.route.saved.RouteId
 import com.owindev.gcs.core.domain.route.saved.RouteName
 import com.owindev.gcs.core.domain.route.saved.SavedRoute
@@ -40,8 +43,8 @@ import org.junit.Test
 
 /**
  * The route editor on a 360 × 640 dp phone in Spanish, upright and on its side (REQ-061), with its longest notes, home
- * unknown and the route full, and its longest row, the last waypoint. Every text shows whole, inside the screen, and
- * the map keeps room. Names use underscores: DEX before API 30 refuses spaces in method names.
+ * from a recording and the route full, and its longest row, the last waypoint. Every text shows whole, inside the
+ * screen, and the map keeps room. Names use underscores: DEX before API 30 refuses spaces in method names.
  */
 class MissionPhoneTest {
 
@@ -52,6 +55,8 @@ class MissionPhoneTest {
     private var typed by mutableStateOf(TypedItem())
     private var settings by mutableStateOf<TypedSettings?>(null)
     private var saved by mutableStateOf<SavedRoute?>(null)
+    private var homeNote by mutableStateOf<HomeNote?>(HomeNote.RECORDING)
+    private var violations by mutableStateOf(emptyList<RouteViolation>())
     private var refusedFields by mutableStateOf(emptySet<ItemField>())
 
     @Test
@@ -88,6 +93,63 @@ class MissionPhoneTest {
         val result = mapBounds().height / compose.onRoot().fetchSemanticsNode().boundsInRoot.height
 
         result shouldBeGreaterThan BESIDE_MAP_SHARE
+    }
+
+    @Test
+    fun `GIVEN_every_violation_in_Spanish_on_either_phone_WHEN_shown_THEN_every_text_fits`() {
+        homeNote = null
+        violations = VIOLATIONS
+        show(Upright)
+
+        val result = listOf(Upright, OnItsSide).flatMap { size ->
+            shownSize = size
+            compose.waitForIdle()
+            textsCut()
+        }
+
+        result shouldBeEqualTo emptyList()
+        compose.onNodeWithText("Waypoint 158 fuera de la geovalla: 9999 m > 500 m").assertIsDisplayed()
+    }
+
+    @Test
+    fun `GIVEN_each_home_note_in_Spanish_on_either_phone_WHEN_shown_THEN_every_text_fits`() {
+        show(Upright)
+
+        val result = listOf(Upright, OnItsSide).flatMap { size ->
+            HomeNote.entries.flatMap { note ->
+                shownSize = size
+                homeNote = note
+                compose.waitForIdle()
+                textsCut()
+            }
+        }
+
+        result shouldBeEqualTo emptyList()
+    }
+
+    @Test
+    fun `GIVEN_each_home_note_WHEN_shown_THEN_it_says_why_nothing_is_judged`() {
+        show(Upright)
+
+        val result = HOME_NOTES.filterNot { (note, text) ->
+            homeNote = note
+            compose.waitForIdle()
+            compose.onAllNodesWithText(text).fetchSemanticsNodes().size == 1
+        }
+
+        result shouldBeEqualTo emptyMap()
+    }
+
+    @Test
+    fun `GIVEN_a_route_wrong_as_a_whole_WHEN_shown_THEN_the_notes_say_so_and_why`() {
+        homeNote = null
+        violations = listOf(RouteViolation.GeofenceTooLarge)
+        show(Upright)
+
+        val result = compose.onNodeWithText("La geovalla mide más de 500 m")
+
+        result.assertIsDisplayed()
+        compose.onNodeWithText("Ruta no válida: mira la lista").assertIsDisplayed()
     }
 
     @Test
@@ -199,6 +261,8 @@ class MissionPhoneTest {
                         state = MissionUiState(
                             route = fullRoute(),
                             home = null,
+                            homeNote = homeNote,
+                            violations = violations,
                             selected = selected,
                             full = true,
                             refused = refusedFields,
@@ -318,6 +382,19 @@ class MissionPhoneTest {
         /** A 360 × 640 dp phone less its system bars, upright and on its side. */
         val Upright = DpSize(width = 360.dp, height = 564.dp)
         val OnItsSide = DpSize(width = 640.dp, height = 336.dp)
+        val VIOLATIONS = listOf(
+            RouteViolation.LastNotReturnOrLand(WAYPOINTS),
+            RouteViolation.MisplacedEnd(WAYPOINTS),
+            RouteViolation.AltitudeOutOfRange(WAYPOINTS),
+            RouteViolation.HoldOutOfRange(WAYPOINTS),
+            RouteViolation.OutsideGeofence(WAYPOINTS, distanceMetres = 9_999.0),
+        )
+        val HOME_NOTES = mapOf(
+            HomeNote.UNKNOWN to "No se puede validar: home desconocido",
+            HomeNote.RECORDING to "No se puede validar: home de una grabación, no de un vehículo en vivo",
+            HomeNote.LINK_LOST to "No se puede validar: último home recibido, enlace perdido",
+            HomeNote.STALE to "No se puede validar: home sin recibir desde hace más de 3 s",
+        )
         val LIMITS = mapOf(
             ItemField.ALTITUDE to "De 2 a 120 m, hasta 2 decimales",
             ItemField.HOLD to "Segundos enteros, solo cifras, hasta 65535",

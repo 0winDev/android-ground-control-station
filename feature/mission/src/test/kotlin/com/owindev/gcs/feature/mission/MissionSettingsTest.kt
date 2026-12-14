@@ -5,14 +5,12 @@ import com.owindev.gcs.core.domain.route.saved.RouteId
 import com.owindev.gcs.core.domain.route.saved.RouteName
 import com.owindev.gcs.core.domain.route.saved.SaveResult
 import com.owindev.gcs.core.domain.route.saved.SavedRouteRepository
-import com.owindev.gcs.core.domain.telemetry.TelemetryRepository
 import com.owindev.gcs.core.testing.MainDispatcherExtension
 import com.owindev.gcs.core.testing.coVerifyNever
 import com.owindev.gcs.core.testing.coVerifyOnce
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
-import kotlinx.coroutines.flow.MutableStateFlow
 import org.amshove.kluent.shouldBeEqualTo
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
@@ -29,15 +27,15 @@ class MissionSettingsTest {
     val mainDispatcher = MainDispatcherExtension()
 
     private val routes: SavedRouteRepository = mockk()
-    private val telemetry: TelemetryRepository = mockk()
+    private val check: LiveRouteCheck = mockk()
     private val draft = RouteDraft(routes)
 
     private lateinit var viewModel: MissionViewModel
 
     @BeforeEach
     fun setUp() {
-        every { telemetry.activeTelemetry } returns MutableStateFlow(null)
-        viewModel = MissionViewModel(draft, telemetry)
+        every { check.of(any()) } answers { firstArg() }
+        viewModel = MissionViewModel(draft, check)
     }
 
     @Test
@@ -209,7 +207,7 @@ class MissionSettingsTest {
         viewModel.onMapTapped(latitude = 40.25, longitude = -3.75)
         val left = draft.state.value
 
-        val result = MissionViewModel(draft, telemetry).state.value
+        val result = MissionViewModel(draft, check).state.value
 
         result shouldBeEqualTo left
     }
@@ -220,7 +218,7 @@ class MissionSettingsTest {
         viewModel.onItemTyping(item = 0, ItemField.ALTITUDE, "200")
         viewModel.onApplyTyped(item = 0)
 
-        val result = MissionViewModel(draft, telemetry).state.value
+        val result = MissionViewModel(draft, check).state.value
 
         result.refused shouldBeEqualTo emptySet()
     }
