@@ -618,6 +618,22 @@ internal class DefaultRouteUploadRepositoryTest {
     }
 
     @Test
+    fun `GIVEN a partial mission, then an upload that changes nothing WHEN each is dismissed THEN the warning stays`() =
+        testScope.runTest {
+            val partial = uploadLeavingPartial()
+            repository.dismiss(partial)
+            val kept = repository.state.value
+            repository.stopAtOnce()
+            repository.upload(KEY, ROUTE)
+
+            repository.dismiss(repository.state.value as UploadState.Ended)
+            val result = repository.state.value
+
+            kept shouldBeEqualTo partial
+            result shouldBeEqualTo UploadState.Ended(KEY, ROUTE, STOPPED_AT_ONCE, earlier = listOf(partial))
+        }
+
+    @Test
     fun `GIVEN a newer upload running WHEN the operator dismisses the last result THEN the running one stays`() =
         testScope.runTest {
             repository.upload(KEY, ROUTE)
