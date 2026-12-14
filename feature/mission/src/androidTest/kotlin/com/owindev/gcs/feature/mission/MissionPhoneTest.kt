@@ -57,6 +57,7 @@ class MissionPhoneTest {
     private var saved by mutableStateOf<SavedRoute?>(null)
     private var homeNote by mutableStateOf<HomeNote?>(HomeNote.RECORDING)
     private var violations by mutableStateOf(emptyList<RouteViolation>())
+    private var upload by mutableStateOf<UploadStatus?>(null)
     private var refusedFields by mutableStateOf(emptySet<ItemField>())
 
     @Test
@@ -159,6 +160,22 @@ class MissionPhoneTest {
         val result = textsCut()
 
         result shouldBeEqualTo emptyList()
+    }
+
+    @Test
+    fun `GIVEN_an_upload_that_left_a_partial_mission_on_either_phone_WHEN_shown_THEN_its_warning_fits_over_a_map`() {
+        upload = UploadSamples.PARTIAL
+        show(Upright)
+
+        val result = listOf(Upright, OnItsSide).flatMap { size ->
+            shownSize = size
+            compose.waitForIdle()
+            textsCut()
+        }
+
+        result shouldBeEqualTo emptyList()
+        compose.onNodeWithText("No vueles SYS 1 en AUTO: vuelve a subir antes su ruta").assertIsDisplayed()
+        mapBounds().height shouldBeGreaterThan 0f
     }
 
     @Test
@@ -287,9 +304,11 @@ class MissionPhoneTest {
                                 onApply = {},
                                 onSave = {},
                                 onRoutes = {},
+                                onUpload = {},
                             ),
                         ),
                         map = { _, _ -> Box(modifier = Modifier.fillMaxSize().testTag(MAP)) },
+                        uploadLine = { upload?.let { UploadLine(it, onClick = {}) } },
                     )
                 }
             }

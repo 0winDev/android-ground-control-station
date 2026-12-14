@@ -101,6 +101,7 @@
     <string name="mission_upload_stopped_by_operator">Upload stopped by the operator</string>
     <string name="mission_upload_stopped">Upload stopped: %1$s</string>
     <string name="mission_upload_do_not_fly">Do not fly it in AUTO: upload the route again first</string>
+    <string name="mission_upload_do_not_fly_vehicle">Do not fly SYS %1$d in AUTO: upload its route again first</string>
     <string name="mission_held_previous">This upload changed nothing on the vehicle: only reading its mission says what it holds</string>
     <string name="mission_held_previous_cut">The vehicle may hold its previous mission, whole or cut to its first %1$d items</string>
     <string name="mission_held_partial">The vehicle may hold a partial mission: the route\'s first %1$d of %2$d items, take off included, then what is left of the previous one</string>
@@ -159,4 +160,29 @@
     <string name="mission_result_invalid_latitude">a latitude is not valid</string>
     <string name="mission_result_invalid_longitude">a longitude is not valid</string>
     <string name="mission_result_invalid_altitude">an altitude is not valid</string>
+    <string name="mission_upload">Upload</string>
+    <string name="mission_upload_description">Upload the route to the vehicle</string>
+    <string name="mission_upload_title">Upload route</string>
+    <plurals name="mission_upload_items">
+        <item quantity="one">%1$d item, take off and end included</item>
+        <item quantity="other">%1$d items, take off and end included</item>
+    </plurals>
+    <string name="mission_upload_replaces">It replaces the mission on the vehicle. It does not start it.</string>
+    <string name="mission_upload_unsaved">This route is not saved: it is lost if the app closes</string>
+    <string name="mission_upload_no_vehicle">No live vehicle to upload it to</string>
+    <string name="mission_upload_action">upload %1$s</string>
+    <string name="mission_upload_not_now">Cannot upload now: %1$s</string>
+    <string name="mission_upload_vehicle">Upload to SYS %1$d</string>
+    <string name="mission_upload_earlier">Earlier upload to SYS %1$d</string>
+    <string name="mission_upload_starting">Uploading: waiting for the vehicle to ask for the first item</string>
+    <string name="mission_upload_item">Uploading: item %1$d of %2$d</string>
+    <string name="mission_upload_stopping">Upload not completed: waiting for the vehicle to end it</string>
+    <string name="mission_upload_clearing">Upload not completed: clearing what it may have left on the vehicle</string>
+    <string name="mission_upload_stop">Stop the upload</string>
+    <string name="mission_upload_close">Close</string>
+    <string name="mission_upload_dismiss">Read, remove this notice</string>
+    <string name="mission_upload_details">Tap for details</string>
+    <string name="mission_upload_other_route">The route in the editor is not the one uploaded</string>
+    <string name="mission_upload_other_connection">The vehicle or its connection has changed since</string>
+    <string name="mission_read_age">Read %1$s ago</string>
 </resources>

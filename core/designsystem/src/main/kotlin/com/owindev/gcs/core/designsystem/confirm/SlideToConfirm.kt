@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -59,7 +59,8 @@ import kotlin.math.roundToInt
  * allowing at least 160 dp of travel; a slide whose action, system ID or key changes, that is disabled or whose
  * gesture is cancelled meanwhile is dropped. Disabled while [disabledReason] is set, which it shows. TalkBack confirms
  * through a custom action with the same label, on the current key; a double tap does nothing. A second finger may
- * carry a slide on after the first lifts: it still has to reach the end.
+ * carry a slide on after the first lifts: it still has to reach the end. A long [action] makes the track taller, never
+ * cut: it may name what is confirmed.
  *
  * [confirmKey] is a data value that changes only on what drops a slide (REQ-050: the active vehicle, the link, the
  * replay state, the route), never with ages or clocks. A change reaches the control one recomposition late, so the
@@ -102,7 +103,7 @@ fun <K : Any> SlideToConfirm(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(thumbSize)
+                .heightIn(min = thumbSize)
                 .clip(ConfirmShape)
                 .background(if (enabled) gcsColors.cautionContainer else colors.surfaceContainerHigh)
                 .drawBehind { if (enabled) drawProgress(progressColor, state.offset + thumbPx / 2, mirrored) }
@@ -116,7 +117,6 @@ fun <K : Any> SlideToConfirm(
                 modifier = Modifier.padding(start = thumbSize + GcsTheme.spacing.chip, end = GcsTheme.spacing.content),
                 color = if (enabled) colors.onSurface else colors.onSurfaceVariant,
                 textAlign = TextAlign.Center,
-                maxLines = LABEL_MAX_LINES,
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
             )
             val thumbColor = if (enabled) gcsColors.caution else colors.outline
@@ -192,7 +192,6 @@ private fun DrawScope.drawChevron(color: Color, mirrored: Boolean) {
 // while a 360 dp phone still leaves 264 dp of travel past the 72 dp thumb inside 12 dp margins.
 private val MinimumTravel = 160.dp
 
-private const val LABEL_MAX_LINES = 3
 private const val PROGRESS_ALPHA = 0.35f
 private val ConfirmShape = RoundedCornerShape(10.dp)
 private const val CHEVRON_HALF_HEIGHT = 0.18f

@@ -103,6 +103,7 @@
     <string name="mission_upload_stopped_by_operator">Subida detenida por el operador</string>
     <string name="mission_upload_stopped">Subida detenida: %1$s</string>
     <string name="mission_upload_do_not_fly">No la vueles en AUTO: vuelve a subir antes la ruta</string>
+    <string name="mission_upload_do_not_fly_vehicle">No vueles SYS %1$d en AUTO: vuelve a subir antes su ruta</string>
     <string name="mission_held_previous">Esta subida no cambió nada en el vehículo: lo que tiene solo se sabe leyendo su misión</string>
     <string name="mission_held_previous_cut">El vehículo puede tener su misión anterior, entera o cortada a sus primeros %1$d ítems</string>
     <string name="mission_held_partial">El vehículo puede tener una misión parcial: los primeros %1$d de los %2$d ítems de la ruta, con el despegue, y después lo que quede de la anterior</string>
@@ -161,4 +162,29 @@
     <string name="mission_result_invalid_latitude">una latitud no es válida</string>
     <string name="mission_result_invalid_longitude">una longitud no es válida</string>
     <string name="mission_result_invalid_altitude">una altitud no es válida</string>
+    <string name="mission_upload">Subir</string>
+    <string name="mission_upload_description">Subir la ruta al vehículo</string>
+    <string name="mission_upload_title">Subir ruta</string>
+    <plurals name="mission_upload_items">
+        <item quantity="one">%1$d ítem, con despegue y final</item>
+        <item quantity="other">%1$d ítems, con despegue y final</item>
+    </plurals>
+    <string name="mission_upload_replaces">Sustituye la misión del vehículo. No la inicia.</string>
+    <string name="mission_upload_unsaved">Esta ruta no está guardada: se pierde si la app se cierra</string>
+    <string name="mission_upload_no_vehicle">No hay un vehículo en vivo al que subirla</string>
+    <string name="mission_upload_action">subir %1$s</string>
+    <string name="mission_upload_not_now">No se puede subir ahora: %1$s</string>
+    <string name="mission_upload_vehicle">Subida a SYS %1$d</string>
+    <string name="mission_upload_earlier">Subida anterior a SYS %1$d</string>
+    <string name="mission_upload_starting">Subiendo: a la espera de que el vehículo pida el primer ítem</string>
+    <string name="mission_upload_item">Subiendo: ítem %1$d de %2$d</string>
+    <string name="mission_upload_stopping">Subida sin completar: a la espera de que el vehículo la termine</string>
+    <string name="mission_upload_clearing">Subida sin completar: borrando lo que pudo dejar en el vehículo</string>
+    <string name="mission_upload_stop">Detener la subida</string>
+    <string name="mission_upload_close">Cerrar</string>
+    <string name="mission_upload_dismiss">Leído, quitar este aviso</string>
+    <string name="mission_upload_details">Toca para ver los detalles</string>
+    <string name="mission_upload_other_route">La ruta del editor no es la que se subió</string>
+    <string name="mission_upload_other_connection">El vehículo o su conexión ha cambiado desde entonces</string>
+    <string name="mission_read_age">Leída hace %1$s</string>
 </resources>

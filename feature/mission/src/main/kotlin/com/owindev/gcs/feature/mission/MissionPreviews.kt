@@ -57,6 +57,7 @@ private fun MissionPreview() {
                     onApply = {},
                     onSave = {},
                     onRoutes = {},
+                    onUpload = {},
                 ),
             ),
             map = { _, _ ->
