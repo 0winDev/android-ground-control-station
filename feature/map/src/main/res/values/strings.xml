@@ -14,4 +14,7 @@
     <string name="map_attribution_show">Show the map credits</string>
     <string name="map_waypoint">Waypoint %1$d, %2$s m</string>
     <string name="map_waypoint_not_valid">%1$s, not valid</string>
+    <string name="map_age">%1$s ago</string>
+    <string name="map_waypoint_current">%1$s, current item</string>
+    <string name="map_waypoint_completed">%1$s, completed</string>
 </resources>

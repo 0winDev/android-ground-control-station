@@ -139,7 +139,7 @@ internal fun MapContent(
         state = mapState,
         viewportInsets = cameraInsets,
         overlay = {
-            state.route?.let { FlightRouteMarkers(route = it) }
+            state.route?.let { FlightRouteMarkers(route = it, progress = state.progress) }
             state.home?.let { HomeMarker(modifier = Modifier.placedAt(it.toPosition())) }
             state.vehicle?.let { vehicle ->
                 VehicleMarker(

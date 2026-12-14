@@ -118,7 +118,7 @@ internal fun HomeMarker(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun MarkerLabel(text: String, color: Color, modifier: Modifier = Modifier) {
+internal fun MarkerLabel(text: String, color: Color, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.extraSmall,
