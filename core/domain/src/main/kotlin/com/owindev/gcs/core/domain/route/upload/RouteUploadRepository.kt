@@ -29,6 +29,9 @@ interface RouteUploadRepository {
     /** Stops the running upload, if any, as the operator's; a clear of a partial mission it already needs goes on. */
     fun stop()
 
-    /** Forgets [ended], once the operator has read it, if it is still the last upload's result. */
+    /**
+     * Forgets [ended], once the operator has read it, if it is still the last upload's result and nothing of it is
+     * [unresolved]: only a later upload that changes that vehicle's mission ends the warning.
+     */
     fun dismiss(ended: UploadState.Ended)
 }

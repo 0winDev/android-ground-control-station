@@ -46,7 +46,7 @@ class SavedRoutesEditorTest {
     fun setUp() {
         every { check.of(any()) } answers { firstArg() }
         every { routes.routes } returns kept
-        viewModel = MissionViewModel(draft, check)
+        viewModel = MissionViewModel(draft, check, noUploads())
     }
 
     @Test
@@ -316,11 +316,12 @@ class SavedRoutesEditorTest {
         viewModel.savedRoutes.onShow()
         viewModel.savedRoutes.onClose()
         viewModel.savedRoutes.onShow()
-
         passDoubleTap()
-        val result = viewModel.savedRoutes.covers
 
-        result shouldBeEqualTo true
+        viewModel.onMapTapped(latitude = 40.25, longitude = -3.75)
+        val result = draft.state.value
+
+        result shouldBeEqualTo MissionUiState()
     }
 
     @Test
@@ -328,11 +329,12 @@ class SavedRoutesEditorTest {
         viewModel.savedRoutes.onShow()
         repeat(2) { viewModel.savedRoutes.onClose() }
         viewModel.savedRoutes.onShow()
-
         passDoubleTap()
-        val result = viewModel.savedRoutes.covers
 
-        result shouldBeEqualTo true
+        viewModel.onMapTapped(latitude = 40.25, longitude = -3.75)
+        val result = draft.state.value
+
+        result shouldBeEqualTo MissionUiState()
     }
 
     @Test
@@ -354,6 +356,7 @@ class SavedRoutesEditorTest {
         viewModel.savedRoutes.onClose()
 
         passDoubleTap()
+
         viewModel.onMapTapped(latitude = 40.25, longitude = -3.75)
         val result = draft.state.value.waypointCount
 

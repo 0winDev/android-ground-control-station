@@ -1,21 +1,16 @@
 package com.owindev.gcs.feature.hud
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -33,10 +28,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.owindev.gcs.core.designsystem.confirm.SlideToConfirm
+import com.owindev.gcs.core.designsystem.sheet.BottomSheetDialog
 import com.owindev.gcs.core.designsystem.theme.GcsPalette
 import com.owindev.gcs.core.designsystem.theme.GcsTheme
 import com.owindev.gcs.core.domain.vehicle.SystemId
@@ -57,28 +50,6 @@ internal fun CommandSheetDialog(sheet: CommandSheet, actions: CommandActions) {
             ChecklistSheetContent(sheet = sheet, checklist = checklist, actions = actions)
         } else {
             SheetContent(sheet = sheet, actions = actions)
-        }
-    }
-}
-
-/** A modal sheet at the bottom of the screen; back or a tap outside calls [onDismiss]. */
-@Composable
-internal fun BottomSheetDialog(onDismiss: () -> Unit, content: @Composable () -> Unit) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-            Surface(
-                modifier = Modifier
-                    .widthIn(max = SheetMaxWidth)
-                    .fillMaxWidth(),
-                shape = SheetShape,
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(NormalBorder, MaterialTheme.colorScheme.outline),
-            ) {
-                content()
-            }
         }
     }
 }
@@ -194,8 +165,6 @@ private fun VehicleCommand.action(): Int = when (this) {
 }
 
 private const val ALTITUDE_STEP = 1f
-private val SheetMaxWidth = 640.dp
-private val SheetShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
 
 @Preview(widthDp = 360)
 @Composable

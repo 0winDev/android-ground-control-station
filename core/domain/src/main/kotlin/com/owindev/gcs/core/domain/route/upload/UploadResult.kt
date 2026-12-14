@@ -31,6 +31,25 @@ sealed interface UploadResult {
     data class NotSent(val reason: UploadNotSentReason) : UploadResult
 }
 
+/** Whether the vehicle may be left with neither its previous mission, nor the whole route, nor an empty one. */
+val UploadResult.leavesUnknownMission: Boolean
+    get() = when (mayHold) {
+        is OnBoardMission.PreviousCut, is OnBoardMission.Partial -> true
+        OnBoardMission.Previous, OnBoardMission.Cleared, null -> false
+    }
+
+/** Whether the vehicle holds what it held before this upload, which an earlier one may have left partial. */
+val UploadResult.changedNothing: Boolean get() = mayHold == OnBoardMission.Previous
+
+private val UploadResult.mayHold: OnBoardMission?
+    get() = when (this) {
+        UploadResult.Accepted -> null
+        is UploadResult.NotSent -> OnBoardMission.Previous
+        is UploadResult.Rejected -> vehicleMayHold
+        is UploadResult.Failed -> vehicleMayHold
+        is UploadResult.NoAnswer -> vehicleMayHold
+    }
+
 /**
  * What the vehicle may hold after a failed upload, read in ArduPilot's code (ADR 0010). Items are counted as the
  * vehicle holds them, home as item 0.

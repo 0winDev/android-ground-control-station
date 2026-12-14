@@ -4,7 +4,6 @@ import com.owindev.gcs.core.domain.route.saved.SavedRoute
 import java.text.Collator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,6 +39,7 @@ internal enum class RouteProblem { NOT_OPENED, NOT_DELETED }
 internal class SavedRoutesEditor(
     private val draft: RouteDraft,
     private val scope: CoroutineScope,
+    private val cover: EditorCover,
     private val unapplied: () -> Boolean,
     private val onReplaced: () -> Unit,
 ) {
@@ -51,20 +51,10 @@ internal class SavedRoutesEditor(
 
     private var reading: Job? = null
     private var opening: Job? = null
-    private var uncovering: Job? = null
-
-    /**
-     * Whether the list covers the editor, or did until a moment ago: a touch then is not meant for the route, such as
-     * the second tap of a double tap that closed the list.
-     */
-    var covers = false
-        private set
 
     fun onShow() {
-        if (shown.value != null) return
+        if (shown.value != null || !cover.cover()) return
         shown.value = SavedRoutesState()
-        uncovering?.cancel()
-        covers = true
         reading = scope.launch {
             draft.savedRoutes.collect { routes ->
                 val byName = routes.sortedWith(compareBy(Collator.getInstance()) { it.name.text })
@@ -81,10 +71,7 @@ internal class SavedRoutesEditor(
         reading?.cancel()
         opening?.cancel()
         shown.value = null
-        uncovering = scope.launch {
-            delay(DOUBLE_TAP_MILLIS)
-            covers = false
-        }
+        cover.uncover()
     }
 
     /** Does [action] instead of one still being opened, asking first when it loses something: always for a delete, else only with unsaved changes. */
@@ -128,6 +115,3 @@ internal class SavedRoutesEditor(
 
     private fun say(problem: RouteProblem) = shown.update { it?.copy(problem = problem) }
 }
-
-/** Longer than the system's double tap, 300 ms. */
-internal const val DOUBLE_TAP_MILLIS = 500L

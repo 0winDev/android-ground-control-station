@@ -20,11 +20,15 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 
 /**
- * Edits the [RouteDraft] (REQ-061) and shows it judged around the active vehicle's home (REQ-055). What is typed and
- * not applied lives here, so it goes when the editor closes.
+ * Edits the [RouteDraft] (REQ-061), shows it judged around the active vehicle's home (REQ-055) and uploads it
+ * (REQ-057). What is typed and not applied lives here, so it goes when the editor closes.
  */
 @HiltViewModel
-class MissionViewModel @Inject constructor(private val draft: RouteDraft, check: LiveRouteCheck) : ViewModel() {
+class MissionViewModel @Inject constructor(
+    private val draft: RouteDraft,
+    check: LiveRouteCheck,
+    uploadSources: UploadSources,
+) : ViewModel() {
 
     private val editor get() = draft.state
 
@@ -34,6 +38,8 @@ class MissionViewModel @Inject constructor(private val draft: RouteDraft, check:
      */
     internal var typed by mutableStateOf(TypedItem())
         private set
+
+    private val cover = EditorCover(viewModelScope)
 
     internal val settings = SettingsEditor(
         draft = draft,
@@ -45,11 +51,21 @@ class MissionViewModel @Inject constructor(private val draft: RouteDraft, check:
     internal val savedRoutes = SavedRoutesEditor(
         draft = draft,
         scope = viewModelScope,
+        cover = cover,
         unapplied = { settings.unapplied },
         onReplaced = {
             typed = TypedItem()
             settings.close()
         },
+    )
+
+    internal val uploader = RouteUploader(
+        draft = draft,
+        sources = uploadSources,
+        scope = viewModelScope,
+        cover = cover,
+        unapplied = { settings.unapplied },
+        onUnnamed = settings::askName,
     )
 
     init {
@@ -107,10 +123,10 @@ class MissionViewModel @Inject constructor(private val draft: RouteDraft, check:
 
     /**
      * What was typed and not applied goes with the item it was typed for, or the settings when an item opens. Nothing
-     * changes while the list of routes covers the editor, unless [covered] allows it.
+     * changes while a dialog covers the editor, unless [covered] allows it.
      */
     private fun update(covered: Boolean = false, change: (MissionUiState) -> MissionUiState) {
-        if (savedRoutes.covers && !covered) return
+        if (cover.covers && !covered) return
         val current = editor.value
         val changed = change(current)
         if (changed.selected == current.selected) {
