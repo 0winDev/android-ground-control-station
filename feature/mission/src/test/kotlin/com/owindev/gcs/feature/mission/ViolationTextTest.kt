@@ -33,7 +33,7 @@ class ViolationTextTest {
 
         val result = violation.words(ROUTE.copy(geofenceRadiusMetres = radius), SPANISH)
 
-        result shouldBeEqualTo ViolationWords(R.string.mission_violation_outside, listOf(2, shown, shownRadius))
+        result shouldBeEqualTo Words(R.string.mission_violation_outside, listOf(2, shown, shownRadius))
     }
 
     @Test
@@ -43,8 +43,8 @@ class ViolationTextTest {
         val result = distances.map { RouteViolation.OutsideGeofence(item = 1, it).words(ROUTE, SPANISH) }
 
         result shouldBeEqualTo listOf(
-            ViolationWords(R.string.mission_violation_outside_far, listOf(1)),
-            ViolationWords(R.string.mission_violation_off_the_globe, listOf(1)),
+            Words(R.string.mission_violation_outside_far, listOf(1)),
+            Words(R.string.mission_violation_off_the_globe, listOf(1)),
         )
     }
 
@@ -66,15 +66,15 @@ class ViolationTextTest {
         val result = violations.map { it.words(ROUTE, SPANISH) }
 
         result shouldBeEqualTo listOf(
-            ViolationWords(R.string.mission_violation_empty),
-            ViolationWords(R.string.mission_violation_too_many_items, listOf(161, 160)),
-            ViolationWords(R.string.mission_violation_geofence_too_large, listOf(500)),
-            ViolationWords(R.string.mission_violation_first_not_take_off),
-            ViolationWords(R.string.mission_violation_last_not_end),
-            ViolationWords(R.string.mission_violation_misplaced_take_off),
-            ViolationWords(R.string.mission_violation_misplaced_end),
-            ViolationWords(R.string.mission_violation_altitude, listOf(2, 120)),
-            ViolationWords(R.string.mission_violation_hold, listOf(65_535)),
+            Words(R.string.mission_violation_empty),
+            Words(R.string.mission_violation_too_many_items, listOf(161, 160)),
+            Words(R.string.mission_violation_geofence_too_large, listOf(500)),
+            Words(R.string.mission_violation_first_not_take_off),
+            Words(R.string.mission_violation_last_not_end),
+            Words(R.string.mission_violation_misplaced_take_off),
+            Words(R.string.mission_violation_misplaced_end),
+            Words(R.string.mission_violation_altitude, listOf(2, 120)),
+            Words(R.string.mission_violation_hold, listOf(65_535)),
             null,
         )
     }
