@@ -2,6 +2,7 @@ package com.owindev.gcs.feature.map
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.owindev.gcs.core.domain.route.Route
 import com.owindev.gcs.core.domain.telemetry.StalenessRule
 import com.owindev.gcs.core.domain.telemetry.TelemetryRepository
 import com.owindev.gcs.core.domain.time.atLeastRecheck
@@ -66,11 +67,12 @@ class MapViewModel @Inject constructor(
     }
         .flatMapLatest { it }
 
-    private val drawnRoute = routeSources.drawnRoute
-
-    /** Judged again while it is shown: it grows stale with nothing arriving. */
-    private val progress: Flow<MapProgress?> = combine(
-        drawnRoute,
+    /**
+     * The route with its marks, from one flow so neither is paired with another's; judged again while shown, since it
+     * grows stale with nothing arriving.
+     */
+    private val marked: Flow<Pair<Route?, MapProgress?>> = combine(
+        routeSources.drawnRoute,
         vehicleRepository.vehicles,
         telemetryRepository.activeTelemetry,
         routeSources.reads.read,
@@ -80,15 +82,13 @@ class MapViewModel @Inject constructor(
             while (true) {
                 val vehicle = key?.let { vehicles[it.systemId] }
                 val shown = routeSources.progressOf(route, vehicle, telemetry, read, key)
-                emit(shown)
+                emit(route to shown)
                 if (shown == null) awaitCancellation()
                 delay(RECHECK)
             }
         }
     }
         .flatMapLatest { it }
-
-    private val marked = combine(drawnRoute, progress) { route, progress -> route to progress }
 
     val state: StateFlow<MapUiState> = combine(judged, following, marked) { state, following, (route, progress) ->
         state.copy(following = following, route = route, progress = progress)

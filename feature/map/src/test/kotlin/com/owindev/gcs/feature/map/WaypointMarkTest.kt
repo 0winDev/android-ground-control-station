@@ -24,4 +24,24 @@ class WaypointMarkTest {
 
         result shouldBeEqualTo WaypointMark.AHEAD
     }
+
+    @Tag("REQ-026")
+    @Test
+    fun `GIVEN a current waypoint WHEN choosing where the age goes THEN it is the current one`() {
+        val marks = listOf(WaypointMark.COMPLETED, WaypointMark.CURRENT, WaypointMark.AHEAD)
+
+        val result = agedWaypoint(marks)
+
+        result shouldBeEqualTo 1
+    }
+
+    @Tag("REQ-026")
+    @Test
+    fun `GIVEN every waypoint completed WHEN choosing where the age goes THEN it is the last one`() {
+        val marks = listOf(WaypointMark.COMPLETED, WaypointMark.COMPLETED)
+
+        val result = agedWaypoint(marks)
+
+        result shouldBeEqualTo 1
+    }
 }

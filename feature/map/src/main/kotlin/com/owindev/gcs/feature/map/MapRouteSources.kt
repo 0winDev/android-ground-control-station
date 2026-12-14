@@ -43,7 +43,8 @@ class MapRouteSources @Inject constructor(
 
     /**
      * The marks on [route] (REQ-060): only for a vehicle heard live whose mission, as read on [key], matches it, so a
-     * link lost, which moves the key, removes them; so does a vehicle that counts other items than the route's.
+     * link lost, which moves the key, removes them; so does a vehicle that counts other items than the route's. A
+     * MISSION_CURRENT from before the read says nothing of the mission read.
      */
     internal fun progressOf(
         route: Route?,
@@ -57,7 +58,9 @@ class MapRouteSources @Inject constructor(
                 comparator.compare(route, read, key) == MissionComparison.Matches &&
                 !linkLoss.isLost(it)
         }
-        val progress = marked?.let { rule.progressOf(it, telemetry?.takeIf { kept -> kept.origin == it.origin }) }
+        val progress = marked?.let {
+            rule.progressOf(it, telemetry?.takeIf { kept -> kept.origin == it.origin }?.since(read))
+        }
         // Another GCS may have replaced the mission since the read.
         return progress?.takeIf {
             it.total == RouteTotal.Unknown ||
@@ -66,3 +69,10 @@ class MapRouteSources @Inject constructor(
             ?.let { MapProgress(it.current, it.staleFor?.let(::shownAge)) }
     }
 }
+
+private fun Telemetry.since(read: MissionRead): Telemetry = copy(
+    missionCurrent = missionCurrent?.takeIf {
+        // The later of the two marks has the smaller age: read it first.
+        read is MissionRead.Read && it.receivedAt.elapsedNow() <= read.startedAt.elapsedNow()
+    },
+)

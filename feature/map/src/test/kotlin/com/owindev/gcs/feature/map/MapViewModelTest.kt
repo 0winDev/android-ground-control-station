@@ -471,7 +471,34 @@ class MapViewModelTest {
         }
     }
 
-    private fun TestScope.fly(read: MissionRead, item: Int, total: Int = PLANNED.items.size) {
+    @Tag("REQ-060")
+    @Test
+    fun `GIVEN a MISSION_CURRENT from before the read WHEN observing the map THEN nothing is marked`() = runTest {
+        turbineScope {
+            fly(mission(PLANNED), item = 2)
+            delay(ONE_SECOND)
+            connect()
+            missionRead.value = mission(PLANNED)
+
+            val result = viewModel.state.testIn(backgroundScope)
+
+            result.expectMostRecentItem().progress shouldBeEqualTo null
+        }
+    }
+
+    @Tag("REQ-060")
+    @Test
+    fun `GIVEN a vehicle that sends no total WHEN it flies the route it holds THEN that item is marked`() = runTest {
+        turbineScope {
+            fly(mission(PLANNED), item = 2, total = null)
+
+            val result = viewModel.state.testIn(backgroundScope)
+
+            result.expectMostRecentItem().progress shouldBeEqualTo MapProgress(current = 2)
+        }
+    }
+
+    private fun TestScope.fly(read: MissionRead, item: Int, total: Int? = PLANNED.items.size) {
         connect()
         flightRoute.value = FlightRoute(PLANNED, name = null)
         missionRead.value = read
