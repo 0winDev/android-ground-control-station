@@ -88,12 +88,19 @@ internal fun MapContent(
     modifier: Modifier = Modifier,
 ) {
     val trailColor = MaterialTheme.colorScheme.onSurface.copy(alpha = TRAIL_ALPHA)
+    val routeColor = MaterialTheme.colorScheme.primary
+    val outsideColor = MaterialTheme.colorScheme.error
+    val legs = remember(state.route, state.home) {
+        state.route?.let { routeLegs(it, state.home, violations = emptyList()) } ?: RouteLegs.NONE
+    }
     val start = rememberMapStyleStart()
     val baseStyle = start.style
     val mapState = rememberMapState(
         baseStyle = baseStyle,
         initialCameraPosition = CameraPosition(zoom = WORLD_ZOOM),
     ) {
+        // Under the trail: what was flown shows over what was planned.
+        LegLayers(legs = legs, color = routeColor, outsideColor = outsideColor)
         TrailLayers(trail = state.trail, color = trailColor)
     }
     start.Follow(mapState)
@@ -132,6 +139,7 @@ internal fun MapContent(
         state = mapState,
         viewportInsets = cameraInsets,
         overlay = {
+            state.route?.let { FlightRouteMarkers(route = it) }
             state.home?.let { HomeMarker(modifier = Modifier.placedAt(it.toPosition())) }
             state.vehicle?.let { vehicle ->
                 VehicleMarker(

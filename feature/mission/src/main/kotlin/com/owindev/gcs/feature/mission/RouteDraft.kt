@@ -1,5 +1,7 @@
 package com.owindev.gcs.feature.mission
 
+import com.owindev.gcs.core.domain.route.FlightRoute
+import com.owindev.gcs.core.domain.route.FlightRouteSource
 import com.owindev.gcs.core.domain.route.Route
 import com.owindev.gcs.core.domain.route.saved.RouteId
 import com.owindev.gcs.core.domain.route.saved.RouteName
@@ -13,8 +15,10 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -25,7 +29,7 @@ import kotlinx.coroutines.withContext
  * Nothing is saved until the operator asks. Used on the main thread alone: a save and an edit never overlap.
  */
 @Singleton
-class RouteDraft @Inject constructor(private val routes: SavedRouteRepository) {
+class RouteDraft @Inject constructor(private val routes: SavedRouteRepository) : FlightRouteSource {
 
     /** Each route opened or started gets its own, so a save that ends late writes on the route it was asked for. */
     private val editing = MutableStateFlow(MutableStateFlow(MissionUiState()))
@@ -36,6 +40,9 @@ class RouteDraft @Inject constructor(private val routes: SavedRouteRepository) {
     /** [state] across the routes opened. */
     @OptIn(ExperimentalCoroutinesApi::class)
     internal val states: Flow<MissionUiState> = editing.flatMapLatest { it }
+
+    override val flightRoute: Flow<FlightRoute>
+        get() = states.map { FlightRoute(it.route, it.name) }.distinctUntilChanged()
 
     internal val savedRoutes: Flow<List<SavedRoute>> get() = routes.routes
 
