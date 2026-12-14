@@ -1,13 +1,12 @@
 package com.owindev.gcs.feature.mission
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalResources
 import com.owindev.gcs.core.designsystem.number.decimalText
 import com.owindev.gcs.core.designsystem.theme.GcsTheme
 import com.owindev.gcs.core.domain.route.Route
@@ -20,20 +19,16 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /** A violation in words, with its numbers (REQ-055). */
-// At most three arguments: the copy a spread makes is nothing.
-@Suppress("SpreadOperator")
 @Composable
 internal fun ViolationNote(violation: RouteViolation, route: Route) {
     val words = violation.words(route, LocalConfiguration.current.locales[0]) ?: return
     Text(
-        text = stringResource(words.id, *words.args.toTypedArray()),
+        text = words.text(LocalResources.current),
         modifier = Modifier.padding(horizontal = GcsTheme.spacing.chipPadding),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.error,
     )
 }
-
-internal data class ViolationWords(@param:StringRes val id: Int, val args: List<Any> = emptyList())
 
 /**
  * The item of the route whose row says this violation; `null` for one of the route as a whole, and for a leg, which the
@@ -67,32 +62,32 @@ internal val RouteViolation.isOfTheRoute: Boolean
 
 // One string per violation; splitting the table would only hide which violations it covers.
 @Suppress("CyclomaticComplexMethod")
-internal fun RouteViolation.words(route: Route, locale: Locale): ViolationWords? = when (this) {
-    RouteViolation.Empty -> ViolationWords(R.string.mission_violation_empty)
+internal fun RouteViolation.words(route: Route, locale: Locale): Words? = when (this) {
+    RouteViolation.Empty -> Words(R.string.mission_violation_empty)
 
     is RouteViolation.TooManyItems ->
-        ViolationWords(R.string.mission_violation_too_many_items, listOf(count, RouteLimits.MAX_ITEMS))
+        Words(R.string.mission_violation_too_many_items, listOf(count, RouteLimits.MAX_ITEMS))
 
-    RouteViolation.GeofenceTooLarge -> ViolationWords(
+    RouteViolation.GeofenceTooLarge -> Words(
         R.string.mission_violation_geofence_too_large,
         listOf(RouteLimits.MAX_GEOFENCE_RADIUS_METRES.roundToInt()),
     )
 
-    is RouteViolation.FirstNotTakeOff -> ViolationWords(R.string.mission_violation_first_not_take_off)
+    is RouteViolation.FirstNotTakeOff -> Words(R.string.mission_violation_first_not_take_off)
 
-    is RouteViolation.LastNotReturnOrLand -> ViolationWords(R.string.mission_violation_last_not_end)
+    is RouteViolation.LastNotReturnOrLand -> Words(R.string.mission_violation_last_not_end)
 
-    is RouteViolation.MisplacedTakeOff -> ViolationWords(R.string.mission_violation_misplaced_take_off)
+    is RouteViolation.MisplacedTakeOff -> Words(R.string.mission_violation_misplaced_take_off)
 
-    is RouteViolation.MisplacedEnd -> ViolationWords(R.string.mission_violation_misplaced_end)
+    is RouteViolation.MisplacedEnd -> Words(R.string.mission_violation_misplaced_end)
 
-    is RouteViolation.AltitudeOutOfRange -> ViolationWords(
+    is RouteViolation.AltitudeOutOfRange -> Words(
         R.string.mission_violation_altitude,
         listOf(RouteLimits.MIN_ALTITUDE_METRES.roundToInt(), RouteLimits.MAX_ALTITUDE_METRES.roundToInt()),
     )
 
     is RouteViolation.HoldOutOfRange ->
-        ViolationWords(R.string.mission_violation_hold, listOf(RouteLimits.MAX_HOLD_SECONDS.roundToInt()))
+        Words(R.string.mission_violation_hold, listOf(RouteLimits.MAX_HOLD_SECONDS.roundToInt()))
 
     is RouteViolation.OutsideGeofence -> outsideWords(route, locale)
 
@@ -100,15 +95,15 @@ internal fun RouteViolation.words(route: Route, locale: Locale): ViolationWords?
 }
 
 /** The waypoint by the number its row and its marker have. */
-private fun RouteViolation.OutsideGeofence.outsideWords(route: Route, locale: Locale): ViolationWords {
-    val number = route.items.take(item + 1).count { it is RouteItem.Waypoint }
+private fun RouteViolation.OutsideGeofence.outsideWords(route: Route, locale: Locale): Words {
+    val number = route.waypointNumber(item)
     val distance = distanceMetres
     return when {
-        distance == null -> ViolationWords(R.string.mission_violation_off_the_globe, listOf(number))
+        distance == null -> Words(R.string.mission_violation_off_the_globe, listOf(number))
 
-        distance > MAX_SHOWN_METRES -> ViolationWords(R.string.mission_violation_outside_far, listOf(number))
+        distance > MAX_SHOWN_METRES -> Words(R.string.mission_violation_outside_far, listOf(number))
 
-        else -> ViolationWords(
+        else -> Words(
             R.string.mission_violation_outside,
             listOf(
                 number,
@@ -118,6 +113,9 @@ private fun RouteViolation.OutsideGeofence.outsideWords(route: Route, locale: Lo
         )
     }
 }
+
+/** The number of the waypoint at index [item] in the list and on the map, from 1. */
+internal fun Route.waypointNumber(item: Int): Int = items.take(item + 1).count { it is RouteItem.Waypoint }
 
 /** In whole metres, or rounded up with decimals where whole ones would read "500 m > 500 m". */
 private fun shownOver(distance: Double, radius: Double): Double {
