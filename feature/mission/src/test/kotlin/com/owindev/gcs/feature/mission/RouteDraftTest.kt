@@ -1,5 +1,6 @@
 package com.owindev.gcs.feature.mission
 
+import com.owindev.gcs.core.domain.route.FlightRoute
 import com.owindev.gcs.core.domain.route.Route
 import com.owindev.gcs.core.domain.route.RouteEditing
 import com.owindev.gcs.core.domain.route.saved.RouteId
@@ -17,6 +18,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
@@ -319,6 +321,28 @@ class RouteDraftTest {
         result shouldBeEqualTo listOf(false, false)
         draft.state.value shouldBeEqualTo before
     }
+
+    @Tag("REQ-060")
+    @Test
+    fun `GIVEN another route started WHEN the flight screen asks for its route THEN it is the editor's now`() =
+        runTest {
+            draft.startNew()
+
+            val result = draft.flightRoute.first()
+
+            result shouldBeEqualTo FlightRoute(RouteEditing.newRoute(), name = null)
+        }
+
+    @Tag("REQ-060")
+    @Test
+    fun `GIVEN a named route in the editor WHEN the flight screen asks for its route THEN it has that name`() =
+        runTest {
+            val asked = draft.flightRoute
+
+            val result = asked.first()
+
+            result shouldBeEqualTo FlightRoute(ROUTE, NAME)
+        }
 
     private companion object {
         val ID = RouteId(7)

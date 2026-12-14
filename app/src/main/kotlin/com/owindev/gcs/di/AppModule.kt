@@ -3,6 +3,8 @@ package com.owindev.gcs.di
 import android.content.Context
 import android.content.SharedPreferences
 import com.owindev.gcs.core.domain.background.BackgroundLinkRepository
+import com.owindev.gcs.core.domain.route.FlightRouteSource
+import com.owindev.gcs.feature.mission.RouteDraft
 import com.owindev.gcs.link.BackgroundLinkState
 import com.owindev.gcs.theme.ThemePreferences
 import com.owindev.gcs.theme.UiModeWindowNightMode
@@ -14,7 +16,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 
-/** The app's own settings and state, which no other module owns: display choices (REQ-030), the background link. */
+/** What no other module owns: display choices (REQ-030), the background link and the ports between features. */
 @Module
 @InstallIn(SingletonComponent::class)
 internal abstract class AppModule {
@@ -24,6 +26,9 @@ internal abstract class AppModule {
 
     @Binds
     abstract fun bindBackgroundLinkRepository(impl: BackgroundLinkState): BackgroundLinkRepository
+
+    @Binds
+    abstract fun bindFlightRouteSource(impl: RouteDraft): FlightRouteSource
 
     companion object {
 
