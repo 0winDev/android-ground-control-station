@@ -19,6 +19,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
@@ -121,13 +122,28 @@ class UploadSheetPhoneTest {
 
     @Test
     fun `GIVEN_a_result_WHEN_dismissed_THEN_the_one_shown_is_handed_back`() {
-        status = UploadSamples.PARTIAL
+        val stopped = UploadStatus(UploadSamples.notSent(NotSentReason.StoppedByOperator))
+        status = stopped
         show()
 
         tap(DISMISS)
         val result = dismissed
 
-        result shouldBeEqualTo listOf(UploadSamples.PARTIAL)
+        result shouldBeEqualTo listOf(stopped)
+    }
+
+    @Test
+    fun `GIVEN_a_partial_mission_alone_or_before_a_refusal_WHEN_shown_THEN_its_warning_cannot_be_dismissed`() {
+        show()
+
+        val result = listOf(UploadSamples.PARTIAL, NOT_SENT).map {
+            status = it
+            compose.waitForIdle()
+            compose.onAllNodesWithText(DISMISS).fetchSemanticsNodes().size
+        }
+
+        result shouldBeEqualTo listOf(0, 0)
+        compose.onNodeWithText("CERRAR").assertExists()
     }
 
     private fun show() {

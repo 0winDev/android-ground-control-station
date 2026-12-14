@@ -118,7 +118,8 @@ private fun ColumnScope.Status(status: UploadStatus, actions: UploadActions) {
         }
     }
     if (status.otherRoute) Line(stringResource(R.string.mission_upload_other_route), GcsTheme.colors.caution)
-    if (status.upload !is UploadState.Running) {
+    // The warning of an unknown mission is not the operator's to remove: a later upload ends it.
+    if (status.upload !is UploadState.Running && !status.warns) {
         SheetButton(stringResource(R.string.mission_upload_dismiss), onClick = { actions.onDismiss(status) })
     }
 }

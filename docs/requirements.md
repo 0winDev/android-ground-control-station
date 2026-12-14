@@ -302,7 +302,10 @@ Verification methods: **T** = automated test, **A** = automated check in the bui
 - REQ-059: the routes database is not encrypted: app-private storage is its only protection, which a rooted device does not respect.
 - REQ-057: while the vehicle's route is held (REQ-051) the upload drops its answers, even from the address it started on, so it ends as no answer.
 - REQ-057: an upload and its result show only in the editor, not on the flight screen; they are kept in memory, so a process death loses them, and what the vehicle holds comes from the read-back (REQ-058).
-- REQ-057: only the last admitted upload's result is kept, with the earlier ones that may have left an unknown mission and that it did not resolve, one per vehicle; dismissing the result forgets them all.
+- REQ-057: only the last admitted upload's result is kept, with the earlier ones that may have left an unknown mission and that it did not resolve, one per vehicle; a result with any of them cannot be dismissed, nor can a refusal shown with it.
+- REQ-057: the warning of an incomplete mission ends only with a later upload from the app that changes that vehicle's mission, or with the process: it stays if the mission is put right another way (another GCS, a clear) and even if the read-back matches the route.
+- REQ-057: while the next upload runs, its progress takes the warning's place; the warning comes back with the result if that upload changed nothing.
+- REQ-057: the warning tells vehicles apart by system ID only: another drone with the same one takes it, and ends it.
 - REQ-057: on a screen too short for it, the upload's line hides while the keyboard is open.
 - REQ-057: why an upload would be refused is what its gates say when asked: the send asks them again, so one that closes meanwhile still refuses it.
 - REQ-060: a start without answer may still have flown: the HEARTBEAT's mode is the truth, and the start is never sent again.
