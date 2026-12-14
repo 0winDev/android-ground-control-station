@@ -9,6 +9,8 @@ import com.owindev.gcs.core.domain.route.upload.UploadNotSentReason
 import com.owindev.gcs.core.domain.route.upload.UploadProgress
 import com.owindev.gcs.core.domain.route.upload.UploadResult
 import com.owindev.gcs.core.domain.route.upload.UploadState
+import com.owindev.gcs.core.domain.route.upload.stillUnresolvedAfter
+import com.owindev.gcs.core.domain.route.upload.unresolved
 import com.owindev.gcs.core.domain.vehicle.VehicleLink
 import com.owindev.gcs.core.domain.vehicle.VehicleRepository
 import com.owindev.gcs.core.domain.vehicle.command.CommandKey
@@ -112,7 +114,8 @@ internal class DefaultRouteUploadRepository @Inject constructor(
 
         is PreparedUpload.Ready -> admission.admitUpload()?.let { token ->
             val readWait = reads.uploadStarted()
-            val upload = Running(prepared.upload, prepared.plan, token, readWait)
+            val unresolved = (mutableState.value as? UploadState.Ended)?.unresolved.orEmpty()
+            val upload = Running(prepared.upload, prepared.plan, token, readWait, unresolved)
             // Before the state is published: an operator who sees the upload running can already stop it.
             synchronized(lock) { running = upload }
             mutableState.value = UploadState.Running(key, route, UploadProgress.Starting)
@@ -127,7 +130,7 @@ internal class DefaultRouteUploadRepository @Inject constructor(
         } finally {
             synchronized(lock) { if (running === upload) running = null }
             // Before the admission is released: the next upload's state must never be overwritten by this one's.
-            mutableState.value = result?.let { UploadState.Ended(upload.gated.key, upload.gated.route, it) }
+            mutableState.value = upload.endedWith(result)
             admission.uploadEnded(upload.token, clearUnanswered = result?.clear is MissionClear.NoAnswer)
             reads.uploadEnded()
             result?.let { report(upload.gated.key, it) }
@@ -227,6 +230,7 @@ internal class DefaultRouteUploadRepository @Inject constructor(
         val plan: MissionUploadPlan,
         val token: Any,
         val readWait: Duration,
+        val unresolved: List<UploadState.Ended>,
     ) {
         val inputs = Channel<UploadInput>(Channel.UNLIMITED)
 
@@ -235,6 +239,13 @@ internal class DefaultRouteUploadRepository @Inject constructor(
 
         /** Touched only by the upload's own runner. */
         var countsAsked = 0
+
+        /** One that broke has no result to show, but still shows those it did not resolve. */
+        fun endedWith(result: UploadResult?): UploadState.Ended? = if (result == null) {
+            unresolved.firstOrNull()?.copy(earlier = unresolved.drop(1))
+        } else {
+            UploadState.Ended(gated.key, gated.route, result, unresolved.stillUnresolvedAfter(gated.key, result))
+        }
     }
 
     private sealed interface Start {

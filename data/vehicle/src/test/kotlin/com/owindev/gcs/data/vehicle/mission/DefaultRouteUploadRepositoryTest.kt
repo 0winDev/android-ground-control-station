@@ -15,6 +15,7 @@ import com.owindev.gcs.core.domain.route.upload.UploadNotSentReason
 import com.owindev.gcs.core.domain.route.upload.UploadProgress
 import com.owindev.gcs.core.domain.route.upload.UploadResult
 import com.owindev.gcs.core.domain.route.upload.UploadState
+import com.owindev.gcs.core.domain.route.upload.leavesUnknownMission
 import com.owindev.gcs.core.domain.telemetry.Home
 import com.owindev.gcs.core.domain.telemetry.LandedRule
 import com.owindev.gcs.core.domain.telemetry.LandedState
@@ -90,6 +91,8 @@ import org.junit.jupiter.params.provider.MethodSource
  * HEARTBEAT, an ON_GROUND and its home every 250 ms unless a test changes them. MAV_MISSION_RESULT values come from
  * `common.xml`.
  */
+// One vehicle and link for every way an upload ends; splitting it would copy them.
+@Suppress("LargeClass")
 @OptIn(ExperimentalCoroutinesApi::class)
 @Tag("REQ-057")
 internal class DefaultRouteUploadRepositoryTest {
@@ -628,6 +631,32 @@ internal class DefaultRouteUploadRepositoryTest {
         }
 
     @Test
+    fun `GIVEN a partial mission not cleared WHEN later uploads change nothing THEN its failure is still kept`() =
+        testScope.runTest {
+            val partial = uploadLeavingPartial()
+            repository.stopAtOnce()
+
+            val result = List(2) {
+                repository.upload(KEY, ROUTE)
+                repository.state.value
+            }
+
+            result shouldBeEqualTo List(2) { UploadState.Ended(KEY, ROUTE, STOPPED_AT_ONCE, earlier = listOf(partial)) }
+        }
+
+    @Test
+    fun `GIVEN a partial mission not cleared WHEN a later upload is accepted THEN its failure is forgotten`() =
+        testScope.runTest {
+            uploadLeavingPartial()
+            answer = ::vehicleUploads
+
+            val result = repository.upload(KEY, ROUTE)
+
+            result shouldBeEqualTo UploadResult.Accepted
+            repository.state.value shouldBeEqualTo UploadState.Ended(KEY, ROUTE, UploadResult.Accepted)
+        }
+
+    @Test
     fun `GIVEN every gate open WHEN asked for a refusal THEN there is none, and nothing leaves`() = testScope.runTest {
         val route = ROUTE
 
@@ -742,6 +771,32 @@ internal class DefaultRouteUploadRepositoryTest {
             readNotices shouldBeEqualTo listOf("started", "ended")
         }
 
+    @Test
+    fun `GIVEN a partial mission not cleared WHEN the next upload breaks THEN its failure is still kept`() =
+        testScope.runTest {
+            val partial = uploadLeavingPartial()
+            coEvery { sender.sendMission(any(), any()) } throws IllegalStateException()
+
+            val result = runCatching { repository.upload(KEY, ROUTE) }
+
+            result.isFailure shouldBeEqualTo true
+            repository.state.value shouldBeEqualTo partial
+        }
+
+    /** The vehicle goes silent after item 1 and answers no clear. */
+    private suspend fun uploadLeavingPartial(): UploadState.Ended {
+        answer = { message -> if (message is MissionItemInt && message.seq >= 1) null else vehicleUploads(message) }
+        repository.upload(KEY, ROUTE).leavesUnknownMission shouldBeEqualTo true
+        return repository.state.value as UploadState.Ended
+    }
+
+    /** Stops each upload as soon as it shows: nothing of it leaves. */
+    private fun DefaultRouteUploadRepository.stopAtOnce() {
+        testScope.backgroundScope.launch(UnconfinedTestDispatcher(testScope.testScheduler)) {
+            state.collect { if (it is UploadState.Running) stop() }
+        }
+    }
+
     private fun running(progress: UploadProgress) = UploadState.Running(KEY, ROUTE, progress)
 
     /** ArduCopter's side: the next item asked for after a count or an item, ACCEPTED after the last. */
@@ -821,6 +876,8 @@ internal class DefaultRouteUploadRepositoryTest {
     }
 
     private companion object {
+        val STOPPED_AT_ONCE =
+            UploadResult.NotSent(UploadNotSentReason.Refused(NotSentReason.StoppedByOperator))
         const val AUTOPILOT = 1
         const val MAV_MISSION_ACCEPTED = 0
         const val MAV_MISSION_ERROR = 1
