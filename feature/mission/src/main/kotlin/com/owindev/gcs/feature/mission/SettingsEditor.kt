@@ -59,11 +59,14 @@ internal class SettingsEditor(
         if (unapplied) return
         val name = draft.state.value.name
         if (name == null) {
-            open(TypedSettings(refused = setOf(SettingField.NAME)))
+            askName()
         } else {
             scope.launch { draft.save(name) }
         }
     }
+
+    /** Opens the settings on the name, as one still to be typed. */
+    fun askName() = open(TypedSettings(refused = setOf(SettingField.NAME)))
 
     private fun open(settings: TypedSettings) {
         onOpen()

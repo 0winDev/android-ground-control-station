@@ -36,7 +36,7 @@ class MissionViewModelTest {
     @BeforeEach
     fun setUp() {
         every { check.of(any()) } answers { firstArg() }
-        viewModel = MissionViewModel(RouteDraft(routes), check)
+        viewModel = MissionViewModel(RouteDraft(routes), check, noUploads())
     }
 
     @Test
@@ -409,7 +409,7 @@ class MissionViewModelTest {
             firstArg<Flow<MissionUiState>>().map { it.copy(home = HOME, homeNote = null, violations = violations) }
         }
 
-        val result = MissionViewModel(RouteDraft(routes), check).state.first { it.home != null }
+        val result = MissionViewModel(RouteDraft(routes), check, noUploads()).state.first { it.home != null }
 
         result.violations shouldBeEqualTo violations
         result.homeNote shouldBeEqualTo null

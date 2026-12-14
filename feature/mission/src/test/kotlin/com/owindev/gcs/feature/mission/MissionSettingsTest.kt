@@ -35,7 +35,7 @@ class MissionSettingsTest {
     @BeforeEach
     fun setUp() {
         every { check.of(any()) } answers { firstArg() }
-        viewModel = MissionViewModel(draft, check)
+        viewModel = MissionViewModel(draft, check, noUploads())
     }
 
     @Test
@@ -207,7 +207,7 @@ class MissionSettingsTest {
         viewModel.onMapTapped(latitude = 40.25, longitude = -3.75)
         val left = draft.state.value
 
-        val result = MissionViewModel(draft, check).state.value
+        val result = MissionViewModel(draft, check, noUploads()).state.value
 
         result shouldBeEqualTo left
     }
@@ -218,7 +218,7 @@ class MissionSettingsTest {
         viewModel.onItemTyping(item = 0, ItemField.ALTITUDE, "200")
         viewModel.onApplyTyped(item = 0)
 
-        val result = MissionViewModel(draft, check).state.value
+        val result = MissionViewModel(draft, check, noUploads()).state.value
 
         result.refused shouldBeEqualTo emptySet()
     }

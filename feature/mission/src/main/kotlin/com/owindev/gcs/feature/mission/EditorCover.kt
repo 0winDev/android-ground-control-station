@@ -15,13 +15,19 @@ internal class EditorCover(private val scope: CoroutineScope) {
         private set
 
     private var uncovering: Job? = null
+    private var open = false
 
-    fun cover() {
+    /** Whether a dialog may open: one at a time, as the first to close would uncover the editor under the other. */
+    fun cover(): Boolean {
+        if (open) return false
         uncovering?.cancel()
+        open = true
         covers = true
+        return true
     }
 
     fun uncover() {
+        open = false
         uncovering?.cancel()
         uncovering = scope.launch {
             delay(DOUBLE_TAP_MILLIS)

@@ -53,9 +53,8 @@ internal class SavedRoutesEditor(
     private var opening: Job? = null
 
     fun onShow() {
-        if (shown.value != null) return
+        if (shown.value != null || !cover.cover()) return
         shown.value = SavedRoutesState()
-        cover.cover()
         reading = scope.launch {
             draft.savedRoutes.collect { routes ->
                 val byName = routes.sortedWith(compareBy(Collator.getInstance()) { it.name.text })

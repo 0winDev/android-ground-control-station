@@ -46,7 +46,7 @@ class SavedRoutesEditorTest {
     fun setUp() {
         every { check.of(any()) } answers { firstArg() }
         every { routes.routes } returns kept
-        viewModel = MissionViewModel(draft, check)
+        viewModel = MissionViewModel(draft, check, noUploads())
     }
 
     @Test
