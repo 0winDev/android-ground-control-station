@@ -41,6 +41,7 @@ import com.owindev.gcs.core.domain.geo.GeoCircle
 import com.owindev.gcs.core.domain.route.Route
 import com.owindev.gcs.core.domain.route.RouteItem
 import com.owindev.gcs.core.domain.route.RouteLimits
+import com.owindev.gcs.core.domain.route.RouteViolation
 import com.owindev.gcs.core.domain.telemetry.Home
 import org.maplibre.compose.camera.CameraPosition
 import org.maplibre.compose.camera.CameraUpdate
@@ -64,7 +65,7 @@ import org.maplibre.spatialk.geojson.Position
  * tap on a waypoint is [onSelect] with its index in the route's items, and a drag moves it under the finger through
  * [onMove]; a cancelled drag puts it back where it was. The camera centres on the first
  * waypoint, or on home without one, once for each [session]: a saved route just opened may be far away. A drag never
- * goes on into another session's route.
+ * goes on into another session's route. A leg or a waypoint in [violations] is marked by its colour and its shape.
  */
 // Without @UiComposable the compiler infers MapLibre's own applier from the map content, and callers cannot use it.
 @Composable
@@ -74,6 +75,7 @@ fun RouteEditMap(
     home: Home?,
     selected: Int?,
     session: Int,
+    violations: List<RouteViolation>,
     onTap: (latitude: Double, longitude: Double) -> Unit,
     onSelect: (item: Int) -> Unit,
     onMove: (item: Int, latitude: Double, longitude: Double) -> Unit,
@@ -82,11 +84,15 @@ fun RouteEditMap(
     val start = rememberMapStyleStart()
     val legColor = MaterialTheme.colorScheme.primary
     val geofenceColor = GcsTheme.colors.caution
+    val outsideColor = MaterialTheme.colorScheme.error
+    val legs = remember(route, home, violations) { routeLegs(route, home, violations) }
+    val notValid = remember(violations) { violations.waypointsNotValid() }
     val mapState = rememberMapState(
         baseStyle = start.style,
         initialCameraPosition = CameraPosition(zoom = WORLD_ZOOM),
     ) {
-        RouteLayers(route = route, home = home, legColor = legColor, geofenceColor = geofenceColor)
+        GeofenceLayer(route = route, home = home, color = geofenceColor)
+        LegLayers(legs = legs, color = legColor, outsideColor = outsideColor)
     }
     start.Follow(mapState)
     val centre = route.items.firstNotNullOfOrNull { (it as? RouteItem.Waypoint)?.toPosition() }
@@ -148,6 +154,7 @@ fun RouteEditMap(
                         number = number,
                         altitudeMetres = routeItem.altitudeMetres,
                         selected = item == selected,
+                        valid = item !in notValid,
                         onClick = { onSelect(item) },
                         drag = drag.of(item, routeItem.toPosition()),
                         modifier = Modifier.placedAt(routeItem.toPosition()),
@@ -165,38 +172,53 @@ fun RouteEditMap(
     )
 }
 
-/** The geofence circle, dashed, under the legs from home through each waypoint. */
+/** The geofence circle, dashed. */
 @Composable
 @MaplibreComposable
-private fun RouteLayers(route: Route, home: Home?, legColor: Color, geofenceColor: Color) {
+private fun GeofenceLayer(route: Route, home: Home?, color: Color) {
     val circle = home?.let { GeoCircle.around(it.latitude, it.longitude, route.geofenceRadiusMetres) }.orEmpty()
-    val waypoints = route.items.filterIsInstance<RouteItem.Waypoint>().map { it.toPosition() }
-    val legs = listOfNotNull(home?.let { Position(longitude = it.longitude, latitude = it.latitude) }) + waypoints
     LineLayer(
         id = "route-geofence",
         source = rememberGeoJsonSource(
             GeoJsonData.Features(MultiLineString(lineOf(circle.map { Position(it.longitude, it.latitude) }))),
         ),
-        color = const(geofenceColor),
+        color = const(color),
         width = const(GEOFENCE_WIDTH),
         dasharray = const(GEOFENCE_DASH),
     )
+}
+
+/** The legs from home through each waypoint; one that leaves the geofence is dashed too, never told by colour alone. */
+@Composable
+@MaplibreComposable
+private fun LegLayers(legs: RouteLegs, color: Color, outsideColor: Color) {
     LineLayer(
         id = "route-legs",
-        source = rememberGeoJsonSource(GeoJsonData.Features(MultiLineString(lineOf(legs)))),
-        color = const(legColor),
+        source = rememberGeoJsonSource(GeoJsonData.Features(MultiLineString(legs.inside))),
+        color = const(color),
         width = const(LEG_WIDTH),
         cap = const(LineCap.Round),
         join = const(LineJoin.Round),
     )
+    LineLayer(
+        id = "route-legs-outside",
+        source = rememberGeoJsonSource(GeoJsonData.Features(MultiLineString(legs.outside))),
+        color = const(outsideColor),
+        width = const(LEG_WIDTH),
+        dasharray = const(OUTSIDE_DASH),
+    )
 }
 
-/** A waypoint as the prototype draws it: its number in a ringed circle, filled while it is the one selected. */
+/**
+ * A waypoint as the prototype draws it: its number in a ringed circle, filled while it is the one selected, and with a
+ * "!" while it is not [valid].
+ */
 @Composable
 private fun WaypointMarker(
     number: Int,
     altitudeMetres: Double,
     selected: Boolean,
+    valid: Boolean,
     onClick: () -> Unit,
     drag: MarkerDrag,
     modifier: Modifier = Modifier,
@@ -205,8 +227,11 @@ private fun WaypointMarker(
     val currentDrag by rememberUpdatedState(drag)
     val locale = LocalConfiguration.current.locales[0]
     val altitude = decimalText(altitudeMetres, RouteLimits.ALTITUDE_DECIMALS, locale)
-    val description = stringResource(R.string.map_waypoint, number, altitude)
-    val primary = MaterialTheme.colorScheme.primary
+    val measures = stringResource(R.string.map_waypoint, number, altitude)
+    val description = if (valid) measures else stringResource(R.string.map_waypoint_not_valid, measures)
+    val colors = MaterialTheme.colorScheme
+    val ring = if (valid) colors.primary else colors.error
+    val onRing = if (valid) colors.onPrimary else colors.onError
     Box(
         modifier = modifier
             .size(GcsTheme.sizes.minTouchTarget)
@@ -227,14 +252,14 @@ private fun WaypointMarker(
         Surface(
             modifier = Modifier.size(WAYPOINT_SIZE),
             shape = CircleShape,
-            color = if (selected) primary else MaterialTheme.colorScheme.surface,
-            border = BorderStroke(width = WAYPOINT_BORDER, color = primary),
+            color = if (selected) ring else colors.surface,
+            border = BorderStroke(width = WAYPOINT_BORDER, color = ring),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Text(
-                    text = number.toString(),
+                    text = if (valid) "$number" else "$number!",
                     style = MaterialTheme.typography.titleSmall,
-                    color = if (selected) MaterialTheme.colorScheme.onPrimary else primary,
+                    color = if (selected) onRing else ring,
                 )
             }
         }
@@ -275,6 +300,31 @@ internal fun onMap(fingerInRoot: Offset, mapInRoot: Offset, density: Float): DpO
 internal fun lineOf(positions: List<Position>): List<List<Position>> =
     if (positions.size >= 2) listOf(positions) else emptyList()
 
+/** The route's legs as lines of two points, apart by whether they leave the geofence. */
+internal class RouteLegs(val inside: List<List<Position>>, val outside: List<List<Position>>)
+
+/** From home, if it is known, through each waypoint. A leg is known by the item it goes to, as in its violation. */
+internal fun routeLegs(route: Route, home: Home?, violations: List<RouteViolation>): RouteLegs {
+    val leaving = violations.filterIsInstance<RouteViolation.LegOutsideGeofence>().mapTo(mutableSetOf()) { it.to }
+    val waypoints = route.items.withIndex()
+        .mapNotNull { (item, value) -> (value as? RouteItem.Waypoint)?.let { item to it.toPosition() } }
+    val start = listOfNotNull(home?.let { HOME_POINT to Position(longitude = it.longitude, latitude = it.latitude) })
+    val (outside, inside) = (start + waypoints).zipWithNext().partition { (_, to) -> to.first in leaving }
+    return RouteLegs(inside = inside.map { it.asLine() }, outside = outside.map { it.asLine() })
+}
+
+private fun Pair<Pair<Int, Position>, Pair<Int, Position>>.asLine() = listOf(first.second, second.second)
+
+/** The waypoints with a violation of their own; a leg's is drawn on the leg. */
+internal fun List<RouteViolation>.waypointsNotValid(): Set<Int> = mapNotNullTo(mutableSetOf()) {
+    when (it) {
+        is RouteViolation.OutsideGeofence -> it.item
+        is RouteViolation.AltitudeOutOfRange -> it.item
+        is RouteViolation.HoldOutOfRange -> it.item
+        else -> null
+    }
+}
+
 private fun RouteItem.Waypoint.toPosition() = Position(longitude = longitude, latitude = latitude)
 
 /** About 1.2 km across a phone's map: the whole 500 m geofence in sight. */
@@ -287,3 +337,9 @@ private val GEOFENCE_WIDTH = 2.dp
 
 /** The prototype's dashed geofence: dashes and gaps in line widths. */
 private val GEOFENCE_DASH = listOf(4, 3)
+
+/** Shorter than the geofence's, so the two are told apart where they cross. */
+private val OUTSIDE_DASH = listOf(2, 1)
+
+/** Home is no item of the route. */
+private const val HOME_POINT = -1

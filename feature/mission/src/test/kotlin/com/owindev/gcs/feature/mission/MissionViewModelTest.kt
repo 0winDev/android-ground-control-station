@@ -1,20 +1,17 @@
 package com.owindev.gcs.feature.mission
 
 import app.cash.turbine.test
-import com.owindev.gcs.core.domain.link.DataOrigin
 import com.owindev.gcs.core.domain.route.RouteEnd
 import com.owindev.gcs.core.domain.route.RouteItem
+import com.owindev.gcs.core.domain.route.RouteViolation
 import com.owindev.gcs.core.domain.route.saved.SavedRouteRepository
 import com.owindev.gcs.core.domain.telemetry.Home
-import com.owindev.gcs.core.domain.telemetry.Telemetry
-import com.owindev.gcs.core.domain.telemetry.TelemetryRepository
-import com.owindev.gcs.core.domain.telemetry.Timed
 import com.owindev.gcs.core.testing.MainDispatcherExtension
 import io.mockk.every
 import io.mockk.mockk
-import kotlin.time.TestTimeSource
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
 import org.amshove.kluent.shouldBeEqualTo
 import org.junit.jupiter.api.BeforeEach
@@ -31,16 +28,15 @@ class MissionViewModelTest {
     @RegisterExtension
     val mainDispatcher = MainDispatcherExtension()
 
-    private val activeTelemetry = MutableStateFlow<Telemetry?>(null)
-    private val telemetry: TelemetryRepository = mockk()
+    private val check: LiveRouteCheck = mockk()
     private val routes: SavedRouteRepository = mockk()
 
     private lateinit var viewModel: MissionViewModel
 
     @BeforeEach
     fun setUp() {
-        every { telemetry.activeTelemetry } returns activeTelemetry
-        viewModel = MissionViewModel(RouteDraft(routes), telemetry)
+        every { check.of(any()) } answers { firstArg() }
+        viewModel = MissionViewModel(RouteDraft(routes), check)
     }
 
     @Test
@@ -405,26 +401,18 @@ class MissionViewModelTest {
         result shouldBeEqualTo TypedItem()
     }
 
+    @Tag("REQ-055")
     @Test
-    fun `GIVEN the vehicle sent its home WHEN shown THEN the route is drawn around it`() = runTest {
-        activeTelemetry.value = Telemetry(origin = DataOrigin.LIVE, home = Timed(HOME, TestTimeSource().markNow()))
-
-        viewModel.state.test {
-            val result = expectMostRecentItem()
-
-            result.home shouldBeEqualTo HOME
+    fun `GIVEN a route judged not valid WHEN shown THEN the screen says so`() = runTest {
+        val violations = listOf(RouteViolation.OutsideGeofence(item = 1, distanceMetres = 567.0))
+        every { check.of(any()) } answers {
+            firstArg<Flow<MissionUiState>>().map { it.copy(home = HOME, homeNote = null, violations = violations) }
         }
-    }
 
-    @Test
-    fun `GIVEN no vehicle WHEN shown THEN there is no home`() = runTest {
-        activeTelemetry.value = null
+        val result = MissionViewModel(RouteDraft(routes), check).state.first { it.home != null }
 
-        viewModel.state.test {
-            val result = expectMostRecentItem()
-
-            result.home shouldBeEqualTo null
-        }
+        result.violations shouldBeEqualTo violations
+        result.homeNote shouldBeEqualTo null
     }
 
     private fun refuseAltitude() {

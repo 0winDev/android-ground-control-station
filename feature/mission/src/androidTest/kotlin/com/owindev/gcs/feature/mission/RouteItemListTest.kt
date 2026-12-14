@@ -33,6 +33,7 @@ import com.owindev.gcs.core.designsystem.theme.GcsTheme
 import com.owindev.gcs.core.domain.route.Route
 import com.owindev.gcs.core.domain.route.RouteEnd
 import com.owindev.gcs.core.domain.route.RouteItem
+import com.owindev.gcs.core.domain.route.RouteViolation
 import com.owindev.gcs.core.domain.telemetry.Home
 import org.amshove.kluent.shouldBeEqualTo
 import org.junit.Rule
@@ -147,6 +148,24 @@ class RouteItemListTest {
         val result = listOf(TAKE_OFF, FIRST, "RTL", "LAND").filter { row(it).getUnclippedBoundsInRoot().height < 48.dp }
 
         result shouldBeEqualTo emptyList()
+    }
+
+    @Test
+    fun `GIVEN_a_waypoint_outside_the_geofence_WHEN_listed_THEN_it_says_so_with_its_number_under_its_row`() {
+        state = state.copy(
+            selected = null,
+            violations = listOf(
+                RouteViolation.OutsideGeofence(item = 2, distanceMetres = 567.2),
+                RouteViolation.LegOutsideGeofence(from = 1, to = 2),
+            ),
+        )
+        show()
+
+        val result = compose.onNodeWithText("Waypoint 2 outside the geofence: 567 m > 500 m")
+
+        val top = result.assertIsDisplayed().getUnclippedBoundsInRoot().top
+        (row("2").getUnclippedBoundsInRoot().bottom <= top) shouldBeEqualTo true
+        (top < row("3").getUnclippedBoundsInRoot().top) shouldBeEqualTo true
     }
 
     private fun show() {

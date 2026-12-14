@@ -9,7 +9,6 @@ import com.owindev.gcs.core.domain.route.saved.RouteName
 import com.owindev.gcs.core.domain.route.saved.SavedRoute
 import com.owindev.gcs.core.domain.route.saved.SavedRouteRepository
 import com.owindev.gcs.core.domain.route.saved.WriteResult
-import com.owindev.gcs.core.domain.telemetry.TelemetryRepository
 import com.owindev.gcs.core.testing.MainDispatcherExtension
 import com.owindev.gcs.core.testing.coVerifyNever
 import com.owindev.gcs.core.testing.coVerifyOnce
@@ -37,7 +36,7 @@ class SavedRoutesEditorTest {
     val mainDispatcher = MainDispatcherExtension()
 
     private val routes: SavedRouteRepository = mockk()
-    private val telemetry: TelemetryRepository = mockk()
+    private val check: LiveRouteCheck = mockk()
     private val kept = MutableStateFlow(listOf(SOUTH, NORTH))
     private val draft = RouteDraft(routes)
 
@@ -45,9 +44,9 @@ class SavedRoutesEditorTest {
 
     @BeforeEach
     fun setUp() {
-        every { telemetry.activeTelemetry } returns MutableStateFlow(null)
+        every { check.of(any()) } answers { firstArg() }
         every { routes.routes } returns kept
-        viewModel = MissionViewModel(draft, telemetry)
+        viewModel = MissionViewModel(draft, check)
     }
 
     @Test

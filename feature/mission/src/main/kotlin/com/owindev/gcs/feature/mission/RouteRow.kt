@@ -55,5 +55,5 @@ internal fun legLength(metres: Double): LegLength = when {
 }
 
 /** Up to here a leg's length is within 4 cm ([legMetres]). */
-private const val MAX_SHOWN_METRES = 10_000.0
+internal const val MAX_SHOWN_METRES = 10_000.0
 private const val METRES_PER_KILOMETRE = 1_000
