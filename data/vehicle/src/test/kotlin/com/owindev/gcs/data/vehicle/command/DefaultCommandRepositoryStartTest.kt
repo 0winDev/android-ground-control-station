@@ -394,6 +394,34 @@ class DefaultCommandRepositoryStartTest {
         readsAsked shouldBeEqualTo 0
     }
 
+    @Test
+    fun `GIVEN an upload running WHEN asked what would refuse a start THEN the upload, and the gates after it`() {
+        every { gates.refusalNow(KEY, ROUTE, ACKNOWLEDGEMENTS) } returns NotSentReason.NotArmed
+        val token = repository.admitUpload()
+
+        val during = repository.startRefusalNow(KEY, ROUTE, ACKNOWLEDGEMENTS)
+        repository.uploadEnded(checkNotNull(token), clearUnanswered = false)
+        val after = repository.startRefusalNow(KEY, ROUTE, ACKNOWLEDGEMENTS)
+
+        listOf(during, after) shouldBeEqualTo listOf(NotSentReason.UploadRunning, NotSentReason.NotArmed)
+    }
+
+    @Test
+    fun `GIVEN a start unanswered WHEN asked what would refuse another THEN busy until its late window ends`() =
+        testScope.runTest {
+            every { gates.refusalNow(KEY, ROUTE, ACKNOWLEDGEMENTS) } returns null
+            vehicleAnswers { null }
+            repository.startRoute(KEY, ROUTE, ACKNOWLEDGEMENTS)
+
+            val within = repository.startRefusalNow(KEY, ROUTE, ACKNOWLEDGEMENTS)
+            delay(LONG_AFTER)
+            val after = repository.startRefusalNow(KEY, ROUTE, ACKNOWLEDGEMENTS)
+
+            listOf(within, after) shouldBeEqualTo listOf(NotSentReason.Busy, null)
+            sent shouldBeEqualTo listOf(MISSION_START)
+            readsAsked shouldBeEqualTo 1
+        }
+
     private fun TestScope.vehicleAnswers(answer: (CommandLong) -> ReceivedMessage?) {
         coEvery { sender.send(any<CommandLong>(), any<() -> CommandRoute>()) } coAnswers {
             when (val current = secondArg<() -> CommandRoute>()()) {

@@ -45,6 +45,12 @@ interface CommandRepository {
      * first; RTL or land meanwhile supersede it.
      */
     suspend fun startRoute(key: CommandKey, route: Route, acknowledged: PreflightAcknowledgements): CommandResult
+
+    /**
+     * Why [startRoute] would send nothing now, by the checks it passes itself, `null` if it would send. Only the age of
+     * the mission's read is left out, since [startRoute] reads again. It decides what to offer, never what to send.
+     */
+    fun startRefusalNow(key: CommandKey, route: Route, acknowledged: PreflightAcknowledgements): NotSentReason?
 }
 
 enum class VehicleCommand {

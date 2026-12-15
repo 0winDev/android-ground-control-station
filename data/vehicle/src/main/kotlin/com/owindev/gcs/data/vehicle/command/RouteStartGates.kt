@@ -41,13 +41,20 @@ internal class RouteStartGates @Inject constructor(
 
     /** The routes of a start confirmed on [key] for [route], with the pre-flight [acknowledged] it carries. */
     fun routesFor(key: CommandKey, route: Route, acknowledged: PreflightAcknowledgements): CommandRoutes =
-        StartRoutes(key, route, acknowledged)
+        StartRoutes(key, route, acknowledged, MAX_READ_AGE)
+
+    /** The first gate closed now, the read's age left out: a start reads the mission again before it meets them. */
+    fun refusalNow(key: CommandKey, route: Route, acknowledged: PreflightAcknowledgements): NotSentReason? {
+        val routes = StartRoutes(key, route, acknowledged, maxReadAge = Duration.INFINITE)
+        return (routes.routeTo(key.systemId) as? CommandRoute.Closed)?.reason
+    }
 
     // A class, not a fun-interface lambda: lint's ExperimentalDetector crashes on one (#99).
     private inner class StartRoutes(
         private val key: CommandKey,
         private val route: Route,
         private val acknowledged: PreflightAcknowledgements,
+        private val maxReadAge: Duration,
     ) : CommandRoutes {
 
         override fun routeTo(systemId: SystemId): CommandRoute {
@@ -80,14 +87,14 @@ internal class RouteStartGates @Inject constructor(
             return if (onGround) null else NotSentReason.NotLanded
         }
 
-        /** Only a read on the current key, started at most [MAX_READ_AGE] ago, that matches: `Read` never expires. */
+        /** Only a read on the current key, started at most [maxReadAge] ago, that matches: `Read` never expires. */
         private fun missionRefusal(): NotSentReason? {
             val currentKey = keys.currentKey
             val read = reads.read.value
             return when {
                 read !is MissionRead.Read || read.key != currentKey -> NotSentReason.MissionReadMissing
 
-                !(read.startedAt.elapsedNow() <= MAX_READ_AGE) -> NotSentReason.MissionReadTooOld
+                !(read.startedAt.elapsedNow() <= maxReadAge) -> NotSentReason.MissionReadTooOld
 
                 else -> when (val comparison = comparator.compare(route, read, currentKey)) {
                     MissionComparison.Matches -> null
