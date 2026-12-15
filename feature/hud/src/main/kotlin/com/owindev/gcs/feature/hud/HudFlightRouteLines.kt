@@ -61,7 +61,7 @@ private fun RouteProgressLine(progress: FlightRouteLine.Progress, modifier: Modi
 
 /** A caution with an icon and text, never color alone. */
 @Composable
-private fun RouteCaution(text: String, modifier: Modifier = Modifier) {
+internal fun RouteCaution(text: String, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = ChipShape,

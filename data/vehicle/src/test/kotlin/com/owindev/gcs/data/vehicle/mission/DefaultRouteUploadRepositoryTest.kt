@@ -16,6 +16,7 @@ import com.owindev.gcs.core.domain.route.upload.UploadProgress
 import com.owindev.gcs.core.domain.route.upload.UploadResult
 import com.owindev.gcs.core.domain.route.upload.UploadState
 import com.owindev.gcs.core.domain.route.upload.leavesUnknownMission
+import com.owindev.gcs.core.domain.route.upload.unresolved
 import com.owindev.gcs.core.domain.telemetry.Home
 import com.owindev.gcs.core.domain.telemetry.LandedRule
 import com.owindev.gcs.core.domain.telemetry.LandedState
@@ -670,6 +671,25 @@ internal class DefaultRouteUploadRepositoryTest {
 
             result shouldBeEqualTo UploadResult.Accepted
             repository.state.value shouldBeEqualTo UploadState.Ended(KEY, ROUTE, UploadResult.Accepted)
+        }
+
+    @Test
+    fun `GIVEN a partial mission WHEN the next upload runs THEN every state of it keeps the warning until accepted`() =
+        testScope.runTest {
+            val partial = uploadLeavingPartial()
+            answer = ::vehicleUploads
+            val states = mutableListOf<UploadState?>()
+            backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { repository.state.toList(states) }
+            delay(1)
+
+            repository.upload(KEY, ROUTE)
+            delay(1)
+            val result = states.filterIsInstance<UploadState.Running>()
+
+            result.map { it.progress } shouldBeEqualTo
+                listOf(UploadProgress.Starting) + (1..3).map { UploadProgress.Item(number = it, count = 3) }
+            result.map { it.unresolved }.distinct() shouldBeEqualTo listOf(listOf(partial))
+            repository.state.value?.unresolved.orEmpty().shouldBeEmpty()
         }
 
     @Test

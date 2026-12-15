@@ -1,0 +1,66 @@
+package com.owindev.gcs.feature.hud
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import com.owindev.gcs.core.designsystem.theme.GcsTheme
+import com.owindev.gcs.core.domain.route.upload.UploadProgress
+
+/**
+ * The vehicles not to fly in AUTO, first, then the upload (REQ-057). [short] with the link lost: nothing can be
+ * uploaded then, and on a phone a second line would cover the vehicle's last position. During a [replay] the warning
+ * says it is not the recorded vehicle's.
+ */
+@Composable
+internal fun UploadLines(notice: UploadNotice, short: Boolean, replay: Boolean) {
+    if (notice.incompleteOn.isNotEmpty()) {
+        val warning = incompleteText(systemIds = notice.incompleteOn, short = short)
+        RouteCaution(
+            text = if (replay) stringResource(id = R.string.hud_upload_not_replay, warning) else warning,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
+    notice.running?.let { UploadChip(text = uploadText(it)) }
+    notice.notCompletedOn?.let { UploadChip(text = stringResource(id = R.string.hud_upload_not_completed, it)) }
+}
+
+@Composable
+private fun UploadChip(text: String) {
+    Surface(shape = ChipShape, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = GcsTheme.spacing.chipPadding, vertical = GcsTheme.spacing.chip),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
+@Composable
+private fun incompleteText(systemIds: List<Int>, short: Boolean): String {
+    val systems = systemIds.joinToString()
+    return if (short) {
+        stringResource(id = R.string.hud_upload_incomplete_short, systems)
+    } else {
+        pluralStringResource(id = R.plurals.hud_upload_incomplete, count = systemIds.size, systems)
+    }
+}
+
+@Composable
+private fun uploadText(upload: RunningUpload): String = when (val progress = upload.progress) {
+    UploadProgress.Starting -> stringResource(id = R.string.hud_upload_starting, upload.systemId)
+
+    is UploadProgress.Item ->
+        stringResource(id = R.string.hud_upload_item, upload.systemId, progress.number, progress.count)
+
+    UploadProgress.Stopping -> stringResource(id = R.string.hud_upload_stopping, upload.systemId)
+
+    UploadProgress.Clearing -> stringResource(id = R.string.hud_upload_clearing, upload.systemId)
+}

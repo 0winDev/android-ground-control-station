@@ -9,8 +9,13 @@ sealed interface UploadState {
     val key: CommandKey
     val route: Route
 
-    data class Running(override val key: CommandKey, override val route: Route, val progress: UploadProgress) :
-        UploadState
+    /** [earlier] are the uploads whose warning still holds meanwhile; its result can end only its own vehicle's. */
+    data class Running(
+        override val key: CommandKey,
+        override val route: Route,
+        val progress: UploadProgress,
+        val earlier: List<Ended> = emptyList(),
+    ) : UploadState
 
     /**
      * Kept until the next upload is admitted or, with nothing [unresolved], the operator dismisses it. [earlier] are
@@ -25,9 +30,14 @@ sealed interface UploadState {
     ) : UploadState
 }
 
-/** The uploads that may have left an unknown mission on a vehicle: this one, and those before it still standing. */
-val UploadState.Ended.unresolved: List<UploadState.Ended>
-    get() = listOfNotNull(copy(earlier = emptyList()).takeIf { result.leavesUnknownMission }) + earlier
+/** The ended uploads that may have left an unknown mission on a vehicle, this one included, whose warning stands. */
+val UploadState.unresolved: List<UploadState.Ended>
+    get() = when (this) {
+        is UploadState.Running -> earlier
+
+        is UploadState.Ended ->
+            listOfNotNull(copy(earlier = emptyList()).takeIf { result.leavesUnknownMission }) + earlier
+    }
 
 /** Those that still stand once an upload to [key] ended in [result]: it speaks only for its own vehicle. */
 fun List<UploadState.Ended>.stillUnresolvedAfter(key: CommandKey, result: UploadResult): List<UploadState.Ended> =

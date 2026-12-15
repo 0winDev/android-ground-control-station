@@ -358,6 +358,7 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - A power cut corrupts Gradle's build cache: rerun with `--rerun-tasks` before believing an odd failure (#157).
 - A gate run in the background returns Gradle's exit code, never that of the last `grep` (#157).
 - A list row can be taller than the phone's list: bring the refused field into sight, not its row (#157).
+- Under LINK LOST a 360 × 640 dp phone has room for one line of banner: a second covers the vehicle, so measure it on a device (#159).
 - A screen holding MapLibre content needs `@UiComposable`, or callers get MapLibre's applier (#73).
 - Never `--no-verify` a split commit: the hooks check the files as staged (#73).
 - A mutant whose pattern ktlint rewrapped never applies: a mutation script reports every pattern it did not find (#151).

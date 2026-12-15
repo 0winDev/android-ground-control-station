@@ -346,6 +346,17 @@
     <string name="hud_route_not_read">The vehicle\'s mission is not read yet: this route cannot start.</string>
     <string name="hud_route_not_read_failed">The vehicle\'s mission could not be read: this route cannot start.</string>
     <string name="hud_route_differs">The vehicle\'s mission differs from the route: this route cannot start. Upload it again.</string>
+    <plurals name="hud_upload_incomplete">
+        <item quantity="one">SYS %1$s may hold an incomplete mission. Do not fly it in AUTO: upload its route again.</item>
+        <item quantity="other">SYS %1$s may hold incomplete missions. Do not fly them in AUTO: upload their routes again.</item>
+    </plurals>
+    <string name="hud_upload_incomplete_short">SYS %1$s: mission may be incomplete. Do not use AUTO.</string>
+    <string name="hud_upload_starting">Uploading to SYS %1$d: waiting for the vehicle to ask for the first item</string>
+    <string name="hud_upload_item">Uploading to SYS %1$d: item %2$d of %3$d</string>
+    <string name="hud_upload_stopping">SYS %1$d: upload not completed, waiting for the vehicle</string>
+    <string name="hud_upload_clearing">SYS %1$d: upload not completed, clearing its mission</string>
+    <string name="hud_upload_not_completed">SYS %1$d: upload not completed. See the route editor.</string>
+    <string name="hud_upload_not_replay">Not from the replay · %1$s</string>
     <string name="hud_route_item_of">Route: item %1$d of %2$d</string>
     <string name="hud_route_item">Route: item %1$d</string>
     <string name="hud_route_replay_item_of">Replay: item %1$d of %2$d</string>

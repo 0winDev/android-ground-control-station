@@ -114,11 +114,11 @@ internal class DefaultRouteUploadRepository @Inject constructor(
 
         is PreparedUpload.Ready -> admission.admitUpload()?.let { token ->
             val readWait = reads.uploadStarted()
-            val unresolved = (mutableState.value as? UploadState.Ended)?.unresolved.orEmpty()
+            val unresolved = mutableState.value?.unresolved.orEmpty()
             val upload = Running(prepared.upload, prepared.plan, token, readWait, unresolved)
             // Before the state is published: an operator who sees the upload running can already stop it.
             synchronized(lock) { running = upload }
-            mutableState.value = UploadState.Running(key, route, UploadProgress.Starting)
+            mutableState.value = UploadState.Running(key, route, UploadProgress.Starting, unresolved)
             Start.Admitted(upload)
         } ?: Start.Refused(UploadNotSentReason.Refused(NotSentReason.Busy))
     }
@@ -160,7 +160,7 @@ internal class DefaultRouteUploadRepository @Inject constructor(
             plan = upload.plan,
             send = { message -> send(message, upload) },
             inputs = inputs,
-            onState = { state -> mutableState.value = upload.gated.runningIn(state) },
+            onState = { state -> mutableState.value = upload.runningIn(state) },
         )
         coroutineContext.cancelChildren()
         result
@@ -240,6 +240,13 @@ internal class DefaultRouteUploadRepository @Inject constructor(
         /** Touched only by the upload's own runner. */
         var countsAsked = 0
 
+        fun runningIn(state: State) = UploadState.Running(
+            key = gated.key,
+            route = gated.route,
+            progress = state.progress(gated.route.items.size),
+            earlier = unresolved,
+        )
+
         /** One that broke has no result to show, but still shows those it did not resolve. */
         fun endedWith(result: UploadResult?): UploadState.Ended? = if (result == null) {
             unresolved.firstOrNull()?.copy(earlier = unresolved.drop(1))
@@ -266,8 +273,6 @@ private val UploadResult.clear: MissionClear?
         is UploadResult.NoAnswer -> clear
         UploadResult.Accepted, is UploadResult.NotSent -> null
     }
-
-private fun GatedUpload.runningIn(state: State) = UploadState.Running(key, route, state.progress(route.items.size))
 
 /** Seq 0 is home, so a later seq is the route's item counted from 1; the highest one asked for never goes back. */
 private fun State.progress(routeItems: Int): UploadProgress = when (this) {
