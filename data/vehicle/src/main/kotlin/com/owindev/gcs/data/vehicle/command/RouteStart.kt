@@ -6,6 +6,7 @@ import com.owindev.gcs.core.domain.route.readback.MissionRead
 import com.owindev.gcs.core.domain.route.readback.MissionReadRepository
 import com.owindev.gcs.core.domain.vehicle.command.CommandKey
 import com.owindev.gcs.core.domain.vehicle.command.CommandResult
+import com.owindev.gcs.core.domain.vehicle.command.NotSentReason
 import com.owindev.gcs.core.domain.vehicle.command.PendingState
 import com.owindev.gcs.core.domain.vehicle.command.VehicleCommand
 import javax.inject.Inject
@@ -25,6 +26,9 @@ internal class RouteStart @Inject constructor(
     private val gates: RouteStartGates,
     private val keys: CommandKeys,
 ) {
+
+    fun refusalNow(key: CommandKey, route: Route, acknowledged: PreflightAcknowledgements): NotSentReason? =
+        gates.refusalNow(key, route, acknowledged)
 
     suspend fun run(
         key: CommandKey,

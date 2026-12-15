@@ -1,6 +1,8 @@
 package com.owindev.gcs.feature.hud
 
 import com.owindev.gcs.core.domain.route.FlightRouteStatus
+import com.owindev.gcs.core.domain.route.Route
+import com.owindev.gcs.core.domain.route.RouteItem
 import com.owindev.gcs.core.domain.route.RouteProgress
 import com.owindev.gcs.core.domain.route.RouteTotal
 import kotlin.time.Duration
@@ -23,6 +25,9 @@ sealed interface FlightRouteLine {
     data class Progress(val current: Int, val total: Int?, val staleFor: Duration?, val replay: Boolean) :
         FlightRouteLine
 }
+
+/** A route with no waypoint is no route to fly. */
+internal fun Route.hasWaypoint(): Boolean = items.any { it is RouteItem.Waypoint }
 
 internal fun FlightRouteStatus.toLine(): FlightRouteLine? = when (this) {
     FlightRouteStatus.Unjudged -> null

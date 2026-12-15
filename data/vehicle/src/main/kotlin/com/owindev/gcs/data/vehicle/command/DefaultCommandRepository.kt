@@ -102,6 +102,13 @@ internal class DefaultCommandRepository @Inject constructor(
         },
     )
 
+    override fun startRefusalNow(
+        key: CommandKey,
+        route: Route,
+        acknowledged: PreflightAcknowledgements,
+    ): NotSentReason? = synchronized(lock) { refusalToAdmit(VehicleCommand.START_ROUTE) }
+        ?: routeStart.refusalNow(key, route, acknowledged)
+
     private suspend fun submit(key: CommandKey, command: VehicleCommand, mavCommand: MavCommand) = submit(
         Request(key.systemId, command) { onState, onResult ->
             exchange.run(key.systemId, command.name, mavCommand, onState, routes.keyedBy(key), onResult)
@@ -137,15 +144,20 @@ internal class DefaultCommandRepository @Inject constructor(
     }
 
     /** Called holding [lock]. */
-    private fun admit(request: Request): Admission {
+    private fun refusalToAdmit(command: VehicleCommand): NotSentReason? {
         val current = active
-        val supersedes = current == null || (request.command in INTERRUPTERS && current.command in INTERRUPTIBLE)
-        val refusal = when {
-            upload != null && request.command !in INTERRUPTERS -> NotSentReason.UploadRunning
-            request.command in lateWindows || !supersedes -> NotSentReason.Busy
+        val supersedes = current == null || (command in INTERRUPTERS && current.command in INTERRUPTIBLE)
+        return when {
+            upload != null && command !in INTERRUPTERS -> NotSentReason.UploadRunning
+            command in lateWindows || !supersedes -> NotSentReason.Busy
             else -> null
         }
-        if (refusal != null) return Admission.Refused(refusal)
+    }
+
+    /** Called holding [lock]. */
+    private fun admit(request: Request): Admission {
+        refusalToAdmit(request.command)?.let { return Admission.Refused(it) }
+        val current = active
         active = request
         mutablePending.value = null
         // A take off's or a start's late answer could otherwise answer the next one in flight: its window outlives it.

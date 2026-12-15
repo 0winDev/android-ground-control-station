@@ -341,6 +341,11 @@
     <string name="hud_route_not_read">Aún no se ha leído la misión del vehículo: esta ruta no puede arrancar.</string>
     <string name="hud_route_not_read_failed">No se pudo leer la misión del vehículo: esta ruta no puede arrancar.</string>
     <string name="hud_route_differs">La misión del vehículo difiere de la ruta: esta ruta no puede arrancar. Súbela de nuevo.</string>
+    <string name="hud_start_refused">La ruta no puede arrancar en SYS %1$d: %2$s · %3$s</string>
+    <string name="hud_start_refused_unnamed">La ruta no puede arrancar en SYS %1$d: %2$s</string>
+    <string name="hud_start_incomplete_mission">una subida pudo dejarle una misión incompleta</string>
+    <string name="hud_start_unnamed">guárdala antes con un nombre</string>
+    <string name="hud_start_mission_not_read">la misión del vehículo no está leída</string>
     <plurals name="hud_upload_incomplete">
         <item quantity="one">SYS %1$s puede tener una misión incompleta. No lo vueles en AUTO: vuelve a subir su ruta.</item>
         <item quantity="many">SYS %1$s pueden tener misiones incompletas. No los vueles en AUTO: vuelve a subir sus rutas.</item>

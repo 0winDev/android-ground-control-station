@@ -381,6 +381,60 @@ class RouteStartGatesTest {
         result shouldBeEqualTo CommandRoute.Open(VEHICLE_ADDRESS)
     }
 
+    @Test
+    fun `GIVEN every gate open but a read 1 min old WHEN asked what would refuse a start THEN nothing`() {
+        read.value = MissionRead.Read(KEY, ROUTE_ON_BOARD, clock.markNow() - 60.seconds)
+
+        val result = gates.refusalNow(KEY, ROUTE, STARTS_ACKNOWLEDGEMENTS)
+
+        result shouldBeEqualTo null
+    }
+
+    @Test
+    fun `GIVEN an old read of another mission WHEN asked what would refuse a start THEN it differs`() {
+        read.value = MissionRead.Read(KEY, VehicleMission.Items(emptyList()), clock.markNow() - 60.seconds)
+
+        val result = gates.refusalNow(KEY, ROUTE, STARTS_ACKNOWLEDGEMENTS)
+
+        result shouldBeEqualTo
+            NotSentReason.MissionDiffers(listOf(MissionDifference.ItemCount(route = 3, vehicle = 0)))
+    }
+
+    @Test
+    fun `GIVEN each other gate closed alone WHEN asked what would refuse a start THEN says it as the start would`() {
+        val closing = listOf(
+            { currentKey = null } to { currentKey = KEY },
+            { vehicles.value = mapOf(SYSTEM to vehicle(armed = false)) } to
+                { vehicles.value = mapOf(SYSTEM to vehicle(armed = true)) },
+            { vehicles.value = emptyMap() } to { vehicles.value = mapOf(SYSTEM to vehicle(armed = true)) },
+            { telemetry.value = mapOf(SYSTEM to telemetryOf(landed = LandedState.IN_AIR)) } to
+                { telemetry.value = mapOf(SYSTEM to telemetryOf()) },
+            { telemetry.value = mapOf(SYSTEM to telemetryOf().copy(home = null)) } to
+                { telemetry.value = mapOf(SYSTEM to telemetryOf()) },
+            { telemetry.value = mapOf(SYSTEM to telemetryOf().copy(missionCurrent = null)) } to
+                { telemetry.value = mapOf(SYSTEM to telemetryOf()) },
+            { preflightRefusal = UNACKNOWLEDGED } to { preflightRefusal = null },
+            { telemetry.value = mapOf(SYSTEM to telemetryOf(currentSeq = 2)) } to
+                { telemetry.value = mapOf(SYSTEM to telemetryOf()) },
+        )
+
+        val result = closing.map { (close, open) ->
+            close()
+            gates.refusalNow(KEY, ROUTE, STARTS_ACKNOWLEDGEMENTS).also { open() }
+        }
+
+        result shouldBeEqualTo listOf(
+            NotSentReason.KeyChanged,
+            NotSentReason.NotArmed,
+            NotSentReason.VehicleStateStale,
+            NotSentReason.NotLanded,
+            NotSentReason.RouteNotValidNow(RouteVerdict.NotJudged(NotJudgedReason.NO_HOME)),
+            NotSentReason.MissionCurrentStale,
+            UNACKNOWLEDGED,
+            NotSentReason.NotAtFirstItem(seq = 2),
+        )
+    }
+
     private fun startRoutes() = gates.routesFor(KEY, ROUTE, STARTS_ACKNOWLEDGEMENTS)
 
     private fun telemetryOf(

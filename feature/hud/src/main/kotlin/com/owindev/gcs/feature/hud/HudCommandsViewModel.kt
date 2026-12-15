@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.owindev.gcs.core.domain.preflight.PreflightItem
 import com.owindev.gcs.core.domain.preflight.PreflightRepository
+import com.owindev.gcs.core.domain.route.FlightRouteSource
+import com.owindev.gcs.core.domain.route.upload.RouteUploadRepository
 import com.owindev.gcs.core.domain.telemetry.GroundPositionRule
 import com.owindev.gcs.core.domain.telemetry.LandedRule
 import com.owindev.gcs.core.domain.telemetry.TelemetryRepository
@@ -33,6 +35,7 @@ import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -43,7 +46,8 @@ import kotlinx.coroutines.launch
  * fresh values when the operator acts, never on the state last drawn: a tap or a slide drawn a frame earlier confirms
  * nothing that is no longer offered. The command service judges everything once more under its send lock. Every
  * command is held while the vehicle's route is not the one commands take (REQ-051). Arm's sheet is the pre-flight
- * checklist, where the operator acknowledges each amber item; the acknowledgements go with the arm (REQ-048).
+ * checklist, where the operator acknowledges each amber item; the acknowledgements go with the arm (REQ-048). Why the
+ * editor's route cannot start is only said here (REQ-060).
  */
 // One source per part of what a command needs, and the rules the service applies; grouping them would only hide that.
 @Suppress("LongParameterList")
@@ -55,6 +59,8 @@ class HudCommandsViewModel @Inject constructor(
     private val telemetry: TelemetryRepository,
     private val preflight: PreflightRepository,
     private val altitudeRule: TakeOffAltitudeRule,
+    flightRoutes: FlightRouteSource,
+    uploads: RouteUploadRepository,
     deviceClock: DeviceClock,
     linkLoss: LinkLossRule,
     landed: LandedRule,
@@ -87,7 +93,25 @@ class HudCommandsViewModel @Inject constructor(
             judge.judge(key, route, vehicles, telemetry)
         }
 
-    val state: StateFlow<CommandsUiState> = combine(judged, request, sent, refused, commands.pending) {
+    /** `null` until the route is known, so the bar, RTL and land with it, never waits for it. */
+    private val startRefusal: Flow<StartRefusal?> =
+        combine(flightRoutes.flightRoute, uploads.state, commands.commandKey, commands.pending, rechecks) {
+                flight,
+                upload,
+                key,
+                pending,
+                _,
+            ->
+            key?.let {
+                startRefusalOf(flight, it, upload, otherPending = pending != null) { route ->
+                    commands.startRefusalNow(it, route, judge.acknowledgements.value)
+                }
+                    ?.copy(airborne = telemetry.activeTelemetry.value?.landed?.value in AIRBORNE)
+            }
+        }
+            .onStart { emit(null) }
+
+    private val commandsState: Flow<CommandsUiState> = combine(judged, request, sent, refused, commands.pending) {
             judged,
             opened,
             sent,
@@ -112,7 +136,11 @@ class HudCommandsViewModel @Inject constructor(
             request.value = null
             judge.forget()
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(stopTimeout = STOP_TIMEOUT), CommandsUiState())
+
+    // Joined last: a step between the judged bar and the open request would drop a sheet opened on a newer key.
+    val state: StateFlow<CommandsUiState> =
+        combine(commandsState, startRefusal) { state, startRefusal -> state.copy(startRefusal = startRefusal) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(stopTimeout = STOP_TIMEOUT), CommandsUiState())
 
     /**
      * Opens the confirmation of [command], only if it is offered and can be confirmed right now; arm also while only the

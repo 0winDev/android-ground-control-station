@@ -33,6 +33,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -56,6 +57,7 @@ internal fun CommandArea(
     actions: CommandActions,
     refusal: CommandFeedback? = null,
     route: RouteNotice? = null,
+    startRefusal: StartRefusal? = null,
 ) {
     Column(
         modifier = Modifier
@@ -66,6 +68,8 @@ internal fun CommandArea(
         route?.let { RouteLine(notice = it, onReview = actions.onReviewRoute) }
         refusal?.let { FeedbackLine(feedback = it, onDismiss = actions.onDismissRefusal) }
         feedback?.let { FeedbackLine(feedback = it, onDismiss = actions.onDismissFeedback) }
+        // Those two already say why nothing is sent; with them, RTL and land would lose their room on a small screen.
+        startRefusal?.takeIf { route == null && refusal == null }?.let { StartRefusalLine(refusal = it) }
         // The ground command sits apart from RTL and land: arming never leaves a finger where RTL appears next.
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -123,6 +127,24 @@ private fun CommandButton(
             Text(text = title.uppercase(), color = content, style = MaterialTheme.typography.titleMedium)
             reason?.let { Text(text = it, color = content, style = MaterialTheme.typography.bodySmall) }
         }
+    }
+}
+
+/** No caution's colour: not armed is how every flight begins. The route's name goes last, so it is what is cut. */
+@Composable
+private fun StartRefusalLine(refusal: StartRefusal) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = ChipShape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Text(
+            text = resolved(LocalResources.current, refusal.text()).toString(),
+            modifier = Modifier.padding(horizontal = GcsTheme.spacing.chipPadding, vertical = GcsTheme.spacing.chip),
+            overflow = TextOverflow.Ellipsis,
+            maxLines = 2,
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }
 

@@ -98,6 +98,8 @@ class HudCommandsViewModelTest {
             telemetry = telemetryRepository,
             preflight = preflightRepository,
             altitudeRule = TakeOffAltitudeRule(),
+            flightRoutes = noFlightRoute(),
+            uploads = noUploads(),
             deviceClock = DeviceClock(mainDispatcher.testDispatcher.scheduler.timeSource),
             linkLoss = LinkLossRule(),
             landed = LandedRule(),

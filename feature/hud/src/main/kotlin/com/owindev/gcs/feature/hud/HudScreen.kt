@@ -185,7 +185,7 @@ internal fun HudContent(
                     linkLost = state is HudUiState.LinkLost,
                     // Link lost changes the HUD at once, never animated in: it must not be missed or delayed.
                     header = { if (state is HudUiState.LinkLost) EmergencyBanner(state = state, compact = compact) },
-                    start = { StartColumn(state = state, messages = sideMessages) },
+                    start = { StartColumn(state = state, upload = upload, messages = sideMessages) },
                     side = {
                         SideColumn(
                             state = state,
@@ -207,6 +207,7 @@ internal fun HudContent(
                             actions = commandActions,
                             refusal = commands.refusal,
                             route = route.notice,
+                            startRefusal = commands.startRefusal?.unlessFlying(flightRoute),
                         )
                     }
                 }
@@ -224,7 +225,7 @@ internal fun HudContent(
 }
 
 @Composable
-private fun StartColumn(state: HudUiState, messages: SideMessages) {
+private fun StartColumn(state: HudUiState, upload: UploadNotice, messages: SideMessages) {
     when (state) {
         is HudUiState.Connected -> {
             TelemetryPanelContent(panel = state.telemetry)
@@ -232,6 +233,8 @@ private fun StartColumn(state: HudUiState, messages: SideMessages) {
         }
 
         is HudUiState.LinkLost -> {
+            // On a phone, above the last data so it needs no scroll; over the map it would hide the vehicle (REQ-017).
+            if (messages.underLastData) UploadStatusLine(notice = upload)
             TelemetryPanelContent(panel = state.lastData, lostFor = state.sinceLastHeartbeat)
             // On a phone, under the last data: over the map they would hide the vehicle's last position (REQ-017).
             if (messages.underLastData) {
@@ -255,7 +258,8 @@ private fun SideColumn(
 ) {
     // In every state, with no vehicle heard as well: the mission one was left with does not go away (REQ-057).
     val uploadLines = @Composable {
-        UploadLines(notice = upload, short = state is HudUiState.LinkLost, replay = replaying)
+        IncompleteMissionLine(notice = upload, short = state is HudUiState.LinkLost, replay = replaying)
+        if (state !is HudUiState.LinkLost || !messages.underLastData) UploadStatusLine(notice = upload)
     }
     when (state) {
         is HudUiState.Connected -> {
