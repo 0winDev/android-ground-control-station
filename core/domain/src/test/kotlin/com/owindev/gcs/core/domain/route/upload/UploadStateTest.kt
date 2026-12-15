@@ -55,6 +55,15 @@ class UploadStateTest {
         result shouldBeEqualTo listOf(partial)
     }
 
+    @Test
+    fun `GIVEN an upload running after a partial one WHEN asked what is unresolved THEN the partial one still is`() {
+        val running = UploadState.Running(KEY, partial.route, UploadProgress.Starting, earlier = listOf(partial))
+
+        val result = running.unresolved
+
+        result shouldBeEqualTo listOf(partial)
+    }
+
     private companion object {
         val KEY = CommandKey(SystemId(1), connection = 1)
         val OTHER_VEHICLE = CommandKey(SystemId(2), connection = 1)
