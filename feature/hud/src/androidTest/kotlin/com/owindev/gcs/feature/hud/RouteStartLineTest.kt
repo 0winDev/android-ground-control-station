@@ -9,9 +9,12 @@ import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.then
 import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.owindev.gcs.core.designsystem.theme.GcsTheme
@@ -34,7 +37,7 @@ class RouteStartLineTest {
 
     @Test
     fun `GIVEN_a_route_that_cannot_start_WHEN_connected_THEN_the_screen_says_where_and_why`() {
-        show(CONNECTED, CommandsUiState(BAR, startRefusal = NOT_ARMED))
+        show(CONNECTED, CommandsUiState(BAR, startOffer = NOT_ARMED))
 
         val result = linesStarting("La ruta no puede arrancar en SYS 1: no está armado · $LONGEST_NAME".take(WHY))
 
@@ -43,7 +46,7 @@ class RouteStartLineTest {
 
     @Test
     fun `GIVEN_a_route_that_cannot_start_WHEN_the_link_is_lost_THEN_nothing_is_said_of_it`() {
-        show(LOST, CommandsUiState(BAR, startRefusal = NOT_ARMED))
+        show(LOST, CommandsUiState(BAR, startOffer = NOT_ARMED))
 
         val result = linesStarting("La ruta no puede arrancar")
 
@@ -52,7 +55,7 @@ class RouteStartLineTest {
 
     @Test
     fun `GIVEN_the_longest_reason_on_a_phone_on_its_side_WHEN_connected_THEN_RTL_and_land_are_whole`() {
-        show(CONNECTED, CommandsUiState(BAR, feedback = ARMED, startRefusal = LONGEST))
+        show(CONNECTED, CommandsUiState(BAR, feedback = ARMED, startOffer = LONGEST))
 
         val result = cut("RTL", "Aterrizar")
 
@@ -61,7 +64,7 @@ class RouteStartLineTest {
 
     @Test
     fun `GIVEN_a_font_scale_of_1_3_and_every_line_on_its_side_WHEN_connected_THEN_the_start_line_gives_way`() {
-        show(CONNECTED, CommandsUiState(BAR, feedback = ARMED, refusal = ARMED, startRefusal = LONGEST), LARGE_FONT)
+        show(CONNECTED, CommandsUiState(BAR, feedback = ARMED, refusal = ARMED, startOffer = LONGEST), LARGE_FONT)
 
         val result = linesStarting("La ruta no puede arrancar")
 
@@ -70,17 +73,69 @@ class RouteStartLineTest {
 
     @Test
     fun `GIVEN_the_longest_reason_at_a_font_scale_of_1_3_WHEN_on_its_side_THEN_RTL_and_land_are_whole`() {
-        show(CONNECTED, CommandsUiState(BAR, feedback = ARMED, startRefusal = LONGEST), LARGE_FONT)
+        show(CONNECTED, CommandsUiState(BAR, feedback = ARMED, startOffer = LONGEST), LARGE_FONT)
 
         val result = cut("RTL", "Aterrizar")
 
         result shouldBeEqualTo emptyList()
     }
 
-    private fun show(state: HudUiState, commands: CommandsUiState, fontScale: Float = 1f) {
+    @Test
+    fun `GIVEN_a_route_that_can_start_at_a_font_scale_of_1_3_WHEN_on_its_side_THEN_every_button_is_whole`() {
+        show(CONNECTED, CommandsUiState(BAR, feedback = ARMED, startOffer = READY), LARGE_FONT)
+
+        val result = cut("RTL", "Aterrizar") to startButtonHeight()
+
+        result.first shouldBeEqualTo emptyList()
+        (result.second >= TOUCH_TARGET - ROUNDING) shouldBeEqualTo true
+    }
+
+    @Test
+    fun `GIVEN_a_start_accepted_but_not_shown_armed_WHEN_on_its_side_THEN_RTL_and_land_are_whole`() {
+        show(CONNECTED, CommandsUiState(BAR, feedback = ACCEPTED_NOT_ARMED, startOffer = NOT_ARMED), LARGE_FONT)
+
+        val result = cut("RTL", "Aterrizar")
+
+        result shouldBeEqualTo emptyList()
+    }
+
+    @Test
+    fun `GIVEN_a_route_held_by_more_than_the_preflight_WHEN_connected_THEN_there_is_no_start_button`() {
+        show(CONNECTED, CommandsUiState(BAR, startOffer = NOT_ARMED))
+
+        val result = startButton().size
+
+        result shouldBeEqualTo 0
+    }
+
+    @Test
+    fun `GIVEN_the_start_button_WHEN_tapped_THEN_it_only_asks_for_the_start`() {
+        val asked = mutableListOf<VehicleCommand>()
+        show(CONNECTED, CommandsUiState(BAR, startOffer = READY), actions = CommandActions(onRequest = asked::add))
+
+        compose.onNodeWithText(START).performClick()
+
+        asked shouldBeEqualTo listOf(VehicleCommand.START_ROUTE)
+    }
+
+    private fun startButton() = compose.onAllNodesWithText(START).fetchSemanticsNodes()
+
+    /** In the node's own density: ForcedSize lowers it on a screen too small for the size. */
+    private fun startButtonHeight(): Dp = startButton().single().run {
+        with(layoutInfo.density) { boundsInRoot.height.toDp() }
+    }
+
+    private fun show(
+        state: HudUiState,
+        commands: CommandsUiState,
+        fontScale: Float = 1f,
+        actions: CommandActions = CommandActions(),
+    ) {
         compose.setContent {
             OnItsSide(fontScale) {
-                GcsTheme { HudContent(state = state, onAcknowledgeAlert = {}, commands = commands) }
+                GcsTheme {
+                    HudContent(state = state, onAcknowledgeAlert = {}, commands = commands, commandActions = actions)
+                }
             }
         }
         compose.waitForIdle()
@@ -111,6 +166,9 @@ class RouteStartLineTest {
     private companion object {
         const val LARGE_FONT = 1.3f
         const val WHY = 60
+        const val START = "INICIAR RUTA"
+        val TOUCH_TARGET = 48.dp
+        val ROUNDING = 1.dp
         val GLOVE = 72.dp
         val LONGEST_NAME = "n".repeat(64)
         val VEHICLE = VehicleStatus(systemId = 1, flightMode = FlightMode.Named("Loiter"), armed = true)
@@ -137,6 +195,17 @@ class RouteStartLineTest {
                 ),
             ),
         )
+        val ACCEPTED_NOT_ARMED = CommandFeedback(
+            VehicleCommand.START_ROUTE,
+            CommandStatus.Ended(
+                CommandMessage(
+                    R.string.hud_command_accepted_not_armed,
+                    listOf(TextArg(R.string.hud_command_start_route)),
+                    CommandMessage.Level.EMERGENCY,
+                ),
+            ),
+        )
+        val READY = StartOffer(LONGEST_NAME, systemId = 1, hold = null)
         val NOT_ARMED = refusedFor(NotSentReason.NotArmed)
         val LONGEST = refusedFor(
             NotSentReason.RouteNotValidNow(
@@ -147,6 +216,6 @@ class RouteStartLineTest {
         )
 
         fun refusedFor(reason: NotSentReason) =
-            StartRefusal(LONGEST_NAME, systemId = 1, StartHold.NotSent(reason, otherPending = false))
+            StartOffer(LONGEST_NAME, systemId = 1, StartHold.NotSent(reason, otherPending = false))
     }
 }

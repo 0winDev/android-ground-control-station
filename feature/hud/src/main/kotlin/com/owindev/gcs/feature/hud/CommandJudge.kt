@@ -19,7 +19,8 @@ import kotlinx.coroutines.flow.updateAndGet
 /**
  * Judges the command bar and arm's pre-flight checklist from one check (REQ-048, REQ-051), with the amber items the
  * operator acknowledged. Each judgement drops the acknowledgements its check no longer covers, so an item that changed
- * needs a new one even if it changes back; nothing judges while nobody looks, so the screen forgets them then.
+ * needs a new one even if it changes back; nothing judges while nobody looks, so the screen forgets them then. An arm by
+ * anyone, answered or not, ends them too: none given for the motors passes for a flight.
  */
 internal class CommandJudge(
     private val preflight: PreflightRepository,
@@ -29,6 +30,9 @@ internal class CommandJudge(
     private val routeRule = RouteRule(rules.linkLoss)
     private val mutableAcknowledgements = MutableStateFlow(PreflightAcknowledgements())
 
+    /** The vehicle last judged and whether it was armed. */
+    private var lastJudged: Pair<SystemId, Boolean>? = null
+
     val acknowledgements: StateFlow<PreflightAcknowledgements> = mutableAcknowledgements.asStateFlow()
 
     fun judge(
@@ -37,6 +41,7 @@ internal class CommandJudge(
         vehicles: Map<SystemId, Vehicle>,
         telemetry: Telemetry?,
     ): Judged? = key?.let {
+        forgetOnceArmed(it.systemId, armed = vehicles[it.systemId]?.state?.armed == true)
         val check = preflight.checkFor(it.systemId)
         val acknowledged = mutableAcknowledgements.updateAndGet { current -> current.keptFor(check) }
         Judged(
@@ -53,7 +58,12 @@ internal class CommandJudge(
         mutableAcknowledgements.update { it.keptFor(check).acknowledge(item, check, deviceClock.markNow()) }
     }
 
-    /** After an accepted arm, or while unobserved: the next arm needs the checklist read again. */
+    private fun forgetOnceArmed(systemId: SystemId, armed: Boolean) {
+        if (armed && lastJudged == systemId to false) forget()
+        lastJudged = systemId to armed
+    }
+
+    /** After an accepted arm, a start that left, or while unobserved: the next command needs the checklist read again. */
     fun forget() {
         mutableAcknowledgements.value = PreflightAcknowledgements()
     }

@@ -165,6 +165,7 @@
     <string name="hud_command_action_rtl">RTL</string>
     <string name="hud_command_action_land">aterrizar</string>
     <string name="hud_command_action_start_route">iniciar la ruta</string>
+    <string name="hud_command_action_start_named">iniciar la ruta %1$s</string>
     <string name="hud_command_dangerous">Orden peligrosa · requiere confirmación</string>
     <string name="hud_command_describe_arm">Los motores arrancarán. Aléjate de las hélices.</string>
     <string name="hud_command_describe_take_off">El dron subirá en vertical hasta la altura indicada y quedará en espera sobre el punto de despegue.</string>
@@ -348,6 +349,7 @@
     <string name="hud_start_refused_unnamed">La ruta no puede arrancar en SYS %1$d: %2$s</string>
     <string name="hud_start_incomplete_mission">una subida pudo dejarle una misión incompleta</string>
     <string name="hud_start_unnamed">guárdala antes con un nombre</string>
+    <string name="hud_start_ready">SYS %1$d está armado. Ruta por iniciar: %2$s</string>
     <string name="hud_start_mission_not_read">la misión del vehículo no está leída</string>
     <plurals name="hud_upload_incomplete">
         <item quantity="one">SYS %1$s puede tener una misión incompleta. No lo vueles en AUTO: vuelve a subir su ruta.</item>

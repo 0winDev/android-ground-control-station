@@ -2,8 +2,10 @@ package com.owindev.gcs.feature.hud
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.owindev.gcs.core.domain.preflight.PreflightAcknowledgements
 import com.owindev.gcs.core.domain.preflight.PreflightItem
 import com.owindev.gcs.core.domain.preflight.PreflightRepository
+import com.owindev.gcs.core.domain.route.FlightRoute
 import com.owindev.gcs.core.domain.route.FlightRouteSource
 import com.owindev.gcs.core.domain.route.upload.RouteUploadRepository
 import com.owindev.gcs.core.domain.telemetry.GroundPositionRule
@@ -35,7 +37,6 @@ import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onCompletion
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -46,8 +47,8 @@ import kotlinx.coroutines.launch
  * fresh values when the operator acts, never on the state last drawn: a tap or a slide drawn a frame earlier confirms
  * nothing that is no longer offered. The command service judges everything once more under its send lock. Every
  * command is held while the vehicle's route is not the one commands take (REQ-051). Arm's sheet is the pre-flight
- * checklist, where the operator acknowledges each amber item; the acknowledgements go with the arm (REQ-048). Why the
- * editor's route cannot start is only said here (REQ-060).
+ * checklist, where the operator acknowledges each amber item; the acknowledgements go with the arm (REQ-048). So is the
+ * start's of the editor's route, which asks for them again after the arm (REQ-060).
  */
 // One source per part of what a command needs, and the rules the service applies; grouping them would only hide that.
 @Suppress("LongParameterList")
@@ -80,6 +81,12 @@ class HudCommandsViewModel @Inject constructor(
         }
     }
 
+    /** `null` until the route is known; kept current with nobody looking, so a slide is never judged on an old one. */
+    private val flight: StateFlow<FlightRoute?> =
+        flightRoutes.flightRoute.stateIn(viewModelScope, SharingStarted.Eagerly, initialValue = null)
+
+    private val starts = StartJudge(flight, commands, uploads, telemetry, judge.acknowledgements)
+
     private val rechecks: Flow<Unit> = combine(ticks, judge.acknowledgements) { _, _ -> }
 
     private val judged: Flow<Judged?> =
@@ -93,23 +100,11 @@ class HudCommandsViewModel @Inject constructor(
             judge.judge(key, route, vehicles, telemetry)
         }
 
-    /** `null` until the route is known, so the bar, RTL and land with it, never waits for it. */
-    private val startRefusal: Flow<StartRefusal?> =
-        combine(flightRoutes.flightRoute, uploads.state, commands.commandKey, commands.pending, rechecks) {
-                flight,
-                upload,
-                key,
-                pending,
-                _,
-            ->
-            key?.let {
-                startRefusalOf(flight, it, upload, otherPending = pending != null) { route ->
-                    commands.startRefusalNow(it, route, judge.acknowledgements.value)
-                }
-                    ?.copy(airborne = telemetry.activeTelemetry.value?.landed?.value in AIRBORNE)
-            }
+    /** Nothing to say of a start being sent: its own result line does. */
+    private val startOffer: Flow<StartOffer?> =
+        combine(flight, uploads.state, commands.commandKey, commands.pending, rechecks) { _, _, _, pending, _ ->
+            if (pending?.command == VehicleCommand.START_ROUTE) null else starts.now()
         }
-            .onStart { emit(null) }
 
     private val commandsState: Flow<CommandsUiState> = combine(judged, request, sent, refused, commands.pending) {
             judged,
@@ -120,7 +115,11 @@ class HudCommandsViewModel @Inject constructor(
         ->
         val key = judged?.key
         val bar = judged?.bar
-        val sheet = judged?.let { opened?.toSheet(it) }
+        val sheet = when {
+            judged == null -> null
+            opened?.command == VehicleCommand.START_ROUTE -> opened.toStartSheet(judged, starts.now(), flight.value)
+            else -> opened?.toSheet(judged)
+        }
         // A sheet that could not be shown once is over: it never comes back by itself when its command does.
         if (opened != null && sheet == null) request.compareAndSet(opened, null)
         CommandsUiState(
@@ -139,18 +138,19 @@ class HudCommandsViewModel @Inject constructor(
 
     // Joined last: a step between the judged bar and the open request would drop a sheet opened on a newer key.
     val state: StateFlow<CommandsUiState> =
-        combine(commandsState, startRefusal) { state, startRefusal -> state.copy(startRefusal = startRefusal) }
+        combine(commandsState, startOffer) { state, startOffer -> state.copy(startOffer = startOffer) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(stopTimeout = STOP_TIMEOUT), CommandsUiState())
 
     /**
      * Opens the confirmation of [command], only if it is offered and can be confirmed right now; arm also while only the
-     * pre-flight check holds it, since its sheet is the checklist that says why.
+     * pre-flight check holds it, since its sheet is the checklist that says why, and so the route's start.
      */
     fun onCommandRequested(command: VehicleCommand) {
         val key = commands.commandKey.value
-        if (key == null || offeredNow(command)?.canBeRequested != true) return
+        if (key == null || !opensNow(command)) return
         val altitude = if (command == VehicleCommand.TAKE_OFF) altitudeRule.defaultMetres else null
-        request.value = Request(command, openedOn = key, altitudeMetres = altitude)
+        val route = if (command == VehicleCommand.START_ROUTE) flight.value else null
+        request.value = Request(command, openedOn = key, altitudeMetres = altitude, route)
     }
 
     /** A new altitude is a new key: a slide under way is dropped and the next one confirms this altitude. */
@@ -171,7 +171,13 @@ class HudCommandsViewModel @Inject constructor(
      * offered, and another slide if [key] is not the open sheet's (its command, link or altitude changed meanwhile).
      */
     fun onCommandConfirmed(key: ConfirmKey) {
-        val confirming = request.value?.takeIf { offeredNow(it.command)?.unavailable == null } ?: return
+        val confirming = request.value?.takeIf {
+            if (it.command == VehicleCommand.START_ROUTE) {
+                starts.canStart(it.flight)
+            } else {
+                offeredNow(it.command)?.unavailable == null
+            }
+        } ?: return
         if (key != confirming.confirmKey()) {
             request.value = confirming.copy(slideAgain = true)
         } else {
@@ -186,8 +192,8 @@ class HudCommandsViewModel @Inject constructor(
      */
     fun onCautionAcknowledged(item: PreflightItem) {
         val key = commands.commandKey.value ?: return
-        val open = request.value?.let { it.command == VehicleCommand.ARM && it.openedOn == key } == true
-        if (!open || offeredNow(VehicleCommand.ARM)?.canBeRequested != true) return
+        val open = request.value?.takeIf { it.openedOn == key }?.command
+        if (open == null || open !in WITH_CHECKLIST || !opensNow(open)) return
         judge.acknowledge(item, key)
     }
 
@@ -201,21 +207,29 @@ class HudCommandsViewModel @Inject constructor(
     }
 
     private fun launchSend(confirming: Request, key: ConfirmKey) {
-        val replaced = sent.value
+        val previous = sent.value
         val sending = Sent(confirming.command, confirming.openedOn)
         sent.value = sending
         refused.value = null
         viewModelScope.launch {
-            val result = send(confirming.command, key)
-            if (confirming.command == VehicleCommand.ARM && result == CommandResult.Accepted) judge.forget()
+            val result = commands.send(key, judge.acknowledgements.value) { late ->
+                sent.update { sending.answeredLate(it, late) }
+            }
+            val started = confirming.command == VehicleCommand.START_ROUTE && result !is CommandResult.NotSent
+            if (started ||
+                (confirming.command == VehicleCommand.ARM && result == CommandResult.Accepted)
+            ) {
+                judge.forget()
+            }
             val outdated = result == CommandResult.NotSent(NotSentReason.KeyChanged)
             val now = commands.commandKey.value
             val otherPending = commands.pending.value != null
+            val replaced = previous?.latest()
             when {
                 // Another slide, but only for the same vehicle: never one it was not confirmed for.
                 outdated && now?.systemId == key.commandKey.systemId -> {
                     sent.compareAndSet(sending, replaced)
-                    request.value = Request(confirming.command, now, key.altitudeMetres, slideAgain = true)
+                    request.value = confirming.copy(openedOn = now, slideAgain = true)
                 }
 
                 // A refusal never hides the command still waiting, nor an emergency the operator has not dismissed.
@@ -229,18 +243,10 @@ class HudCommandsViewModel @Inject constructor(
         }
     }
 
-    private suspend fun send(command: VehicleCommand, key: ConfirmKey): CommandResult = when (command) {
-        VehicleCommand.ARM -> commands.arm(key.commandKey, judge.acknowledgements.value)
-
-        VehicleCommand.TAKE_OFF -> key.altitudeMetres?.let { commands.takeOff(key.commandKey, it) }
-            ?: CommandResult.NotSent(NotSentReason.AltitudeOutOfRange)
-
-        VehicleCommand.RETURN_TO_LAUNCH -> commands.returnToLaunch(key.commandKey)
-
-        VehicleCommand.LAND -> commands.land(key.commandKey)
-
-        // The command bar never offers it and holds no route; the flight screen sends it with its route (#159).
-        VehicleCommand.START_ROUTE -> CommandResult.NotSent(NotSentReason.NoRoute)
+    private fun opensNow(command: VehicleCommand): Boolean = if (command == VehicleCommand.START_ROUTE) {
+        starts.now()?.opensSheet == true
+    } else {
+        offeredNow(command)?.canBeRequested == true
     }
 
     /** Judged on fresh values, never on the state last drawn. */
@@ -258,10 +264,25 @@ class HudCommandsViewModel @Inject constructor(
         val command: VehicleCommand,
         val openedOn: CommandKey,
         val altitudeMetres: Float?,
+        val flight: FlightRoute? = null,
         val slideAgain: Boolean = false,
     ) {
 
-        fun confirmKey() = ConfirmKey(command, openedOn, altitudeMetres)
+        fun confirmKey() = ConfirmKey(command, openedOn, altitudeMetres, flight)
+
+        /** A start's, on the link it was opened on and for the same route, until the vehicle leaves the ground. */
+        fun toStartSheet(judged: Judged, offer: StartOffer?, current: FlightRoute?): CommandSheet? =
+            offer?.takeIf { judged.key == openedOn && flight == current && !it.airborne }?.let {
+                CommandSheet(
+                    command = command,
+                    systemId = openedOn.systemId.value,
+                    altitudeMetres = null,
+                    key = confirmKey().takeIf { _ -> it.hold == null },
+                    unavailable = it.hold?.toUnavailable(),
+                    slideAgain = slideAgain,
+                    checklist = judged.checklist,
+                )
+            }
 
         /** Shown only on the link it was opened on, and while its command is still on the bar. */
         fun toSheet(judged: Judged): CommandSheet? =
@@ -278,11 +299,31 @@ class HudCommandsViewModel @Inject constructor(
             }
     }
 
-    /** One command sent on [sentOn], and its result in words once it ended; a class, so a newer one is never taken for it. */
-    private class Sent(val command: VehicleCommand, val sentOn: CommandKey, val message: CommandMessage? = null) {
+    /**
+     * One command sent on [sentOn], and its result in words once it ended; a class, so a newer one is never taken for
+     * it. Its [exchange] keeps its last state also while a newer command's hides it.
+     */
+    private class Sent(
+        val command: VehicleCommand,
+        val sentOn: CommandKey,
+        val message: CommandMessage? = null,
+        private val exchange: Exchange = Exchange(),
+    ) {
+
+        class Exchange {
+            var last: Sent? = null
+        }
+
+        fun latest(): Sent = exchange.last ?: this
 
         fun ended(result: CommandResult, otherPending: Boolean) =
-            Sent(command, sentOn, messageOf(command, result, otherPending))
+            Sent(command, sentOn, messageOf(command, result, otherPending), exchange).also { exchange.last = it }
+
+        /** Shown over the no answer it corrects, dismissed or not, never over a [current] newer command's (ADR 0008). */
+        fun answeredLate(current: Sent?, result: CommandResult): Sent? {
+            val ended = ended(result, otherPending = false)
+            return if (current == null || current.exchange === exchange) ended else current
+        }
 
         fun mustStay(): Boolean = message == null || message.level == CommandMessage.Level.EMERGENCY
 
@@ -315,9 +356,31 @@ class HudCommandsViewModel @Inject constructor(
     }
 
     private companion object {
+        val WITH_CHECKLIST = setOf(VehicleCommand.ARM, VehicleCommand.START_ROUTE)
         val RECHECK: Duration = 250.milliseconds
 
         /** Survives a configuration change. */
         val STOP_TIMEOUT: Duration = 5.seconds
     }
+}
+
+/** What [key]'s slide confirmed, with the amber items [acknowledged]. */
+private suspend fun CommandRepository.send(
+    key: ConfirmKey,
+    acknowledged: PreflightAcknowledgements,
+    onLateAnswer: (CommandResult) -> Unit,
+): CommandResult = when (key.command) {
+    VehicleCommand.ARM -> arm(key.commandKey, acknowledged)
+
+    VehicleCommand.TAKE_OFF -> key.altitudeMetres?.let { takeOff(key.commandKey, it) }
+        ?: CommandResult.NotSent(NotSentReason.AltitudeOutOfRange)
+
+    VehicleCommand.RETURN_TO_LAUNCH -> returnToLaunch(key.commandKey)
+
+    VehicleCommand.LAND -> land(key.commandKey)
+
+    VehicleCommand.START_ROUTE -> key.flight?.let {
+        startRoute(key.commandKey, it.route, acknowledged, onLateAnswer)
+    }
+        ?: CommandResult.NotSent(NotSentReason.NoRoute)
 }

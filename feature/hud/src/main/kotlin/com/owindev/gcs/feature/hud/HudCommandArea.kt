@@ -57,7 +57,7 @@ internal fun CommandArea(
     actions: CommandActions,
     refusal: CommandFeedback? = null,
     route: RouteNotice? = null,
-    startRefusal: StartRefusal? = null,
+    startOffer: StartOffer? = null,
 ) {
     Column(
         modifier = Modifier
@@ -68,8 +68,8 @@ internal fun CommandArea(
         route?.let { RouteLine(notice = it, onReview = actions.onReviewRoute) }
         refusal?.let { FeedbackLine(feedback = it, onDismiss = actions.onDismissRefusal) }
         feedback?.let { FeedbackLine(feedback = it, onDismiss = actions.onDismissFeedback) }
-        // Those two already say why nothing is sent; with them, RTL and land would lose their room on a small screen.
-        startRefusal?.takeIf { route == null && refusal == null }?.let { StartRefusalLine(refusal = it) }
+        // With those two, RTL and land would lose their room on a small screen.
+        startOffer?.takeIf { route == null && refusal == null }?.let { RouteStartLine(it, actions.onRequest) }
         // The ground command sits apart from RTL and land: arming never leaves a finger where RTL appears next.
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -130,21 +130,37 @@ private fun CommandButton(
     }
 }
 
-/** No caution's colour: not armed is how every flight begins. The route's name goes last, so it is what is cut. */
+/**
+ * No caution's colour: not armed is how every flight begins. The route's name goes last, so it is what is cut. Its
+ * button only opens the sheet, where the checklist and the slide are.
+ */
 @Composable
-private fun StartRefusalLine(refusal: StartRefusal) {
+private fun RouteStartLine(offer: StartOffer, onRequest: (VehicleCommand) -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = ChipShape,
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
-        Text(
-            text = resolved(LocalResources.current, refusal.text()).toString(),
-            modifier = Modifier.padding(horizontal = GcsTheme.spacing.chipPadding, vertical = GcsTheme.spacing.chip),
-            overflow = TextOverflow.Ellipsis,
-            maxLines = 2,
-            style = MaterialTheme.typography.bodyMedium,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = resolved(LocalResources.current, offer.text()).toString(),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = GcsTheme.spacing.chipPadding, vertical = GcsTheme.spacing.chip),
+                overflow = TextOverflow.Ellipsis,
+                maxLines = 2,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            if (offer.opensSheet) {
+                OutlinedButton(
+                    onClick = { onRequest(VehicleCommand.START_ROUTE) },
+                    modifier = Modifier.heightIn(min = GcsTheme.sizes.button),
+                    shape = ChipShape,
+                ) {
+                    Text(text = stringResource(id = VehicleCommand.START_ROUTE.title()).uppercase())
+                }
+            }
+        }
     }
 }
 
@@ -201,6 +217,8 @@ internal fun unavailableText(unavailable: CommandUnavailable, command: VehicleCo
     CommandUnavailable.RouteAlternating -> stringResource(id = R.string.hud_command_route_alternating)
 
     CommandUnavailable.RouteUnknown -> stringResource(id = R.string.hud_command_route_unknown)
+
+    is CommandUnavailable.StartHeld -> resolved(LocalResources.current, unavailable.hold.words()).toString()
 }
 
 @Composable
