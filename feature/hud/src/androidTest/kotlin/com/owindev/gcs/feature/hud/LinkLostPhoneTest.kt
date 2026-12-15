@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -36,6 +37,7 @@ import androidx.compose.ui.test.then
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.owindev.gcs.core.designsystem.R as DesignSystemR
@@ -171,37 +173,63 @@ class LinkLostPhoneTest {
     fun `GIVEN_a_mission_left_incomplete_WHEN_the_link_is_lost_THEN_its_warning_is_whole_and_off_the_vehicle`() {
         show(size = Upright, language = SPANISH, upload = INCOMPLETE)
 
-        val result = wholeAndOffTheVehicle(text(SPANISH, R.string.hud_upload_incomplete_short, SYSTEM), SPANISH)
+        val result = trouble(SPANISH, R.string.hud_upload_incomplete_short)
 
-        result shouldBeEqualTo true
+        result shouldBeEqualTo emptyList()
     }
 
     @Test
     fun `GIVEN_a_mission_left_incomplete_in_English_WHEN_the_link_is_lost_THEN_its_warning_is_whole`() {
         show(size = Upright, language = ENGLISH, upload = INCOMPLETE)
 
-        val result = wholeAndOffTheVehicle(text(ENGLISH, R.string.hud_upload_incomplete_short, SYSTEM), ENGLISH)
+        val result = trouble(ENGLISH, R.string.hud_upload_incomplete_short)
 
-        result shouldBeEqualTo true
+        result shouldBeEqualTo emptyList()
     }
 
     @Test
     fun `GIVEN_an_upload_ending_WHEN_the_link_is_lost_THEN_its_line_is_whole_and_off_the_vehicle`() {
         show(size = Upright, language = SPANISH, upload = ENDING)
 
-        val result = wholeAndOffTheVehicle(text(SPANISH, R.string.hud_upload_stopping, SYSTEM), SPANISH)
+        val result = trouble(SPANISH, R.string.hud_upload_stopping)
 
-        result shouldBeEqualTo true
+        result shouldBeEqualTo emptyList()
     }
 
     @Test
-    fun `GIVEN_a_warning_and_an_upload_ending_WHEN_the_link_is_lost_THEN_both_are_whole`() {
-        show(size = Upright, language = SPANISH, upload = ENDING.copy(incompleteOn = INCOMPLETE.incompleteOn))
+    fun `GIVEN_a_warning_and_an_upload_WHEN_the_link_is_lost_on_a_phone_THEN_nothing_covers_the_vehicle`() {
+        show(size = Upright, language = SPANISH, upload = BOTH)
 
-        val result = listOf(R.string.hud_upload_incomplete_short, R.string.hud_upload_stopping)
-            .map { onScreen(bounds(text(SPANISH, it, SYSTEM), SPANISH)) }
+        val result = trouble(SPANISH, R.string.hud_upload_incomplete_short, R.string.hud_upload_stopping)
 
-        result shouldBeEqualTo listOf(true, true)
+        result shouldBeEqualTo emptyList()
+    }
+
+    @Test
+    fun `GIVEN_a_warning_and_an_upload_in_English_WHEN_the_link_is_lost_THEN_nothing_covers_the_vehicle`() {
+        show(size = Upright, language = ENGLISH, upload = BOTH)
+
+        val result = trouble(ENGLISH, R.string.hud_upload_incomplete_short, R.string.hud_upload_stopping)
+
+        result shouldBeEqualTo emptyList()
+    }
+
+    @Test
+    fun `GIVEN_a_warning_and_an_upload_WHEN_the_link_is_lost_on_a_tablet_THEN_nothing_covers_the_vehicle`() {
+        show(size = Tablet, language = SPANISH, upload = BOTH)
+
+        val result = trouble(SPANISH, R.string.hud_upload_incomplete_short, R.string.hud_upload_stopping)
+
+        result shouldBeEqualTo emptyList()
+    }
+
+    @Test
+    fun `GIVEN_a_warning_and_an_upload_WHEN_the_link_is_lost_on_an_upright_tablet_THEN_the_vehicle_is_clear`() {
+        show(size = TabletUpright, language = SPANISH, upload = BOTH)
+
+        val result = trouble(SPANISH, R.string.hud_upload_incomplete_short, R.string.hud_upload_stopping)
+
+        result shouldBeEqualTo emptyList()
     }
 
     @Test
@@ -301,7 +329,8 @@ class LinkLostPhoneTest {
     private fun VehicleOnMap(insets: PaddingValues) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val top = minOf(insets.calculateTopPadding(), (maxHeight - MAP_CONTROLS - MARKER).coerceAtLeast(0.dp))
-            Box(modifier = Modifier.fillMaxSize().padding(top = top, bottom = MAP_CONTROLS)) {
+            val start = insets.calculateStartPadding(LayoutDirection.Ltr)
+            Box(modifier = Modifier.fillMaxSize().padding(start = start, top = top, bottom = MAP_CONTROLS)) {
                 Box(modifier = Modifier.align(Alignment.Center).size(MARKER).testTag(VEHICLE_TAG))
             }
         }
@@ -336,11 +365,22 @@ class LinkLostPhoneTest {
     private fun otherVehicles(language: Locale) = localised(language).resources
         .getQuantityString(R.plurals.hud_other_vehicles, 1, OTHER_SYSTEM.toString())
 
-    private fun wholeAndOffTheVehicle(line: String, language: Locale): Boolean {
+    /** Each of [lines], the emergency or the last data not whole on screen, and whatever covers the vehicle. */
+    private fun trouble(language: Locale, vararg lines: Int): List<String> {
         val vehicle = compose.onNodeWithTag(VEHICLE_TAG).fetchSemanticsNode().boundsInRoot
-        val shown = bounds(line, language)
-        return onScreen(shown) && !vehicle.overlaps(shown) && onScreen(emergency(language)) &&
-            onScreen(lastData(language))
+        val whole = lines.associate { text(language, it, SYSTEM).let { line -> line to bounds(line, language) } } +
+            mapOf("emergency" to emergency(language), "last data" to lastData(language))
+        // The text or, around it, the banner that announces it.
+        val covering = compose
+            .onAllNodes(
+                HasText or SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion),
+                useUnmergedTree = true,
+            )
+            .fetchSemanticsNodes()
+            .map { it.boundsInRoot }
+            .filter(vehicle::overlaps)
+        return whole.filterValues { !onScreen(it) }.map { "${it.key} cut: $whole" } +
+            covering.map { "$it covers $vehicle: $whole" }
     }
 
     private fun incompleteMission(language: Locale) = localised(language).resources
@@ -401,6 +441,10 @@ class LinkLostPhoneTest {
         val ENGLISH: Locale = Locale.ENGLISH
         val Upright = DpSize(width = 360.dp, height = 564.dp)
         val OnItsSide = DpSize(width = 640.dp, height = 300.dp)
+
+        /** A 1280 × 800 dp tablet less its system bars. */
+        val Tablet = DpSize(width = 1280.dp, height = 752.dp)
+        val TabletUpright = DpSize(width = 800.dp, height = 1232.dp)
         val LOST_FOR = 23.seconds
         const val VEHICLE_TAG = "vehicle"
         val MARKER = 60.dp
@@ -413,6 +457,7 @@ class LinkLostPhoneTest {
         const val SYSTEM = 1
         val INCOMPLETE = UploadNotice(incompleteOn = listOf(SYSTEM))
         val ENDING = UploadNotice(running = RunningUpload(SYSTEM, UploadProgress.Stopping))
+        val BOTH = ENDING.copy(incompleteOn = INCOMPLETE.incompleteOn)
         val WAITING = HudUiState.WaitingForVehicle(port = PORT, datagramCount = 0L, linkUnstable = false)
         val REPLAY = ReplayBanner(recording = "flight.tlog", status = ReplayStatus.PLAYING)
         val VEHICLE = VehicleStatus(systemId = 1, flightMode = FlightMode.Named("Loiter"), armed = false)

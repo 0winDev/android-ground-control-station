@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -14,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.owindev.gcs.core.designsystem.R as DesignSystemR
 import com.owindev.gcs.core.designsystem.theme.GcsTheme
 
@@ -59,9 +61,9 @@ private fun RouteProgressLine(progress: FlightRouteLine.Progress, modifier: Modi
     }
 }
 
-/** A caution with an icon and text, never color alone. */
+/** A caution with an icon and text, never color alone; [slim] where each dp it takes could cover the vehicle. */
 @Composable
-internal fun RouteCaution(text: String, modifier: Modifier = Modifier) {
+internal fun RouteCaution(text: String, modifier: Modifier = Modifier, slim: Boolean = false) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = ChipShape,
@@ -69,11 +71,18 @@ internal fun RouteCaution(text: String, modifier: Modifier = Modifier) {
         contentColor = GcsTheme.colors.onCaution,
     ) {
         Row(
-            modifier = Modifier.padding(all = GcsTheme.spacing.chipPadding),
+            modifier = Modifier.padding(
+                horizontal = GcsTheme.spacing.chipPadding,
+                vertical = if (slim) SlimPadding else GcsTheme.spacing.chipPadding,
+            ),
             horizontalArrangement = Arrangement.spacedBy(GcsTheme.spacing.chip),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(painter = painterResource(id = DesignSystemR.drawable.ic_warning), contentDescription = null)
+            Icon(
+                painter = painterResource(id = DesignSystemR.drawable.ic_warning),
+                contentDescription = null,
+                modifier = Modifier.size(if (slim) SlimIcon else NormalIcon),
+            )
             Text(text = text, style = MaterialTheme.typography.titleMedium)
         }
     }
@@ -92,3 +101,7 @@ internal fun flightRouteText(progress: FlightRouteLine.Progress): String {
         stringResource(id = withTotal, progress.current, progress.total)
     }
 }
+
+private val SlimPadding = 4.dp
+private val SlimIcon = 18.dp
+private val NormalIcon = 24.dp

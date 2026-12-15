@@ -15,19 +15,24 @@ import com.owindev.gcs.core.designsystem.theme.GcsTheme
 import com.owindev.gcs.core.domain.route.upload.UploadProgress
 
 /**
- * The vehicles not to fly in AUTO, first, then the upload (REQ-057). [short] with the link lost: nothing can be
- * uploaded then, and on a phone a second line would cover the vehicle's last position. During a [replay] the warning
- * says it is not the recorded vehicle's.
+ * The vehicles not to fly in AUTO (REQ-057). [short] with the link lost: nothing can be uploaded then, and on a phone a
+ * second line would cover the vehicle's last position. During a [replay] it says it is not the recorded vehicle's.
  */
 @Composable
-internal fun UploadLines(notice: UploadNotice, short: Boolean, replay: Boolean) {
+internal fun IncompleteMissionLine(notice: UploadNotice, short: Boolean, replay: Boolean) {
     if (notice.incompleteOn.isNotEmpty()) {
         val warning = incompleteText(systemIds = notice.incompleteOn, short = short)
         RouteCaution(
             text = if (replay) stringResource(id = R.string.hud_upload_not_replay, warning) else warning,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            slim = short,
         )
     }
+}
+
+/** The running upload, or that the last one did not complete (REQ-057). */
+@Composable
+internal fun UploadStatusLine(notice: UploadNotice) {
     notice.running?.let { UploadChip(text = uploadText(it)) }
     notice.notCompletedOn?.let { UploadChip(text = stringResource(id = R.string.hud_upload_not_completed, it)) }
 }
