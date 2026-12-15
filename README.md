@@ -35,7 +35,7 @@ Each phase ends with a git tag, a GitHub Release and an update of this table.
 | v0.2 Telemetry | Position, attitude, battery, speeds in a HUD with data age, MGRS, prioritized alerts, night and day themes | Values match QGroundControl, MGRS matches a reference converter, low battery triggers the right alert | ✅ |
 | v0.3 Map and recording | Vehicle, heading, trail and home on MapLibre; flight recording (.tlog) and replay | The drone moves on the map during a simulated flight and the flight can be replayed without the simulator | ✅ |
 | v0.4 Commands and pre-flight | Arm, takeoff, RTL, land with ACK, timeout, retries and confirmation; pre-flight check that blocks arming | An unanswered command is retried and ends in a clear error; arming is impossible with a red check | ✅ |
-| v0.5 Automatic routes | Waypoint editor, Room, validation, mission upload protocol | A route is created, uploaded and flown; a route outside the geofence is rejected before sending | ⏳ |
+| v0.5 Automatic routes | Waypoint editor, Room, validation, mission upload protocol | A route is created, uploaded and flown; a route outside the geofence is rejected before sending | ✅ |
 | v0.6 Link security | MAVLink 2 message signing, key in Android Keystore, MASVS checklist | An unsigned or replayed packet is discarded and logged | ⏳ |
 | v0.7 Interoperability | Vehicle position as Cursor on Target, visible in ATAK-CIV | The simulated drone appears in ATAK moving in real time | ⏳ |
 | v1.0 Robustness and release | Offline mode, offline maps, reconnection, full traceability, APK release | Cutting the simulator's network triggers the failsafe, the app shows it and recovers on its own | ⏳ |
