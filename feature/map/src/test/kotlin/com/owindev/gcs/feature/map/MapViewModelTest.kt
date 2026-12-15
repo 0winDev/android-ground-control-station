@@ -6,6 +6,7 @@ import com.owindev.gcs.core.domain.link.DataOrigin
 import com.owindev.gcs.core.domain.replay.ReplayRepository
 import com.owindev.gcs.core.domain.replay.ReplayState
 import com.owindev.gcs.core.domain.route.FlightRoute
+import com.owindev.gcs.core.domain.route.FlightRouteJudge
 import com.owindev.gcs.core.domain.route.FlightRouteSource
 import com.owindev.gcs.core.domain.route.Route
 import com.owindev.gcs.core.domain.route.RouteItem
@@ -99,9 +100,7 @@ class MapViewModelTest {
                 replayRepository,
                 missionReads,
                 commands,
-                RouteProgressRule(),
-                MissionComparator(),
-                LinkLossRule(),
+                FlightRouteJudge(MissionComparator(), RouteProgressRule(), LinkLossRule()),
             ),
         )
     }

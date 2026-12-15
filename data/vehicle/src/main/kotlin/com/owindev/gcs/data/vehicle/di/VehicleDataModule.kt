@@ -20,6 +20,7 @@ import com.owindev.gcs.core.domain.recording.RecordingRepository
 import com.owindev.gcs.core.domain.recording.RecordingRule
 import com.owindev.gcs.core.domain.replay.ReplayRepository
 import com.owindev.gcs.core.domain.replay.ReplayRule
+import com.owindev.gcs.core.domain.route.FlightRouteJudge
 import com.owindev.gcs.core.domain.route.RouteProgressRule
 import com.owindev.gcs.core.domain.route.RouteValidator
 import com.owindev.gcs.core.domain.route.readback.MissionComparator
@@ -190,6 +191,13 @@ abstract class VehicleDataModule {
 
         @Provides
         fun provideRouteProgressRule(): RouteProgressRule = RouteProgressRule()
+
+        @Provides
+        fun provideFlightRouteJudge(
+            comparator: MissionComparator,
+            rule: RouteProgressRule,
+            linkLoss: LinkLossRule,
+        ): FlightRouteJudge = FlightRouteJudge(comparator, rule, linkLoss)
 
         @Provides
         internal fun provideMissionReadRunner(): MissionReadRunner = MissionReadRunner(TimeSource.Monotonic)
