@@ -93,7 +93,7 @@ private fun lostAge(vehicle: Vehicle, positionAge: Duration, staleness: Stalenes
 private fun wholeSeconds(age: Duration): Duration = age.inWholeSeconds.seconds
 
 /** The HUD's rounding: whole seconds passed plus one, so a position never reads "0 s ago" while it is greyed. */
-private fun shownAge(age: Duration): Duration = (age.inWholeSeconds + 1).seconds
+internal fun shownAge(age: Duration): Duration = (age.inWholeSeconds + 1).seconds
 
 /** Ages are shown in whole seconds, so they only need judging again once per second. */
 private val AGE_UNIT = 1.seconds

@@ -221,7 +221,9 @@ class SitlCommandReceiver : BroadcastReceiver() {
         Log.i(TAG, "Following the route's progress for $PROGRESS_WAIT")
         withTimeoutOrNull(PROGRESS_WAIT) {
             combine(vehicles.vehicles, vehicles.activeSystemId, telemetry.activeTelemetry) { known, active, telemetry ->
+                // Whole seconds, so a stale progress is one line a second, not one per message.
                 rule.progressOf(active?.let(known::get), telemetry)
+                    ?.let { it.copy(staleFor = it.staleFor?.inWholeSeconds?.seconds) }
             }.distinctUntilChanged().collect { Log.i(TAG, "Progress: $it") }
         }
         Log.i(TAG, "Stopped following the route's progress")

@@ -2,11 +2,7 @@ package com.owindev.gcs.feature.map
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.owindev.gcs.core.domain.link.DataOrigin
-import com.owindev.gcs.core.domain.replay.ReplayRepository
-import com.owindev.gcs.core.domain.route.FlightRouteSource
 import com.owindev.gcs.core.domain.route.Route
-import com.owindev.gcs.core.domain.route.RouteItem
 import com.owindev.gcs.core.domain.telemetry.StalenessRule
 import com.owindev.gcs.core.domain.telemetry.TelemetryRepository
 import com.owindev.gcs.core.domain.time.atLeastRecheck
@@ -15,6 +11,7 @@ import com.owindev.gcs.core.domain.vehicle.VehicleRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -35,7 +32,8 @@ import kotlinx.coroutines.flow.stateIn
  * the position's age when it has one. The state is built again when something arrives, when a value goes stale, at
  * the link timeout and on every whole second of a shown age, so a position never stays live past its edge.
  *
- * The editor's route is drawn with it (REQ-060), except during a replay.
+ * The editor's route is drawn with it (REQ-060), except during a replay, and marked with its progress while the
+ * vehicle holds it.
  *
  * The camera follows the vehicle until the operator moves the map ([onMapPanned]) and again after [onRecenter].
  * Nothing remembered is ever shown: with nobody observing for [STOP_TIMEOUT], the state goes back to empty.
@@ -47,8 +45,7 @@ class MapViewModel @Inject constructor(
     telemetryRepository: TelemetryRepository,
     private val linkLossRule: LinkLossRule,
     private val staleness: StalenessRule,
-    flightRoute: FlightRouteSource,
-    replay: ReplayRepository,
+    private val routeSources: MapRouteSources,
 ) : ViewModel() {
 
     private val following = MutableStateFlow(true)
@@ -70,14 +67,31 @@ class MapViewModel @Inject constructor(
     }
         .flatMapLatest { it }
 
-    private val drawnRoute: Flow<Route?> = combine(flightRoute.flightRoute, replay.state) { planned, replayed ->
-        planned.route.takeIf { route ->
-            replayed.origin == DataOrigin.LIVE && route.items.any { it is RouteItem.Waypoint }
+    /**
+     * The route with its marks, from one flow so neither is paired with another's; judged again while shown, since it
+     * grows stale with nothing arriving.
+     */
+    private val marked: Flow<Pair<Route?, MapProgress?>> = combine(
+        routeSources.drawnRoute,
+        vehicleRepository.vehicles,
+        telemetryRepository.activeTelemetry,
+        routeSources.reads.read,
+        routeSources.commands.commandKey,
+    ) { route, vehicles, telemetry, read, key ->
+        flow {
+            while (true) {
+                val vehicle = key?.let { vehicles[it.systemId] }
+                val shown = routeSources.progressOf(route, vehicle, telemetry, read, key)
+                emit(route to shown)
+                if (shown == null) awaitCancellation()
+                delay(RECHECK)
+            }
         }
     }
+        .flatMapLatest { it }
 
-    val state: StateFlow<MapUiState> = combine(judged, following, drawnRoute) { state, following, route ->
-        state.copy(following = following, route = route)
+    val state: StateFlow<MapUiState> = combine(judged, following, marked) { state, following, (route, progress) ->
+        state.copy(following = following, route = route, progress = progress)
     }
         .stateIn(
             scope = viewModelScope,
@@ -97,5 +111,6 @@ class MapViewModel @Inject constructor(
     private companion object {
         /** Survives a configuration change without closing the link, as the HUD's. */
         val STOP_TIMEOUT = 5.seconds
+        val RECHECK = 250.milliseconds
     }
 }

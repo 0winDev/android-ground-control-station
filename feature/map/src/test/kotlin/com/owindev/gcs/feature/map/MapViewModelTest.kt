@@ -9,10 +9,18 @@ import com.owindev.gcs.core.domain.route.FlightRoute
 import com.owindev.gcs.core.domain.route.FlightRouteSource
 import com.owindev.gcs.core.domain.route.Route
 import com.owindev.gcs.core.domain.route.RouteItem
+import com.owindev.gcs.core.domain.route.RouteProgressRule
+import com.owindev.gcs.core.domain.route.readback.MissionComparator
+import com.owindev.gcs.core.domain.route.readback.MissionRead
+import com.owindev.gcs.core.domain.route.readback.MissionReadRepository
+import com.owindev.gcs.core.domain.route.readback.UnknownReason
+import com.owindev.gcs.core.domain.route.readback.VehicleItem
+import com.owindev.gcs.core.domain.route.readback.VehicleMission
 import com.owindev.gcs.core.domain.telemetry.GlobalPosition
 import com.owindev.gcs.core.domain.telemetry.GpsFixType
 import com.owindev.gcs.core.domain.telemetry.GpsStatus
 import com.owindev.gcs.core.domain.telemetry.Home
+import com.owindev.gcs.core.domain.telemetry.MissionCurrentItem
 import com.owindev.gcs.core.domain.telemetry.StalenessRule
 import com.owindev.gcs.core.domain.telemetry.Telemetry
 import com.owindev.gcs.core.domain.telemetry.TelemetryRepository
@@ -27,6 +35,8 @@ import com.owindev.gcs.core.domain.vehicle.VehicleLink
 import com.owindev.gcs.core.domain.vehicle.VehicleRepository
 import com.owindev.gcs.core.domain.vehicle.VehicleState
 import com.owindev.gcs.core.domain.vehicle.VehicleType
+import com.owindev.gcs.core.domain.vehicle.command.CommandKey
+import com.owindev.gcs.core.domain.vehicle.command.CommandRepository
 import com.owindev.gcs.core.testing.MainDispatcherExtension
 import io.mockk.every
 import io.mockk.mockk
@@ -62,6 +72,10 @@ class MapViewModelTest {
     private val flightRouteSource: FlightRouteSource = mockk()
     private val replayState = MutableStateFlow<ReplayState>(ReplayState.Off)
     private val replayRepository: ReplayRepository = mockk()
+    private val missionRead = MutableStateFlow<MissionRead>(MissionRead.Unknown(UnknownReason.NotRead))
+    private val missionReads: MissionReadRepository = mockk()
+    private val commandKey = MutableStateFlow<CommandKey?>(KEY)
+    private val commands: CommandRepository = mockk()
 
     private lateinit var viewModel: MapViewModel
 
@@ -73,13 +87,22 @@ class MapViewModelTest {
         every { telemetryRepository.activeTrail } returns activeTrail
         every { flightRouteSource.flightRoute } returns flightRoute
         every { replayRepository.state } returns replayState
+        every { missionReads.read } returns missionRead
+        every { commands.commandKey } returns commandKey
         viewModel = MapViewModel(
             vehicleRepository,
             telemetryRepository,
             LinkLossRule(),
             StalenessRule(),
-            flightRouteSource,
-            replayRepository,
+            MapRouteSources(
+                flightRouteSource,
+                replayRepository,
+                missionReads,
+                commands,
+                RouteProgressRule(),
+                MissionComparator(),
+                LinkLossRule(),
+            ),
         )
     }
 
@@ -351,6 +374,148 @@ class MapViewModelTest {
         }
     }
 
+    @Tag("REQ-060")
+    @Test
+    fun `GIVEN the vehicle holds the route WHEN it flies item 2 THEN that item is marked`() = runTest {
+        turbineScope {
+            fly(mission(PLANNED), item = 2)
+
+            val result = viewModel.state.testIn(backgroundScope)
+
+            result.expectMostRecentItem().progress shouldBeEqualTo MapProgress(current = 2)
+        }
+    }
+
+    @Tag("REQ-060")
+    @Test
+    fun `GIVEN the vehicle holds another mission WHEN it flies it THEN nothing is marked`() = runTest {
+        turbineScope {
+            fly(mission(NO_WAYPOINTS), item = 2)
+
+            val result = viewModel.state.testIn(backgroundScope)
+
+            result.expectMostRecentItem().progress shouldBeEqualTo null
+        }
+    }
+
+    @Tag("REQ-060")
+    @Test
+    fun `GIVEN a matching read of another connection WHEN the vehicle flies THEN nothing is marked`() = runTest {
+        turbineScope {
+            fly(mission(PLANNED), item = 2)
+            commandKey.value = CommandKey(SYSTEM_1, connection = 2)
+
+            val result = viewModel.state.testIn(backgroundScope)
+
+            result.expectMostRecentItem().progress shouldBeEqualTo null
+        }
+    }
+
+    @Tag("REQ-026")
+    @Tag("REQ-060")
+    @Test
+    fun `GIVEN a marked item WHEN MISSION_CURRENT stops THEN it stays marked, stale with its age`() = runTest {
+        turbineScope {
+            fly(mission(PLANNED), item = 2)
+            val observer = viewModel.state.testIn(backgroundScope)
+
+            val result = listOf(2_100.milliseconds, ONE_SECOND).map { wait ->
+                delay(wait)
+                vehicles.value = mapOf(SYSTEM_1 to vehicle(VehicleLink.CONNECTED, heardAgo = Duration.ZERO))
+                // Off the recheck's edge, where the last one and the read are due together.
+                delay(PAST_RECHECK)
+                observer.expectMostRecentItem().progress
+            }
+
+            result shouldBeEqualTo listOf(MapProgress(2, 3.seconds), MapProgress(2, 5.seconds))
+        }
+    }
+
+    @Tag("REQ-060")
+    @Test
+    fun `GIVEN a marked item WHEN the link is lost THEN nothing is marked`() = runTest {
+        turbineScope {
+            fly(mission(PLANNED), item = 2)
+            val observer = viewModel.state.testIn(backgroundScope)
+
+            delay(PAST_TIMEOUT)
+            val result = observer.expectMostRecentItem()
+
+            result.progress shouldBeEqualTo null
+        }
+    }
+
+    @Tag("REQ-037")
+    @Tag("REQ-060")
+    @Test
+    fun `GIVEN MISSION_CURRENT of another session than the vehicle WHEN observing THEN nothing is marked`() = runTest {
+        turbineScope {
+            fly(mission(PLANNED), item = 2)
+            activeTelemetry.value = activeTelemetry.value?.copy(origin = DataOrigin.REPLAY)
+
+            val result = viewModel.state.testIn(backgroundScope)
+
+            result.expectMostRecentItem().progress shouldBeEqualTo null
+        }
+    }
+
+    @Tag("REQ-060")
+    @Test
+    fun `GIVEN the vehicle counts other items than the route WHEN it flies THEN nothing is marked`() = runTest {
+        turbineScope {
+            fly(mission(PLANNED), item = 2, total = PLANNED.items.size + 1)
+
+            val result = viewModel.state.testIn(backgroundScope)
+
+            result.expectMostRecentItem().progress shouldBeEqualTo null
+        }
+    }
+
+    @Tag("REQ-060")
+    @Test
+    fun `GIVEN a MISSION_CURRENT from before the read WHEN observing the map THEN nothing is marked`() = runTest {
+        turbineScope {
+            fly(mission(PLANNED), item = 2)
+            delay(ONE_SECOND)
+            connect()
+            missionRead.value = mission(PLANNED)
+
+            val result = viewModel.state.testIn(backgroundScope)
+
+            result.expectMostRecentItem().progress shouldBeEqualTo null
+        }
+    }
+
+    @Tag("REQ-060")
+    @Test
+    fun `GIVEN a vehicle that sends no total WHEN it flies the route it holds THEN that item is marked`() = runTest {
+        turbineScope {
+            fly(mission(PLANNED), item = 2, total = null)
+
+            val result = viewModel.state.testIn(backgroundScope)
+
+            result.expectMostRecentItem().progress shouldBeEqualTo MapProgress(current = 2)
+        }
+    }
+
+    private fun TestScope.fly(read: MissionRead, item: Int, total: Int? = PLANNED.items.size) {
+        connect()
+        flightRoute.value = FlightRoute(PLANNED, name = null)
+        missionRead.value = read
+        activeTelemetry.value = verified(CANBERRA).copy(
+            missionCurrent = Timed(
+                MissionCurrentItem(item, total, active = true),
+                testScheduler.timeSource.markNow(),
+            ),
+        )
+    }
+
+    private fun TestScope.mission(route: Route) = MissionRead.Read(
+        KEY,
+        VehicleMission.Items(route.items.map { VehicleItem.Known(it) }),
+        testScheduler.timeSource.markNow(),
+    )
+
     private fun TestScope.connect() {
         activeSystemId.value = SYSTEM_1
         vehicles.value = mapOf(SYSTEM_1 to vehicle(VehicleLink.CONNECTED, heardAgo = Duration.ZERO))
@@ -388,6 +553,8 @@ class MapViewModelTest {
 }
 
 private val SYSTEM_1 = SystemId(1)
+private val PAST_RECHECK = 600.milliseconds
+private val KEY = CommandKey(SYSTEM_1, connection = 1)
 private val NO_WAYPOINTS = Route(items = listOf(RouteItem.TakeOff(10.0), RouteItem.ReturnToLaunch))
 private val PLANNED = Route(
     items = listOf(
