@@ -336,4 +336,13 @@
     <string name="hud_message_age">hace %1$s</string>
     <string name="hud_message_unknown_level">%1$s · severidad %2$d</string>
     <string name="hud_message_incomplete">%1$s (incompleto)</string>
+
+    <!-- Ruta frente a la misión del vehículo (REQ-058, REQ-060) -->
+    <string name="hud_route_not_read">Aún no se ha leído la misión del vehículo: esta ruta no puede arrancar.</string>
+    <string name="hud_route_not_read_failed">No se pudo leer la misión del vehículo: esta ruta no puede arrancar.</string>
+    <string name="hud_route_differs">La misión del vehículo difiere de la ruta: esta ruta no puede arrancar. Súbela de nuevo.</string>
+    <string name="hud_route_item_of">Ruta: ítem %1$d de %2$d</string>
+    <string name="hud_route_item">Ruta: ítem %1$d</string>
+    <string name="hud_route_replay_item_of">Reproducción: ítem %1$d de %2$d</string>
+    <string name="hud_route_replay_item">Reproducción: ítem %1$d</string>
 </resources>

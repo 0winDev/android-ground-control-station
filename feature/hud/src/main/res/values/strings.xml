@@ -341,4 +341,13 @@
     <string name="hud_message_age">%1$s ago</string>
     <string name="hud_message_unknown_level">%1$s · severity %2$d</string>
     <string name="hud_message_incomplete">%1$s (incomplete)</string>
+
+    <!-- Route against the vehicle's mission (REQ-058, REQ-060) -->
+    <string name="hud_route_not_read">The vehicle\'s mission is not read yet: this route cannot start.</string>
+    <string name="hud_route_not_read_failed">The vehicle\'s mission could not be read: this route cannot start.</string>
+    <string name="hud_route_differs">The vehicle\'s mission differs from the route: this route cannot start. Upload it again.</string>
+    <string name="hud_route_item_of">Route: item %1$d of %2$d</string>
+    <string name="hud_route_item">Route: item %1$d</string>
+    <string name="hud_route_replay_item_of">Replay: item %1$d of %2$d</string>
+    <string name="hud_route_replay_item">Replay: item %1$d</string>
 </resources>

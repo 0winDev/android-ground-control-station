@@ -55,10 +55,12 @@ fun HudScreen(
     backgroundViewModel: BackgroundWarningsViewModel = hiltViewModel(),
     commandsViewModel: HudCommandsViewModel = hiltViewModel(),
     routeViewModel: HudRouteViewModel = hiltViewModel(),
+    flightRouteViewModel: HudFlightRouteViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val commands by commandsViewModel.state.collectAsStateWithLifecycle()
     val route by routeViewModel.state.collectAsStateWithLifecycle()
+    val flightRoute by flightRouteViewModel.state.collectAsStateWithLifecycle()
     val replay by replayViewModel.banner.collectAsStateWithLifecycle()
     val backgroundWarnings by backgroundViewModel.warnings.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -89,6 +91,7 @@ fun HudScreen(
         ),
         commands = commands,
         route = route,
+        flightRoute = flightRoute,
         commandActions = CommandActions(
             onRequest = commandsViewModel::onCommandRequested,
             onAltitudeChanged = commandsViewModel::onTakeOffAltitudeChanged,
@@ -124,6 +127,7 @@ internal fun HudContent(
     background: BackgroundWarnings = BackgroundWarnings(),
     commands: CommandsUiState = CommandsUiState(),
     route: RouteUiState = RouteUiState(),
+    flightRoute: FlightRouteLine? = null,
     commandActions: CommandActions = CommandActions(),
 ) {
     // Only for a vehicle heard live: never during a replay or while the link is lost, which outranks them (REQ-017).
@@ -183,6 +187,7 @@ internal fun HudContent(
                             state = state,
                             onAcknowledgeAlert = onAcknowledgeAlert,
                             background = background,
+                            flightRoute = flightRoute,
                             messages = sideMessages,
                         )
                     },
@@ -237,6 +242,7 @@ private fun SideColumn(
     state: HudUiState,
     onAcknowledgeAlert: (occurrence: Long) -> Unit,
     background: BackgroundWarnings,
+    flightRoute: FlightRouteLine?,
     messages: SideMessages,
 ) {
     when (state) {
@@ -244,6 +250,7 @@ private fun SideColumn(
             // The vehicle's own alerts first: the banners below are about this device and the link.
             AlertBannerContent(banner = state.alert, onAcknowledge = onAcknowledgeAlert)
             UplinkBanner(doubt = state.uplink)
+            FlightRouteLines(line = flightRoute)
             UnstableLinkBanner(linkUnstable = state.linkUnstable)
             OtherVehiclesBanner(systemIds = state.otherVehicles)
             // Below the link's cautions: battery optimisation is every app's default and must not push them away.
