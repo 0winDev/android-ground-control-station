@@ -330,6 +330,7 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - A reader of a growing .tlog can stop at a partial record, then match an old one: filter by its own start (#152).
 - QGroundControl 5.0.8 moves positions by 1e-7° when it uploads a downloaded mission, and its TCP link stays down after a reboot (#153).
 - QGroundControl 5.0.8's change to AUTO on the ground took off where pymavlink's bare mode change did not: test a claim with pymavlink (#155).
+- ArduCopter stays in AUTO after a route and refuses to arm there (`Auto mode not armable`): set STABILIZE before a second flight (#159).
 
 **Emulator, Windows and tooling**
 - `adb emu redir` rules die with the emulator and stale ones keep feeding it: run `adb emu redir list` first (#13, #14).
