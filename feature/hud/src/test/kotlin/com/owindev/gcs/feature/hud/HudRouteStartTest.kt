@@ -117,19 +117,19 @@ class HudRouteStartTest {
 
                 val result = viewModel.state.testIn(backgroundScope)
 
-                result.expectMostRecentItem().startRefusal shouldBeEqualTo
-                    StartRefusal(NAME, systemId = 1, StartHold.NotSent(NotSentReason.NotArmed, otherPending = false))
+                result.expectMostRecentItem().startOffer shouldBeEqualTo
+                    StartOffer(NAME, systemId = 1, StartHold.NotSent(NotSentReason.NotArmed, otherPending = false))
             }
         }
 
     @Test
-    fun `GIVEN a start nothing refuses WHEN observing THEN says nothing and sends nothing`() = runTest {
+    fun `GIVEN a start nothing refuses WHEN observing THEN it is offered and nothing is sent`() = runTest {
         turbineScope {
             val result = viewModel.state.testIn(backgroundScope)
 
-            result.expectMostRecentItem().startRefusal shouldBeEqualTo null
+            result.expectMostRecentItem().startOffer shouldBeEqualTo StartOffer(NAME, systemId = 1, hold = null)
             coVerifyNever {
-                commandRepository.startRoute(any(), any(), any())
+                commandRepository.startRoute(any(), any(), any(), any())
             }
         }
     }
@@ -143,7 +143,7 @@ class HudRouteStartTest {
             mainDispatcher.testDispatcher.scheduler.advanceTimeBy(RECHECKED)
             val result = states.expectMostRecentItem()
 
-            result.startRefusal?.hold shouldBeEqualTo
+            result.startOffer?.hold shouldBeEqualTo
                 StartHold.NotSent(NotSentReason.MissionCurrentStale, otherPending = false)
         }
     }
@@ -156,7 +156,7 @@ class HudRouteStartTest {
 
             val result = viewModel.state.testIn(backgroundScope)
 
-            result.expectMostRecentItem().startRefusal?.hold shouldBeEqualTo
+            result.expectMostRecentItem().startOffer?.hold shouldBeEqualTo
                 StartHold.NotSent(NotSentReason.Busy, otherPending = true)
         }
     }
@@ -171,7 +171,7 @@ class HudRouteStartTest {
 
                 val result = viewModel.state.testIn(backgroundScope)
 
-                result.expectMostRecentItem().startRefusal?.hold shouldBeEqualTo StartHold.IncompleteMission
+                result.expectMostRecentItem().startOffer?.hold shouldBeEqualTo StartHold.IncompleteMission
             }
         }
 
@@ -183,7 +183,7 @@ class HudRouteStartTest {
 
             val result = viewModel.state.testIn(backgroundScope)
 
-            result.expectMostRecentItem().startRefusal shouldBeEqualTo null
+            result.expectMostRecentItem().startOffer?.hold shouldBeEqualTo null
         }
     }
 
@@ -194,8 +194,8 @@ class HudRouteStartTest {
 
             val result = viewModel.state.testIn(backgroundScope)
 
-            result.expectMostRecentItem().startRefusal shouldBeEqualTo
-                StartRefusal(name = null, systemId = 1, StartHold.Unnamed)
+            result.expectMostRecentItem().startOffer shouldBeEqualTo
+                StartOffer(name = null, systemId = 1, StartHold.Unnamed)
         }
     }
 
@@ -206,7 +206,7 @@ class HudRouteStartTest {
 
             val result = viewModel.state.testIn(backgroundScope)
 
-            result.expectMostRecentItem().startRefusal shouldBeEqualTo null
+            result.expectMostRecentItem().startOffer shouldBeEqualTo null
         }
     }
 
@@ -231,7 +231,7 @@ class HudRouteStartTest {
 
                 val result = landed.map { state ->
                     activeTelemetry.value = Telemetry(DataOrigin.LIVE, landed = state?.let { Timed(it, markNow()) })
-                    viewModel().state.testIn(backgroundScope).expectMostRecentItem().startRefusal?.airborne
+                    viewModel().state.testIn(backgroundScope).expectMostRecentItem().startOffer?.airborne
                 }
 
                 result shouldBeEqualTo listOf(true, false, false, false)
@@ -240,7 +240,7 @@ class HudRouteStartTest {
 
     @Test
     fun `GIVEN the route flown in the air WHEN its fresh progress shows THEN any refusal gives way`() {
-        val refusals = listOf(refusedFor(NotSentReason.NotLanded), StartRefusal(null, systemId = 1, StartHold.Unnamed))
+        val refusals = listOf(refusedFor(NotSentReason.NotLanded), StartOffer(null, systemId = 1, StartHold.Unnamed))
 
         val result = refusals.map { it.copy(airborne = true).unlessFlying(PROGRESS) }
 
@@ -292,8 +292,9 @@ class HudRouteStartTest {
         val refusals = listOf(
             refusedFor(NotSentReason.NotArmed),
             refusedFor(NotSentReason.MissionReadMissing),
-            StartRefusal(NAME, systemId = 1, StartHold.IncompleteMission),
-            StartRefusal(name = null, systemId = 1, StartHold.Unnamed),
+            StartOffer(NAME, systemId = 1, StartHold.IncompleteMission),
+            StartOffer(name = null, systemId = 1, StartHold.Unnamed),
+            StartOffer(NAME, systemId = 1, hold = null),
         )
 
         val result = refusals.map { it.text() }
@@ -303,6 +304,7 @@ class HudRouteStartTest {
             TextArg(R.string.hud_start_refused, listOf(1, TextArg(R.string.hud_start_mission_not_read), NAME)),
             TextArg(R.string.hud_start_refused, listOf(1, TextArg(R.string.hud_start_incomplete_mission), NAME)),
             TextArg(R.string.hud_start_refused_unnamed, listOf(1, TextArg(R.string.hud_start_unnamed))),
+            TextArg(R.string.hud_start_ready, listOf(1, NAME)),
         )
     }
 
@@ -324,7 +326,7 @@ class HudRouteStartTest {
     private fun markNow() = mainDispatcher.testDispatcher.scheduler.timeSource.markNow()
 
     private fun refusedFor(reason: NotSentReason) =
-        StartRefusal(NAME, systemId = 1, StartHold.NotSent(reason, otherPending = false))
+        StartOffer(NAME, systemId = 1, StartHold.NotSent(reason, otherPending = false))
 
     private fun vehicle(armed: Boolean) = Vehicle(
         state = VehicleState(SYSTEM, VehicleType.COPTER, FlightMode.Named("Loiter"), armed),

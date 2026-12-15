@@ -5,6 +5,7 @@ import androidx.compose.runtime.Immutable
 import com.owindev.gcs.core.domain.preflight.PreflightAcknowledgements
 import com.owindev.gcs.core.domain.preflight.PreflightCheck
 import com.owindev.gcs.core.domain.preflight.PreflightItem
+import com.owindev.gcs.core.domain.route.FlightRoute
 import com.owindev.gcs.core.domain.telemetry.GroundPositionRule
 import com.owindev.gcs.core.domain.telemetry.LandedRule
 import com.owindev.gcs.core.domain.telemetry.Telemetry
@@ -61,18 +62,26 @@ sealed interface CommandUnavailable {
 
     /** No route is known yet on the current key, as for a moment after it moves (REQ-051). */
     data object RouteUnknown : CommandUnavailable
+
+    /** A route's start, by anything but the pre-flight check (REQ-060). */
+    data class StartHeld(val hold: StartHold) : CommandUnavailable
 }
 
 /**
  * The slide's key: the [command] it confirms, what the command service compares ([commandKey]) and the take off
- * altitude chosen, so changing the altitude during a slide drops it and the altitude sent is the one it confirmed.
+ * altitude or the route to start, so a change of any during a slide drops it and what is sent is what it confirmed.
  */
-data class ConfirmKey(val command: VehicleCommand, val commandKey: CommandKey, val altitudeMetres: Float?)
+data class ConfirmKey(
+    val command: VehicleCommand,
+    val commandKey: CommandKey,
+    val altitudeMetres: Float?,
+    val flight: FlightRoute? = null,
+)
 
 /**
  * The confirmation of [command] for [systemId] (REQ-050), only while the link it was opened on lasts. [key] is `null`
  * and [unavailable] set while it cannot be confirmed; [slideAgain] after a slide the command service found outdated.
- * Arm's carries the pre-flight [checklist] (REQ-048).
+ * Arm's and a route's start's carry the pre-flight [checklist] (REQ-048).
  */
 data class CommandSheet(
     val command: VehicleCommand,
@@ -122,15 +131,15 @@ data class TextArg(@param:StringRes val text: Int, val args: List<Any> = emptyLi
 
 /**
  * What the flight screen shows of the commands; empty during a replay, with no vehicle or while it is lost. [refusal]
- * is a command refused before it left while [feedback] still held one the operator must see; [startRefusal] is why the
- * route cannot start now.
+ * is a command refused before it left while [feedback] still held one the operator must see; [startOffer] is the
+ * route's start, or why it is held.
  */
 data class CommandsUiState(
     val bar: CommandBar? = null,
     val sheet: CommandSheet? = null,
     val feedback: CommandFeedback? = null,
     val refusal: CommandFeedback? = null,
-    val startRefusal: StartRefusal? = null,
+    val startOffer: StartOffer? = null,
 )
 
 /**
@@ -233,6 +242,12 @@ internal fun messageOf(command: VehicleCommand, result: CommandResult, otherPend
             CommandMessage.Level.EMERGENCY,
         )
 
+        CommandResult.AcceptedNotArmed ->
+            CommandMessage(R.string.hud_command_accepted_not_armed, listOf(name), CommandMessage.Level.EMERGENCY)
+
+        CommandResult.AcceptedLate ->
+            CommandMessage(R.string.hud_command_accepted_late, listOf(name), CommandMessage.Level.EMERGENCY)
+
         CommandResult.Superseded ->
             CommandMessage(R.string.hud_command_superseded, listOf(name), CommandMessage.Level.ADVISORY)
 
@@ -263,6 +278,9 @@ private fun noAnswer(command: VehicleCommand, result: CommandResult.NoAnswer, na
             CommandMessage.Level.EMERGENCY,
             quantity = result.attempts,
         )
+
+        command == VehicleCommand.START_ROUTE ->
+            CommandMessage(R.string.hud_command_start_no_answer, listOf(name), CommandMessage.Level.EMERGENCY)
 
         else -> CommandMessage(R.string.hud_command_no_answer_not_resent, listOf(name), CommandMessage.Level.EMERGENCY)
     }

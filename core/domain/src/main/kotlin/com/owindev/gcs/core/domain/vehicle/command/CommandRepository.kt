@@ -20,7 +20,7 @@ interface CommandRepository {
 
     /**
      * Sent once, never re-sent, and only while no pre-flight item is red and every amber one is in [acknowledged]
-     * (REQ-048), checked again right before it leaves.
+     * (REQ-048), checked again right before it leaves. Once accepted, the vehicle's mission is read for [startRoute].
      */
     suspend fun arm(key: CommandKey, acknowledged: PreflightAcknowledgements): CommandResult
 
@@ -41,14 +41,21 @@ interface CommandRepository {
      * Starts the vehicle's mission with `MAV_CMD_MISSION_START`, sent once and never re-sent (REQ-060, ADR 0008), only
      * while the vehicle is armed on the ground, the pre-flight verdict with [acknowledged] is Clear, a read of its
      * mission started at most 10 s before on [key] matches [route], [route] is valid against its fresh home and it
-     * would start at item 1: all checked under the sender's lock right before it leaves. It reads the mission again
-     * first; RTL or land meanwhile supersede it.
+     * would start at item 1: all checked under the sender's lock right before it leaves. It first waits for a read
+     * running, or reads again when the last one is older; RTL or land meanwhile supersede it. It is accepted only once
+     * a HEARTBEAT after the vehicle's answer shows it armed. After no answer, [onLateAnswer] gets the late one, if any.
      */
-    suspend fun startRoute(key: CommandKey, route: Route, acknowledged: PreflightAcknowledgements): CommandResult
+    suspend fun startRoute(
+        key: CommandKey,
+        route: Route,
+        acknowledged: PreflightAcknowledgements,
+        onLateAnswer: (CommandResult) -> Unit = {},
+    ): CommandResult
 
     /**
      * Why [startRoute] would send nothing now, by the checks it passes itself, `null` if it would send. Only the age of
-     * the mission's read is left out, since [startRoute] reads again. It decides what to offer, never what to send.
+     * the mission's read, or one still running or failed, is left out, since [startRoute] waits for it or reads again.
+     * It decides what to offer, never what to send.
      */
     fun startRefusalNow(key: CommandKey, route: Route, acknowledged: PreflightAcknowledgements): NotSentReason?
 }

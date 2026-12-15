@@ -207,7 +207,7 @@ internal fun HudContent(
                             actions = commandActions,
                             refusal = commands.refusal,
                             route = route.notice,
-                            startRefusal = commands.startRefusal?.unlessFlying(flightRoute),
+                            startOffer = commands.startOffer?.unlessFlying(flightRoute),
                         )
                     }
                 }

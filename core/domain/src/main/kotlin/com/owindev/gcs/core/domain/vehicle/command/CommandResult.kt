@@ -35,6 +35,15 @@ sealed interface CommandResult {
      */
     data class TakeOffStopped(val reason: NotSentReason) : CommandResult
 
+    /**
+     * A route's start the vehicle accepted, with no HEARTBEAT after that answer showing it armed: ArduCopter accepts one
+     * while disarmed too, enters AUTO and never takes off, and AUTO refuses the next arm.
+     */
+    data object AcceptedNotArmed : CommandResult
+
+    /** A route's start accepted after it had ended without answer: only told, nothing is sent for it (ADR 0008). */
+    data object AcceptedLate : CommandResult
+
     /** Stopped for a newer RTL or land the operator sent. */
     data object Superseded : CommandResult
 

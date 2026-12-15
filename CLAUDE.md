@@ -295,6 +295,7 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 
 **Safety review**
 - Whatever is kept per system ID grows with made-up IDs: keep history (the trail) for the active vehicle only (#72).
+- What an ACK resets must also reset on the HEARTBEAT: an arm may be unanswered, or be the transmitter's (#159).
 - An occurrence id fixes the repository's race, not the screen's: a banner swapping under a finger needs a guard (#56).
 - A threshold set is no failsafe armed: read every condition the vehicle's code checks before it acts (#101).
 - A clear and the text it closes can arrive together: apply the clear last, it is the newer (#100).
@@ -331,6 +332,8 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - A reader of a growing .tlog can stop at a partial record, then match an old one: filter by its own start (#152).
 - QGroundControl 5.0.8 moves positions by 1e-7° when it uploads a downloaded mission, and its TCP link stays down after a reboot (#153).
 - QGroundControl 5.0.8's change to AUTO on the ground took off where pymavlink's bare mode change did not: test a claim with pymavlink (#155).
+- ArduPilot leaves MISSION_CURRENT's `mission_id` out: another GCS's change after a read shows only in the next read (#159).
+- ArduCopter disarms 10 s after an arm on the ground: what a start waits for runs from the arm, not from the slide (#159).
 - ArduCopter stays in AUTO after a route and refuses to arm there (`Auto mode not armable`): set STABILIZE before a second flight (#159).
 
 **Emulator, Windows and tooling**
@@ -371,6 +374,7 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - No coroutine timeout stops a loop that never suspends: guard a test that could hang with `@Timeout(SEPARATE_THREAD)` (#165).
 - detekt counts a file's top-level functions too: split a file by what its functions do, not by moving them out (#165).
 - OSM's attribution may fold into a button only after it has shown (5 s or a gesture): never start it folded (#138).
+- A scripted tap that comes after its sheet closed lands on the map and edits the route: find the button by its text (#159).
 - `input motionevent` gives each event its own down time, so no gesture is held: use root `sendevent` on the emulator (#103).
 - `git worktree remove` fails on a build's long paths and leaves the folder: empty it with `robocopy /MIR` (#152).
 - A receiver holding `goAsync()` delays the app's next broadcast until it finishes: never await a long job in it (#152).

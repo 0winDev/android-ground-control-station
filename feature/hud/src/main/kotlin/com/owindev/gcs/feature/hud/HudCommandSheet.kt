@@ -39,8 +39,8 @@ import kotlin.math.roundToInt
 
 /**
  * The confirmation (REQ-050): what the command does, the take off altitude and the slide naming the action and the
- * vehicle; arm's is the pre-flight checklist (REQ-048). Back or a tap outside cancels it; nothing is sent but by the
- * slide.
+ * vehicle; arm's and a route's start's hold the pre-flight checklist (REQ-048). Back or a tap outside cancels it;
+ * nothing is sent but by the slide.
  */
 @Composable
 internal fun CommandSheetDialog(sheet: CommandSheet, actions: CommandActions) {
@@ -84,7 +84,7 @@ private fun SheetContent(sheet: CommandSheet, actions: CommandActions) {
             )
         }
         SlideToConfirm(
-            action = stringResource(id = sheet.command.action()),
+            action = actionText(sheet),
             systemId = sheet.systemId,
             // No key while it cannot be confirmed: the control is disabled then, so this one is never handed back.
             confirmKey = sheet.key ?: Unit,
@@ -147,6 +147,12 @@ private fun StepButton(label: String, description: String, onClick: () -> Unit) 
         Text(text = label, style = MaterialTheme.typography.titleLarge)
     }
 }
+
+/** What the slide says it does, a route's start with its name (REQ-060). */
+@Composable
+internal fun actionText(sheet: CommandSheet): String = sheet.key?.flight?.name?.let { name ->
+    stringResource(id = R.string.hud_command_action_start_named, name.text)
+} ?: stringResource(id = sheet.command.action())
 
 private fun VehicleCommand.description(): Int = when (this) {
     VehicleCommand.ARM -> R.string.hud_command_describe_arm

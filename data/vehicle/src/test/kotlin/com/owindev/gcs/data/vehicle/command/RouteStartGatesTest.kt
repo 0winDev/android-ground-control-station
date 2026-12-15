@@ -16,6 +16,7 @@ import com.owindev.gcs.core.domain.route.readback.MissionComparator
 import com.owindev.gcs.core.domain.route.readback.MissionDifference
 import com.owindev.gcs.core.domain.route.readback.MissionRead
 import com.owindev.gcs.core.domain.route.readback.MissionReadRepository
+import com.owindev.gcs.core.domain.route.readback.ReadFailure
 import com.owindev.gcs.core.domain.route.readback.UnknownReason
 import com.owindev.gcs.core.domain.route.readback.VehicleItem
 import com.owindev.gcs.core.domain.route.readback.VehicleMission
@@ -388,6 +389,24 @@ class RouteStartGatesTest {
         val result = gates.refusalNow(KEY, ROUTE, STARTS_ACKNOWLEDGEMENTS)
 
         result shouldBeEqualTo null
+    }
+
+    @Test
+    fun `GIVEN a read running, failed or not asked for WHEN asked what would refuse a start THEN only the last`() {
+        val reads = listOf(
+            UnknownReason.Reading,
+            UnknownReason.Failed(ReadFailure.NoAnswer),
+            UnknownReason.NotRead,
+            UnknownReason.Uploading,
+        )
+
+        val result = reads.map {
+            read.value = MissionRead.Unknown(it)
+            gates.refusalNow(KEY, ROUTE, STARTS_ACKNOWLEDGEMENTS)
+        }
+
+        result shouldBeEqualTo
+            listOf(null, null, NotSentReason.MissionReadMissing, NotSentReason.MissionReadMissing)
     }
 
     @Test

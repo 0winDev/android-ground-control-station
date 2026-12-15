@@ -173,6 +173,7 @@
     <string name="hud_command_action_rtl">RTL</string>
     <string name="hud_command_action_land">land</string>
     <string name="hud_command_action_start_route">start the route</string>
+    <string name="hud_command_action_start_named">start the route %1$s</string>
     <string name="hud_command_dangerous">Dangerous command · needs confirmation</string>
     <string name="hud_command_describe_arm">The motors will start. Keep clear of the propellers.</string>
     <string name="hud_command_describe_take_off">The vehicle will climb vertically to the altitude below and hold over the take-off point.</string>
@@ -211,6 +212,9 @@
     <string name="hud_command_in_progress">%1$s: in progress</string>
     <string name="hud_command_in_progress_percent">%1$s: in progress, %2$d %%</string>
     <string name="hud_command_accepted">%1$s: accepted by the vehicle</string>
+    <string name="hud_command_accepted_not_armed">%1$s: accepted, but the vehicle does not show armed. If it did not take off, change the vehicle\'s flight mode: in AUTO it cannot arm again.</string>
+    <string name="hud_command_accepted_late">%1$s: accepted late by the vehicle. Check that it is armed: if not, change its flight mode; in AUTO it cannot arm again.</string>
+    <string name="hud_command_start_no_answer">%1$s: sent, no confirmation. Check the flight mode and that it is armed.</string>
     <string name="hud_command_busy">%1$s: the vehicle is busy. Try again.</string>
     <string name="hud_command_rejected">%1$s: rejected by the vehicle (%2$s)</string>
     <string name="hud_command_no_answer_not_resent">%1$s: no answer, not re-sent. Check the vehicle.</string>
@@ -350,6 +354,7 @@
     <string name="hud_start_refused_unnamed">The route cannot start on SYS %1$d: %2$s</string>
     <string name="hud_start_incomplete_mission">an upload may have left it an incomplete mission</string>
     <string name="hud_start_unnamed">save it with a name first</string>
+    <string name="hud_start_ready">SYS %1$d is armed. Route to start: %2$s</string>
     <string name="hud_start_mission_not_read">the vehicle\'s mission is not read</string>
     <plurals name="hud_upload_incomplete">
         <item quantity="one">SYS %1$s may hold an incomplete mission. Do not fly it in AUTO: upload its route again.</item>

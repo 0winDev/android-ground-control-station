@@ -2,7 +2,7 @@
 
 - Status: Proposed
 - Date: 2026-11-28
-- Issue: #151, #165 (the clear), #152 (the sender), #153 (the read-back), #155 (the start)
+- Issue: #151, #165 (the clear), #152 (the sender), #153 (the read-back), #155, #159 (the start)
 
 ## Context
 
@@ -312,11 +312,14 @@ Read in ArduCopter's code (master `2def6cfe`, Copter-4.7.3 `d9c5097`), to be con
 The start is a command (ADR 0008) with gates of its own:
 
 - **MISSION_START, never a mode change**, with `param1` and `param2` 0, to the active vehicle's autopilot.
-- **A read made for the start.** It calls `readAgain()` and waits for a read on its key, without the sender's lock, for
-  10 s at most: about twice the 160-item read measured in SITL (4.86 to 5.10 s, #153). RTL or land during that wait
-  supersede the start, so nothing is sent. Under the lock the read must have started at most 10 s before the start
-  leaves, on the current key, and must match the route. An older match, a read on another key, or a clear's result
-  (`Cleared`) never opens the gate: `MissionRead.Read` never expires, so only its key and age make it a fresh sign.
+- **A read made for the start, from the arm on (#159).** On the ground ArduCopter disarms 10 s after arming, and
+  reading 160 items takes 5 s of them, so an accepted arm calls `readAgain()`. The start uses a read on its key
+  started at most 10 s before, waits for one still running, and otherwise reads again, without the sender's lock and
+  for 10 s at most: about twice the 160-item read measured in SITL (4.86 to 5.10 s, #153). RTL or land during that
+  wait supersede the start, so nothing is sent. Under the lock the read must have started at most 10 s before the
+  start leaves, on the current key, and must match the route. An older match, a read on another key, or a clear's
+  result (`Cleared`) never opens the gate: `MissionRead.Read` never expires, so only its key and age make it a fresh
+  sign.
 - **Gates, in order, under the sender's lock, right before the command leaves.** A failing gate sends nothing and gives
   its reason, with the route's violations when the new judgement fails:
   1. the link's gates (REQ-043), the key and the pinned address;
@@ -332,6 +335,8 @@ The start is a command (ADR 0008) with gates of its own:
      already refuse replayed data.
 - **While it reads, the start shows as being prepared**, so the operator sees what an RTL or a land would cancel; a key
   already changed ends it before anything is read, and a key that changes during the read ends the wait.
+- **The amber items are acknowledged again after the arm**, whoever armed, on the start's own checklist, and again after
+  any start that left (#159): a confirmation given for the motors is not one for a flight.
 - **MISSION_CURRENT is asked for at 2 Hz, and again once silent for 2 s, at most every 5 s** like every watched stream,
   so one lost message never closes the last gate and one lost request never keeps it closed; SITL sent it at 2.00 Hz.
 - **Item 0 or 1, as measured in SITL** (ArduCopter 4.8.0-dev `e14e58d0`): a route never run, one completed and one cut
@@ -395,7 +400,14 @@ The start is a command (ADR 0008) with gates of its own:
 - Pros: another GCS's change shows by itself.
 - Cons: up to 161 requests each time on a link shared with telemetry and commands, and the mission can still change
   between the last read and the start.
-- Why not: only a read right before the start protects it, and `readAgain()` gives that.
+- Why not: only a read close to the start protects it, and `readAgain()` gives that.
+
+### Read the mission only when the start is confirmed
+- Pros: another GCS has only the read's own time, 0.25 s for 7 items, to change the mission unseen, not up to 10 s.
+- Cons: with 160 items the slide must end within 4.5 s of the arm, the checklist included, or the vehicle disarms during
+  the read; a slide confirmed in time then ends as not armed.
+- Why not: the operator would be pressed to confirm without reading the checklist. Reading on the arm leaves the slide
+  until 9.8 s, whatever the route's length (SITL, #159).
 
 ### Set the current item to 1 before the start
 - Pros: a mission resumed elsewhere starts at item 1 instead of being refused.
@@ -425,11 +437,15 @@ The start is a command (ADR 0008) with gates of its own:
 - Costs of the read-back: another GCS's change is not seen until the next read; one made between two requests, by a
   whole upload or a partial write, that leaves at least the items still to be asked for is not seen either and leaves a
   read mixed from both missions, since the vehicle sends a new count only for a seq past its end. Asking for the count
-  again after the last item would only see a growth, and was left out because the start (#155) reads again right before
-  it opens. An altitude under 2 cm from the route's can read as equal (the cut, then ±1 cm); MISSION_COUNT and
+  again after the last item would only see a growth, and was left out because the mission is read again at most 10 s
+  before a start (#155, #159). An altitude under 2 cm from the route's can read as equal (the cut, then ±1 cm); MISSION_COUNT and
   MISSION_ITEM_INT are unsigned until v0.6, so forged ones can fake a match.
-- Costs of the start: the gates hold when the command leaves, so another GCS can still change the mission or the
-  current item during its round trip; a start without answer may have worked, and the HEARTBEAT's mode says so (ADR
-  0008); a route of 160 items over a link much slower than SITL's cannot be read within 10 s and is not started;
-  MISSION_CURRENT is unsigned until v0.6, so a forged one can fake item 1.
+- Costs of the start: **a mission another GCS changes between the read and the start, up to 10 s, is started and shown
+  as the route** (#159, SITL: QGroundControl 5.0.8 changed an altitude from 20 to 25 m after the arm, and the vehicle
+  flew it). MISSION_CURRENT has a `mission_id` for this, but ArduPilot does not fill it (`send_mission_current`;
+  absent from all 1 660 captured from 4.8.0-dev), and its `total` only shows a change of length. The gates hold when
+  the command leaves, so another GCS can also change the mission or the current item during its round trip; a start
+  without answer may have worked, and the HEARTBEAT's mode says so (ADR 0008); a route of 160 items over a link much
+  slower than SITL's cannot be read within 10 s and is not started; MISSION_CURRENT is unsigned until v0.6, so a
+  forged one can fake item 1.
 - Follow-ups: signing authenticates the mission messages and the start's answer (v0.6).

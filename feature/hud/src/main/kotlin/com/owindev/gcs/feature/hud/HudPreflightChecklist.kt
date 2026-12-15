@@ -42,9 +42,9 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
- * Arm's sheet (REQ-048): every pre-flight item with its colour, icon, word and reason, red first, an acknowledgement
- * for each amber one, and the slide only when nothing holds arming; otherwise the reason takes its place. The list
- * scrolls while the slide or its reason stays in view.
+ * Arm's sheet (REQ-048), and a route's start's (REQ-060): every pre-flight item with its colour, icon, word and reason,
+ * red first, an acknowledgement for each amber one, and the slide only when nothing holds the command; otherwise the
+ * reason takes its place. The list scrolls while the slide or its reason stays in view.
  */
 @Composable
 internal fun ChecklistSheetContent(sheet: CommandSheet, checklist: List<ChecklistItem>, actions: CommandActions) {
@@ -54,7 +54,13 @@ internal fun ChecklistSheetContent(sheet: CommandSheet, checklist: List<Checklis
             .padding(all = GcsTheme.spacing.screen),
         verticalArrangement = Arrangement.spacedBy(GcsTheme.spacing.content),
     ) {
-        ChecklistHeader(checklist)
+        ChecklistHeader(sheet.command, checklist)
+        if (sheet.command == VehicleCommand.START_ROUTE) {
+            Text(
+                text = stringResource(id = R.string.hud_command_describe_start_route),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+        }
         Column(
             modifier = Modifier
                 .weight(1f, fill = false)
@@ -79,14 +85,14 @@ internal fun ChecklistSheetContent(sheet: CommandSheet, checklist: List<Checklis
         val key = sheet.key
         if (key != null) {
             SlideToConfirm(
-                action = stringResource(id = R.string.hud_command_action_arm),
+                action = actionText(sheet),
                 systemId = sheet.systemId,
                 confirmKey = key,
                 onConfirm = actions.onConfirm,
             )
         } else {
             sheet.unavailable?.let {
-                ArmHeldBy(it, red = checklist.any { item -> item.item.colour == PreflightColour.RED })
+                HeldBy(it, sheet.command, red = checklist.any { item -> item.item.colour == PreflightColour.RED })
             }
         }
         OutlinedButton(
@@ -101,9 +107,9 @@ internal fun ChecklistSheetContent(sheet: CommandSheet, checklist: List<Checklis
 }
 
 @Composable
-private fun ChecklistHeader(checklist: List<ChecklistItem>) {
+private fun ChecklistHeader(command: VehicleCommand, checklist: List<ChecklistItem>) {
     Column {
-        Text(text = stringResource(id = VehicleCommand.ARM.title()), style = MaterialTheme.typography.headlineMedium)
+        Text(text = stringResource(id = command.title()), style = MaterialTheme.typography.headlineMedium)
         Text(
             text = stringResource(
                 id = R.string.hud_checklist_summary,
@@ -189,15 +195,15 @@ private class RowPlacement {
     fun settled(): Boolean = since.elapsedNow() >= ACKNOWLEDGE_GUARD
 }
 
-private fun CommandUnavailable.isPreflight(): Boolean =
+internal fun CommandUnavailable.isPreflight(): Boolean =
     this is CommandUnavailable.PreflightRed || this == CommandUnavailable.CautionsToAcknowledge
 
 /**
- * What holds arming, in the slide's place: never a slide that only looks disabled. Red whenever an item is, even if
+ * What holds [command], in the slide's place: never a slide that only looks disabled. Red whenever an item is, even if
  * another reason, such as the route, holds it first; announced when it changes.
  */
 @Composable
-private fun ArmHeldBy(unavailable: CommandUnavailable, red: Boolean) {
+private fun HeldBy(unavailable: CommandUnavailable, command: VehicleCommand, red: Boolean) {
     val look = if (red) {
         PreflightColour.RED.look()
     } else {
@@ -213,7 +219,7 @@ private fun ArmHeldBy(unavailable: CommandUnavailable, red: Boolean) {
     ) {
         Icon(painter = painterResource(id = look.icon), contentDescription = null, tint = look.color)
         Text(
-            text = unavailableText(unavailable, VehicleCommand.ARM),
+            text = unavailableText(unavailable, command),
             color = look.color,
             style = MaterialTheme.typography.bodyLarge,
         )
