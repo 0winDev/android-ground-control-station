@@ -341,6 +341,18 @@
     <string name="hud_route_not_read">Aún no se ha leído la misión del vehículo: esta ruta no puede arrancar.</string>
     <string name="hud_route_not_read_failed">No se pudo leer la misión del vehículo: esta ruta no puede arrancar.</string>
     <string name="hud_route_differs">La misión del vehículo difiere de la ruta: esta ruta no puede arrancar. Súbela de nuevo.</string>
+    <plurals name="hud_upload_incomplete">
+        <item quantity="one">SYS %1$s puede tener una misión incompleta. No lo vueles en AUTO: vuelve a subir su ruta.</item>
+        <item quantity="many">SYS %1$s pueden tener misiones incompletas. No los vueles en AUTO: vuelve a subir sus rutas.</item>
+        <item quantity="other">SYS %1$s pueden tener misiones incompletas. No los vueles en AUTO: vuelve a subir sus rutas.</item>
+    </plurals>
+    <string name="hud_upload_incomplete_short">SYS %1$s: posible misión incompleta. No uses AUTO.</string>
+    <string name="hud_upload_starting">Subiendo a SYS %1$d: a la espera de que el vehículo pida el primer ítem</string>
+    <string name="hud_upload_item">Subiendo a SYS %1$d: ítem %2$d de %3$d</string>
+    <string name="hud_upload_stopping">SYS %1$d: subida sin completar, esperando al vehículo</string>
+    <string name="hud_upload_clearing">SYS %1$d: subida sin completar, borrando su misión</string>
+    <string name="hud_upload_not_completed">SYS %1$d: subida sin completar. Mira el editor de rutas.</string>
+    <string name="hud_upload_not_replay">Ajeno a la reproducción · %1$s</string>
     <string name="hud_route_item_of">Ruta: ítem %1$d de %2$d</string>
     <string name="hud_route_item">Ruta: ítem %1$d</string>
     <string name="hud_route_replay_item_of">Reproducción: ítem %1$d de %2$d</string>

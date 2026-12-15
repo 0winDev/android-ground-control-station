@@ -41,6 +41,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.owindev.gcs.core.designsystem.R as DesignSystemR
 import com.owindev.gcs.core.designsystem.theme.GcsTheme
 import com.owindev.gcs.core.domain.alert.AlertLevel
+import com.owindev.gcs.core.domain.route.upload.UploadProgress
 import com.owindev.gcs.core.domain.vehicle.FlightMode
 import java.util.Locale
 import kotlin.math.abs
@@ -167,6 +168,83 @@ class LinkLostPhoneTest {
     }
 
     @Test
+    fun `GIVEN_a_mission_left_incomplete_WHEN_the_link_is_lost_THEN_its_warning_is_whole_and_off_the_vehicle`() {
+        show(size = Upright, language = SPANISH, upload = INCOMPLETE)
+
+        val result = wholeAndOffTheVehicle(text(SPANISH, R.string.hud_upload_incomplete_short, SYSTEM), SPANISH)
+
+        result shouldBeEqualTo true
+    }
+
+    @Test
+    fun `GIVEN_a_mission_left_incomplete_in_English_WHEN_the_link_is_lost_THEN_its_warning_is_whole`() {
+        show(size = Upright, language = ENGLISH, upload = INCOMPLETE)
+
+        val result = wholeAndOffTheVehicle(text(ENGLISH, R.string.hud_upload_incomplete_short, SYSTEM), ENGLISH)
+
+        result shouldBeEqualTo true
+    }
+
+    @Test
+    fun `GIVEN_an_upload_ending_WHEN_the_link_is_lost_THEN_its_line_is_whole_and_off_the_vehicle`() {
+        show(size = Upright, language = SPANISH, upload = ENDING)
+
+        val result = wholeAndOffTheVehicle(text(SPANISH, R.string.hud_upload_stopping, SYSTEM), SPANISH)
+
+        result shouldBeEqualTo true
+    }
+
+    @Test
+    fun `GIVEN_a_warning_and_an_upload_ending_WHEN_the_link_is_lost_THEN_both_are_whole`() {
+        show(size = Upright, language = SPANISH, upload = ENDING.copy(incompleteOn = INCOMPLETE.incompleteOn))
+
+        val result = listOf(R.string.hud_upload_incomplete_short, R.string.hud_upload_stopping)
+            .map { onScreen(bounds(text(SPANISH, it, SYSTEM), SPANISH)) }
+
+        result shouldBeEqualTo listOf(true, true)
+    }
+
+    @Test
+    fun `GIVEN_the_banners_scrolled_down_on_its_side_WHEN_the_link_is_lost_THEN_the_warning_is_in_sight`() {
+        val state = mutableStateOf<HudUiState>(CONNECTED.copy(messages = LOST.messages))
+        show(size = OnItsSide, language = SPANISH, state = state, upload = INCOMPLETE)
+        messagesButton(SPANISH).performScrollTo()
+        state.value = LOST
+
+        compose.waitForIdle()
+
+        onScreen(bounds(text(SPANISH, R.string.hud_upload_incomplete_short, SYSTEM), SPANISH)) shouldBeEqualTo true
+    }
+
+    @Test
+    fun `GIVEN_a_mission_left_incomplete_WHEN_the_vehicle_is_connected_THEN_its_warning_is_whole`() {
+        show(size = Upright, language = SPANISH, state = CONNECTED, upload = INCOMPLETE)
+
+        val result = onScreen(bounds(incompleteMission(SPANISH), SPANISH))
+
+        result shouldBeEqualTo true
+    }
+
+    @Test
+    fun `GIVEN_a_mission_left_incomplete_WHEN_replaying_THEN_its_warning_says_it_is_not_the_replays`() {
+        show(size = Upright, language = SPANISH, replay = REPLAY, state = CONNECTED, upload = INCOMPLETE)
+
+        val warning = text(SPANISH, R.string.hud_upload_not_replay, incompleteMission(SPANISH))
+        val result = onScreen(bounds(warning, SPANISH))
+
+        result shouldBeEqualTo true
+    }
+
+    @Test
+    fun `GIVEN_a_mission_left_incomplete_WHEN_no_vehicle_is_heard_THEN_its_warning_is_whole`() {
+        show(size = Upright, language = SPANISH, state = WAITING, upload = INCOMPLETE)
+
+        val result = onScreen(bounds(incompleteMission(SPANISH), SPANISH))
+
+        result shouldBeEqualTo true
+    }
+
+    @Test
     fun `GIVEN_the_panel_scrolled_down_WHEN_the_link_is_lost_THEN_the_last_data_header_is_in_sight`() {
         val state = mutableStateOf<HudUiState>(CONNECTED)
         show(size = Upright, language = SPANISH, state = state)
@@ -184,7 +262,8 @@ class LinkLostPhoneTest {
         fontScale: Float = 1f,
         replay: ReplayBanner? = null,
         state: HudUiState = LOST,
-    ) = show(size, language, fontScale, replay, mutableStateOf(state))
+        upload: UploadNotice = UploadNotice(),
+    ) = show(size, language, fontScale, replay, mutableStateOf(state), upload)
 
     private fun show(
         size: DpSize,
@@ -192,6 +271,7 @@ class LinkLostPhoneTest {
         fontScale: Float = 1f,
         replay: ReplayBanner? = null,
         state: State<HudUiState>,
+        upload: UploadNotice = UploadNotice(),
     ) {
         compose.setContent {
             DeviceConfigurationOverride(
@@ -204,6 +284,7 @@ class LinkLostPhoneTest {
                         state = state.value,
                         onAcknowledgeAlert = {},
                         replay = replay,
+                        upload = upload,
                         map = { VehicleOnMap(it) },
                     )
                 }
@@ -254,6 +335,16 @@ class LinkLostPhoneTest {
 
     private fun otherVehicles(language: Locale) = localised(language).resources
         .getQuantityString(R.plurals.hud_other_vehicles, 1, OTHER_SYSTEM.toString())
+
+    private fun wholeAndOffTheVehicle(line: String, language: Locale): Boolean {
+        val vehicle = compose.onNodeWithTag(VEHICLE_TAG).fetchSemanticsNode().boundsInRoot
+        val shown = bounds(line, language)
+        return onScreen(shown) && !vehicle.overlaps(shown) && onScreen(emergency(language)) &&
+            onScreen(lastData(language))
+    }
+
+    private fun incompleteMission(language: Locale) = localised(language).resources
+        .getQuantityString(R.plurals.hud_upload_incomplete, 1, SYSTEM.toString())
 
     private fun lostFor(language: Locale) =
         text(language, DesignSystemR.string.elapsed_seconds, LOST_FOR.inWholeSeconds.toInt())
@@ -319,6 +410,10 @@ class LinkLostPhoneTest {
         const val OTHER_SYSTEM = 2
         const val PORT = 14550
         val HasText = SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult)
+        const val SYSTEM = 1
+        val INCOMPLETE = UploadNotice(incompleteOn = listOf(SYSTEM))
+        val ENDING = UploadNotice(running = RunningUpload(SYSTEM, UploadProgress.Stopping))
+        val WAITING = HudUiState.WaitingForVehicle(port = PORT, datagramCount = 0L, linkUnstable = false)
         val REPLAY = ReplayBanner(recording = "flight.tlog", status = ReplayStatus.PLAYING)
         val VEHICLE = VehicleStatus(systemId = 1, flightMode = FlightMode.Named("Loiter"), armed = false)
         val CONNECTED = HudUiState.Connected(

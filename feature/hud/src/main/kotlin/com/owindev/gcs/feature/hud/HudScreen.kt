@@ -56,11 +56,13 @@ fun HudScreen(
     commandsViewModel: HudCommandsViewModel = hiltViewModel(),
     routeViewModel: HudRouteViewModel = hiltViewModel(),
     flightRouteViewModel: HudFlightRouteViewModel = hiltViewModel(),
+    uploadViewModel: HudUploadViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val commands by commandsViewModel.state.collectAsStateWithLifecycle()
     val route by routeViewModel.state.collectAsStateWithLifecycle()
     val flightRoute by flightRouteViewModel.state.collectAsStateWithLifecycle()
+    val upload by uploadViewModel.state.collectAsStateWithLifecycle()
     val replay by replayViewModel.banner.collectAsStateWithLifecycle()
     val backgroundWarnings by backgroundViewModel.warnings.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -92,6 +94,7 @@ fun HudScreen(
         commands = commands,
         route = route,
         flightRoute = flightRoute,
+        upload = upload,
         commandActions = CommandActions(
             onRequest = commandsViewModel::onCommandRequested,
             onAltitudeChanged = commandsViewModel::onTakeOffAltitudeChanged,
@@ -128,6 +131,7 @@ internal fun HudContent(
     commands: CommandsUiState = CommandsUiState(),
     route: RouteUiState = RouteUiState(),
     flightRoute: FlightRouteLine? = null,
+    upload: UploadNotice = UploadNotice(),
     commandActions: CommandActions = CommandActions(),
 ) {
     // Only for a vehicle heard live: never during a replay or while the link is lost, which outranks them (REQ-017).
@@ -188,6 +192,8 @@ internal fun HudContent(
                             onAcknowledgeAlert = onAcknowledgeAlert,
                             background = background,
                             flightRoute = flightRoute,
+                            upload = upload,
+                            replaying = replay != null,
                             messages = sideMessages,
                         )
                     },
@@ -243,13 +249,20 @@ private fun SideColumn(
     onAcknowledgeAlert: (occurrence: Long) -> Unit,
     background: BackgroundWarnings,
     flightRoute: FlightRouteLine?,
+    upload: UploadNotice,
+    replaying: Boolean,
     messages: SideMessages,
 ) {
+    // In every state, with no vehicle heard as well: the mission one was left with does not go away (REQ-057).
+    val uploadLines = @Composable {
+        UploadLines(notice = upload, short = state is HudUiState.LinkLost, replay = replaying)
+    }
     when (state) {
         is HudUiState.Connected -> {
             // The vehicle's own alerts first: the banners below are about this device and the link.
             AlertBannerContent(banner = state.alert, onAcknowledge = onAcknowledgeAlert)
             UplinkBanner(doubt = state.uplink)
+            uploadLines()
             FlightRouteLines(line = flightRoute)
             UnstableLinkBanner(linkUnstable = state.linkUnstable)
             OtherVehiclesBanner(systemIds = state.otherVehicles)
@@ -262,20 +275,25 @@ private fun SideColumn(
         is HudUiState.WaitingForVehicle -> {
             UnstableLinkBanner(linkUnstable = state.linkUnstable)
             MessageCard(state = state)
+            uploadLines()
         }
 
         // The emergency is in the header above: the list opens here, under it, never over it (REQ-017).
         is HudUiState.LinkLost -> {
+            uploadLines()
             OtherVehiclesBanner(systemIds = state.otherVehicles)
             if (!messages.underLastData) {
                 MessagesSection(state.messages, messages.open, messages.onToggle, messages.compact)
             }
         }
 
-        HudUiState.Starting -> Unit
+        HudUiState.Starting -> uploadLines()
 
         // Above the map with the banners, never in its middle, where a vehicle still heard is drawn.
-        else -> MessageCard(state = state)
+        else -> {
+            MessageCard(state = state)
+            uploadLines()
+        }
     }
 }
 

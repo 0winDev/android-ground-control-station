@@ -41,8 +41,8 @@ import kotlin.math.ceil
  * On a wide screen [start] is on the left and [side] beside it, both over the map, and at most [MAX_COVERED] of each
  * side counts as covered, so some map is always left to centre it in. Below [CompactWidth] the [header] and [side]
  * stay over the top of the map and [start] goes under it, so no column is squeezed beside another. Wherever the
- * columns do not fit, they scroll instead of being cut; when the link is lost ([linkLost]) the column under the map
- * starts again from its top, so the last data's header is in sight.
+ * columns do not fit, they scroll instead of being cut; when the link is lost ([linkLost]) the [side] column and the one
+ * under the map start again from their top, so the warnings and the last data's header are in sight.
  */
 @Composable
 internal fun HudOverMap(
@@ -57,7 +57,7 @@ internal fun HudOverMap(
         if (maxWidth < CompactWidth) {
             StackedHud(map = map, linkLost = linkLost, header = header, start = start, side = side)
         } else {
-            WideHud(map = map, header = header, start = start, side = side)
+            WideHud(map = map, linkLost = linkLost, header = header, start = start, side = side)
         }
     }
 }
@@ -65,6 +65,7 @@ internal fun HudOverMap(
 @Composable
 private fun WideHud(
     map: @Composable (insets: PaddingValues) -> Unit,
+    linkLost: Boolean,
     header: @Composable ColumnScope.() -> Unit,
     start: @Composable ColumnScope.() -> Unit,
     side: @Composable ColumnScope.() -> Unit,
@@ -73,6 +74,7 @@ private fun WideHud(
     var headerHeight by remember { mutableStateOf(0.dp) }
     var startWidth by remember { mutableStateOf(0.dp) }
     var sideHeight by remember { mutableStateOf(0.dp) }
+    val sideScroll = remember(linkLost) { ScrollState(initial = 0) }
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         // Each part sits one margin in from the edge or from the part before it.
         val insets = PaddingValues(
@@ -110,7 +112,7 @@ private fun WideHud(
                     modifier = Modifier
                         .weight(1f)
                         .onSizeChanged { sideHeight = with(density) { it.height.toDp() } }
-                        .verticalScroll(rememberScrollState()),
+                        .verticalScroll(sideScroll),
                     verticalArrangement = Arrangement.spacedBy(GcsTheme.spacing.content),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     content = side,
@@ -131,6 +133,7 @@ private fun StackedHud(
     val density = LocalDensity.current
     var topHeight by remember { mutableStateOf(0.dp) }
     val covered = topHeight.coveredWithMargin()
+    val sideScroll = remember(linkLost) { ScrollState(initial = 0) }
     val panelScroll = remember(linkLost) { ScrollState(initial = 0) }
     MapAbovePanel(
         // The minimum is the map left visible under the banners, never counting them.
@@ -151,7 +154,7 @@ private fun StackedHud(
                     Column(
                         modifier = Modifier
                             .weight(1f, fill = false)
-                            .verticalScroll(rememberScrollState()),
+                            .verticalScroll(sideScroll),
                         verticalArrangement = Arrangement.spacedBy(GcsTheme.spacing.content),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         content = side,
