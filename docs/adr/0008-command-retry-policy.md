@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-10-28
-- Issue: #98, #99 (take off), #155 (the route's start)
+- Issue: #98, #99 (take off), #155, #159 (the route's start)
 
 ## Context
 
@@ -59,6 +59,9 @@ cannot be told from the answer to a newer command with the same ID. Until signin
   seconds late is the surprise that arm's rule prevents, so it gets the 10 s late window as a take off does. RTL and
   land supersede it; arm never does. Every result ends it as it came, and none sends it again: an IN_PROGRESS, which
   ArduCopter never sends, gets the 10 s any command gets. Without an answer, the HEARTBEAT's AUTO mode is the truth.
+  Disarmed, ArduCopter answers ACCEPTED too, so accepted is shown only once the first HEARTBEAT after the answer, within
+  2.5 s, shows the vehicle armed; otherwise the result says it is not shown armed (#159). An answer in the late window
+  replaces "no confirmation" on the screen, never a newer command's result, and nothing is sent for it.
 - **No answer may still have worked.** Once an attempt has left, a command ends as no answer, never as not sent, with
   the reason when the app stopped retrying early (link lost, route changed, replay).
 - **One route.** Commands go to the active vehicle's autopilot (component 1) at the address of its first HEARTBEAT in
