@@ -122,13 +122,15 @@ data class TextArg(@param:StringRes val text: Int, val args: List<Any> = emptyLi
 
 /**
  * What the flight screen shows of the commands; empty during a replay, with no vehicle or while it is lost. [refusal]
- * is a command refused before it left while [feedback] still held one the operator must see.
+ * is a command refused before it left while [feedback] still held one the operator must see; [startRefusal] is why the
+ * route cannot start now.
  */
 data class CommandsUiState(
     val bar: CommandBar? = null,
     val sheet: CommandSheet? = null,
     val feedback: CommandFeedback? = null,
     val refusal: CommandFeedback? = null,
+    val startRefusal: StartRefusal? = null,
 )
 
 /**

@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.owindev.gcs.core.domain.route.FlightRouteJudge
 import com.owindev.gcs.core.domain.route.FlightRouteSource
 import com.owindev.gcs.core.domain.route.Route
-import com.owindev.gcs.core.domain.route.RouteItem
 import com.owindev.gcs.core.domain.route.readback.MissionRead
 import com.owindev.gcs.core.domain.route.readback.MissionReadRepository
 import com.owindev.gcs.core.domain.telemetry.Telemetry
@@ -78,7 +77,5 @@ class HudFlightRouteViewModel @Inject constructor(
 
         /** Survives a configuration change. */
         val STOP_TIMEOUT: Duration = 5.seconds
-
-        fun Route.hasWaypoint(): Boolean = items.any { it is RouteItem.Waypoint }
     }
 }
