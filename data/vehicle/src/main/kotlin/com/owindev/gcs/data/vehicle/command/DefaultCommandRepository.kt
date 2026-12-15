@@ -70,7 +70,11 @@ internal class DefaultCommandRepository @Inject constructor(
     override suspend fun arm(key: CommandKey, acknowledged: PreflightAcknowledgements): CommandResult = submit(
         Request(key.systemId, VehicleCommand.ARM) { onState, onResult ->
             val vetoed = routes.keyedBy(key).vetoedBy { preflight.refusalToArm(it, acknowledged) }
-            exchange.run(key.systemId, VehicleCommand.ARM.name, ARM_COMMAND, onState, vetoed, onResult)
+            exchange.run(key.systemId, VehicleCommand.ARM.name, ARM_COMMAND, onState, vetoed) { result ->
+                // ArduCopter disarms about 10 s after arming on the ground, and a long mission takes half of that.
+                if (result == CommandResult.Accepted) routeStart.readMission()
+                onResult(result)
+            }
         },
     )
 
@@ -96,9 +100,10 @@ internal class DefaultCommandRepository @Inject constructor(
         key: CommandKey,
         route: Route,
         acknowledged: PreflightAcknowledgements,
+        onLateAnswer: (CommandResult) -> Unit,
     ): CommandResult = submit(
         Request(key.systemId, VehicleCommand.START_ROUTE) { onState, onResult ->
-            routeStart.run(key, route, acknowledged, onState, onResult)
+            routeStart.run(key, route, acknowledged, onState, onLateAnswer, onResult)
         },
     )
 
@@ -111,7 +116,7 @@ internal class DefaultCommandRepository @Inject constructor(
 
     private suspend fun submit(key: CommandKey, command: VehicleCommand, mavCommand: MavCommand) = submit(
         Request(key.systemId, command) { onState, onResult ->
-            exchange.run(key.systemId, command.name, mavCommand, onState, routes.keyedBy(key), onResult)
+            exchange.run(key.systemId, command.name, mavCommand, onState, routes.keyedBy(key), onResult = onResult)
         },
     )
 

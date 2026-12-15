@@ -233,6 +233,12 @@ internal fun messageOf(command: VehicleCommand, result: CommandResult, otherPend
             CommandMessage.Level.EMERGENCY,
         )
 
+        CommandResult.AcceptedNotArmed ->
+            CommandMessage(R.string.hud_command_accepted_not_armed, listOf(name), CommandMessage.Level.EMERGENCY)
+
+        CommandResult.AcceptedLate ->
+            CommandMessage(R.string.hud_command_accepted_late, listOf(name), CommandMessage.Level.EMERGENCY)
+
         CommandResult.Superseded ->
             CommandMessage(R.string.hud_command_superseded, listOf(name), CommandMessage.Level.ADVISORY)
 
@@ -263,6 +269,9 @@ private fun noAnswer(command: VehicleCommand, result: CommandResult.NoAnswer, na
             CommandMessage.Level.EMERGENCY,
             quantity = result.attempts,
         )
+
+        command == VehicleCommand.START_ROUTE ->
+            CommandMessage(R.string.hud_command_start_no_answer, listOf(name), CommandMessage.Level.EMERGENCY)
 
         else -> CommandMessage(R.string.hud_command_no_answer_not_resent, listOf(name), CommandMessage.Level.EMERGENCY)
     }

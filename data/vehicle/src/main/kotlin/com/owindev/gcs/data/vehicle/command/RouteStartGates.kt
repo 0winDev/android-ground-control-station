@@ -9,6 +9,7 @@ import com.owindev.gcs.core.domain.route.readback.MissionComparator
 import com.owindev.gcs.core.domain.route.readback.MissionComparison
 import com.owindev.gcs.core.domain.route.readback.MissionRead
 import com.owindev.gcs.core.domain.route.readback.MissionReadRepository
+import com.owindev.gcs.core.domain.route.readback.UnknownReason
 import com.owindev.gcs.core.domain.telemetry.GroundPositionRule
 import com.owindev.gcs.core.domain.telemetry.LandedRule
 import com.owindev.gcs.core.domain.telemetry.Telemetry
@@ -41,11 +42,14 @@ internal class RouteStartGates @Inject constructor(
 
     /** The routes of a start confirmed on [key] for [route], with the pre-flight [acknowledged] it carries. */
     fun routesFor(key: CommandKey, route: Route, acknowledged: PreflightAcknowledgements): CommandRoutes =
-        StartRoutes(key, route, acknowledged, MAX_READ_AGE)
+        StartRoutes(key, route, acknowledged, MAX_READ_AGE, waitsForRead = false)
 
-    /** The first gate closed now, the read's age left out: a start reads the mission again before it meets them. */
+    /**
+     * The first gate closed now, the read's age and one still running or failed left out: a start waits for it, or
+     * reads the mission again, before it meets them.
+     */
     fun refusalNow(key: CommandKey, route: Route, acknowledged: PreflightAcknowledgements): NotSentReason? {
-        val routes = StartRoutes(key, route, acknowledged, maxReadAge = Duration.INFINITE)
+        val routes = StartRoutes(key, route, acknowledged, maxReadAge = Duration.INFINITE, waitsForRead = true)
         return (routes.routeTo(key.systemId) as? CommandRoute.Closed)?.reason
     }
 
@@ -55,6 +59,7 @@ internal class RouteStartGates @Inject constructor(
         private val route: Route,
         private val acknowledged: PreflightAcknowledgements,
         private val maxReadAge: Duration,
+        private val waitsForRead: Boolean,
     ) : CommandRoutes {
 
         override fun routeTo(systemId: SystemId): CommandRoute {
@@ -92,6 +97,8 @@ internal class RouteStartGates @Inject constructor(
             val currentKey = keys.currentKey
             val read = reads.read.value
             return when {
+                waitsForRead && read.isAskedFor() -> null
+
                 read !is MissionRead.Read || read.key != currentKey -> NotSentReason.MissionReadMissing
 
                 !(read.startedAt.elapsedNow() <= maxReadAge) -> NotSentReason.MissionReadTooOld
@@ -103,6 +110,9 @@ internal class RouteStartGates @Inject constructor(
                 }
             }
         }
+
+        private fun MissionRead.isAskedFor(): Boolean =
+            this is MissionRead.Unknown && (reason == UnknownReason.Reading || reason is UnknownReason.Failed)
 
         /** ArduCopter sets home where it arms, so the judgement made on the ground no longer counts (REQ-055). */
         private fun validityRefusal(systemId: SystemId, known: Map<SystemId, Telemetry>): NotSentReason? =

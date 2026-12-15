@@ -41,7 +41,8 @@ internal class CommandExchange @Inject constructor(
 
     /**
      * After no answer, returns only after the late window, dropping any answer meanwhile (ADR 0008). [routing] is
-     * checked before the command and under the sender's lock before every attempt.
+     * checked before the command and under the sender's lock before every attempt; [onLate] is told each final answer
+     * of that window, and nothing is sent for it.
      */
     // Each parameter is one part of the exchange; grouping them would only rename them.
     @Suppress("LongParameterList")
@@ -51,6 +52,7 @@ internal class CommandExchange @Inject constructor(
         command: MavCommand,
         onState: (PendingState) -> Unit,
         routing: CommandRoutes = routes,
+        onLate: (CommandResult) -> Unit = {},
         onResult: (CommandResult) -> Unit,
     ) {
         val current = session.session.value
@@ -67,7 +69,7 @@ internal class CommandExchange @Inject constructor(
                     uplink.commandUnanswered(request.address)
                 }
                 onResult(result)
-                if (result is CommandResult.NoAnswer) dropLateAnswers(request, acks)
+                if (result is CommandResult.NoAnswer) dropLateAnswers(request, acks, onLate)
                 coroutineContext.cancelChildren()
             }
         }
@@ -179,11 +181,16 @@ internal class CommandExchange @Inject constructor(
     private fun sessionEnded(): NotSentReason =
         if (session.session.value.origin == DataOrigin.REPLAY) NotSentReason.Replay else NotSentReason.LinkLost
 
-    private suspend fun dropLateAnswers(request: Request, acks: ReceiveChannel<CommandAck>) {
+    private suspend fun dropLateAnswers(
+        request: Request,
+        acks: ReceiveChannel<CommandAck>,
+        onLate: (CommandResult) -> Unit,
+    ) {
         withTimeoutOrNull(request.command.lateWindow) {
             for (ack in acks) {
                 uplink.commandAnswered(request.address)
                 Log.w(TAG, "${request.label} to system ${request.systemId.value}: late answer ${ack.result} dropped")
+                if (!ack.isInProgress) onLate(ack.toResult())
             }
         }
     }

@@ -211,6 +211,9 @@
     <string name="hud_command_in_progress">%1$s: in progress</string>
     <string name="hud_command_in_progress_percent">%1$s: in progress, %2$d %%</string>
     <string name="hud_command_accepted">%1$s: accepted by the vehicle</string>
+    <string name="hud_command_accepted_not_armed">%1$s: accepted, but the vehicle does not show armed. If it did not take off, change the vehicle\'s flight mode: in AUTO it cannot arm again.</string>
+    <string name="hud_command_accepted_late">%1$s: accepted late by the vehicle. Check that it is armed: if not, change its flight mode; in AUTO it cannot arm again.</string>
+    <string name="hud_command_start_no_answer">%1$s: sent, no confirmation. Check the flight mode and that it is armed.</string>
     <string name="hud_command_busy">%1$s: the vehicle is busy. Try again.</string>
     <string name="hud_command_rejected">%1$s: rejected by the vehicle (%2$s)</string>
     <string name="hud_command_no_answer_not_resent">%1$s: no answer, not re-sent. Check the vehicle.</string>

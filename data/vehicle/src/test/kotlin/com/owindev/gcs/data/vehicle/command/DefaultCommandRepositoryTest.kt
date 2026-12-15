@@ -41,8 +41,10 @@ import com.owindev.gcs.data.vehicle.link.ReceivedMessage
 import com.owindev.gcs.data.vehicle.link.SessionId
 import com.owindev.gcs.data.vehicle.state.ActiveVehicle
 import com.owindev.gcs.data.vehicle.telemetry.TelemetryStore
+import io.mockk.Runs as runs
 import io.mockk.coEvery
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
@@ -135,6 +137,7 @@ class DefaultCommandRepositoryTest {
         every { session.messages } returns messages
         every { session.session } returns sessions
         every { vehicleRepository.vehicles } returns vehicles
+        every { routeStart.readMission() } just runs
         uplink.answersFrom(VEHICLE_ADDRESS)
         val exchange =
             CommandExchange(sender, session, uplink) { route }

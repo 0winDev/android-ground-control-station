@@ -1,6 +1,7 @@
 package com.owindev.gcs.data.vehicle.command
 
 import android.util.Log
+import com.owindev.gcs.core.domain.link.DataOrigin
 import com.owindev.gcs.core.domain.preflight.PreflightAcknowledgements
 import com.owindev.gcs.core.domain.route.Route
 import com.owindev.gcs.core.domain.route.RouteItem
@@ -11,7 +12,13 @@ import com.owindev.gcs.core.domain.route.readback.MissionReadRepository
 import com.owindev.gcs.core.domain.route.readback.UnknownReason
 import com.owindev.gcs.core.domain.route.readback.VehicleItem
 import com.owindev.gcs.core.domain.route.readback.VehicleMission
+import com.owindev.gcs.core.domain.vehicle.FlightMode
 import com.owindev.gcs.core.domain.vehicle.SystemId
+import com.owindev.gcs.core.domain.vehicle.Vehicle
+import com.owindev.gcs.core.domain.vehicle.VehicleLink
+import com.owindev.gcs.core.domain.vehicle.VehicleRepository
+import com.owindev.gcs.core.domain.vehicle.VehicleState
+import com.owindev.gcs.core.domain.vehicle.VehicleType
 import com.owindev.gcs.core.domain.vehicle.command.CommandKey
 import com.owindev.gcs.core.domain.vehicle.command.CommandResult
 import com.owindev.gcs.core.domain.vehicle.command.NotSentReason
@@ -35,6 +42,7 @@ import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -53,12 +61,13 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.EnumSource
 
 /**
  * A route's start in virtual time, through the real exchange, with a mocked sender and a hand-fed link: the "vehicle"
  * answers a COMMAND_LONG 50 ms later from its autopilot (1/1) to this GCS (255/190), and a read asked for completes
- * [READ_TIME] ms later on the key. The gates are [RouteStartGatesTest]'s: here they close only on a missing read or
- * on [gateRefusal]. `MAV_CMD_MISSION_START` and `MAV_RESULT` values come from `common.xml`.
+ * [READ_TIME] ms later on the key. An accepted start's HEARTBEAT follows its ACK by [HEARTBEAT_DELAY] ms, as SITL's.
+ * The gates are [RouteStartGatesTest]'s: here they close only on a missing read or on [gateRefusal]. `MAV_CMD_MISSION_START` and `MAV_RESULT` values come from `common.xml`.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @Tag("REQ-060")
@@ -99,6 +108,9 @@ class DefaultCommandRepositoryStartTest {
     private var gateRefusal: NotSentReason? = null
     private val gates: RouteStartGates = mockk()
     private val takeOff: TakeOffSequence = mockk()
+    private val vehicleRepository: VehicleRepository = mockk()
+    private val vehicles = MutableStateFlow(emptyMap<SystemId, Vehicle>())
+    private var heartbeatAfterStart: (() -> Vehicle)? = { vehicle(armed = true) }
 
     private lateinit var repository: DefaultCommandRepository
 
@@ -110,12 +122,20 @@ class DefaultCommandRepositoryStartTest {
         every { session.messages } returns messages
         every { session.session } returns sessions
         every { gates.routesFor(KEY, ROUTE, ACKNOWLEDGEMENTS) } returns StartRoutes()
+        every { vehicleRepository.vehicles } returns vehicles
         uplink.answersFrom(VEHICLE_ADDRESS)
         val exchange = CommandExchange(sender, session, uplink) { OPEN_ROUTE }
         repository = DefaultCommandRepository(
             exchange = exchange,
             takeOff = takeOff,
-            routeStart = RouteStart(exchange, reads, gates, keys),
+            routeStart = RouteStart(
+                exchange,
+                reads,
+                gates,
+                keys,
+                vehicleRepository,
+                testScope.testScheduler.timeSource,
+            ),
             altitudeRule = TakeOffAltitudeRule(),
             routes = keys,
             preflight = NoVeto(),
@@ -138,7 +158,160 @@ class DefaultCommandRepositoryStartTest {
             result shouldBeEqualTo CommandResult.Accepted
             sent shouldBeEqualTo listOf(MISSION_START)
             readsAsked shouldBeEqualTo 1
-            currentTime shouldBeEqualTo READ_TIME + ANSWER_DELAY
+            currentTime shouldBeEqualTo READ_TIME + ANSWER_DELAY + HEARTBEAT_DELAY
+        }
+
+    @Test
+    fun `GIVEN the mission read 10 s ago at most WHEN starting the route THEN it leaves at once with no new read`() =
+        testScope.runTest {
+            vehicleAnswers { ack(MAV_RESULT_ACCEPTED) }
+            read.value = MissionRead.Read(KEY, ROUTE_ON_BOARD, markNow() - 10_000.milliseconds)
+
+            val result = repository.startRoute(KEY, ROUTE, ACKNOWLEDGEMENTS)
+
+            result shouldBeEqualTo CommandResult.Accepted
+            readsAsked shouldBeEqualTo 0
+            currentTime shouldBeEqualTo ANSWER_DELAY + HEARTBEAT_DELAY
+        }
+
+    @Test
+    fun `GIVEN a read over 10 s old or on another key WHEN starting the route THEN the mission is read again`() =
+        testScope.runTest {
+            vehicleAnswers { ack(MAV_RESULT_ACCEPTED) }
+            val unusable = listOf(
+                MissionRead.Read(KEY, ROUTE_ON_BOARD, markNow() - 10_001.milliseconds),
+                MissionRead.Read(OTHER_KEY, ROUTE_ON_BOARD, markNow()),
+                MissionRead.Unknown(UnknownReason.NotRead),
+            )
+
+            unusable.forEach {
+                read.value = it
+                repository.startRoute(KEY, ROUTE, ACKNOWLEDGEMENTS)
+            }
+
+            readsAsked shouldBeEqualTo 3
+        }
+
+    @Test
+    fun `GIVEN the mission being read WHEN starting the route THEN it waits for that read, with no other`() =
+        testScope.runTest {
+            vehicleAnswers { ack(MAV_RESULT_ACCEPTED) }
+            reads.readAgain()
+            delay(DURING_READ)
+
+            val result = repository.startRoute(KEY, ROUTE, ACKNOWLEDGEMENTS)
+
+            result shouldBeEqualTo CommandResult.Accepted
+            readsAsked shouldBeEqualTo 1
+            currentTime shouldBeEqualTo READ_TIME + ANSWER_DELAY + HEARTBEAT_DELAY
+        }
+
+    @ParameterizedTest
+    @CsvSource("0, 1", "4, 0")
+    fun `GIVEN an arm WHEN the vehicle answers THEN only an accepted one reads the mission`(
+        mavResult: Int,
+        reads: Int,
+    ) = testScope.runTest {
+        vehicleAnswers { ack(mavResult, command = it.command) }
+
+        repository.arm(KEY, ACKNOWLEDGEMENTS)
+
+        readsAsked shouldBeEqualTo reads
+    }
+
+    @Test
+    fun `GIVEN a start accepted after the vehicle disarmed WHEN its HEARTBEAT says so THEN accepted, not armed`() =
+        testScope.runTest {
+            heartbeatAfterStart = { vehicle(armed = false) }
+            vehicleAnswers { ack(MAV_RESULT_ACCEPTED) }
+
+            val result = repository.startRoute(KEY, ROUTE, ACKNOWLEDGEMENTS)
+
+            result shouldBeEqualTo CommandResult.AcceptedNotArmed
+            currentTime shouldBeEqualTo READ_TIME + ANSWER_DELAY + HEARTBEAT_DELAY
+        }
+
+    @Test
+    fun `GIVEN only an armed HEARTBEAT as old as the answer WHEN 2,5 s pass THEN accepted, not shown armed`() =
+        testScope.runTest {
+            heartbeatAfterStart = null
+            vehicleAnswers { ack(MAV_RESULT_ACCEPTED) }
+            backgroundScope.launch {
+                delay(READ_TIME + ANSWER_DELAY)
+                vehicles.value = mapOf(SYSTEM to vehicle(armed = true))
+            }
+
+            val result = repository.startRoute(KEY, ROUTE, ACKNOWLEDGEMENTS)
+
+            result shouldBeEqualTo CommandResult.AcceptedNotArmed
+            currentTime shouldBeEqualTo READ_TIME + ANSWER_DELAY + ARMED_BOUND
+        }
+
+    @Test
+    fun `GIVEN a replayed HEARTBEAT WHEN a start is accepted THEN not shown armed`() = testScope.runTest {
+        vehicleAnswers { ack(MAV_RESULT_ACCEPTED) }
+        heartbeatAfterStart = { vehicle(armed = true).copy(origin = DataOrigin.REPLAY) }
+
+        val result = repository.startRoute(KEY, ROUTE, ACKNOWLEDGEMENTS)
+
+        result shouldBeEqualTo CommandResult.AcceptedNotArmed
+    }
+
+    @Test
+    fun `GIVEN an armed HEARTBEAT once the key changed WHEN a start is accepted THEN not shown armed`() =
+        testScope.runTest {
+            vehicleAnswers { ack(MAV_RESULT_ACCEPTED) }
+            heartbeatAfterStart = {
+                keys.currentKey = OTHER_KEY
+                vehicle(armed = true)
+            }
+
+            val result = repository.startRoute(KEY, ROUTE, ACKNOWLEDGEMENTS)
+
+            result shouldBeEqualTo CommandResult.AcceptedNotArmed
+        }
+
+    @ParameterizedTest
+    @EnumSource(VehicleCommand::class, names = ["RETURN_TO_LAUNCH", "LAND"])
+    fun `GIVEN an accepted start waiting for its HEARTBEAT WHEN RTL or land is asked THEN it leaves at once`(
+        command: VehicleCommand,
+    ) = testScope.runTest {
+        heartbeatAfterStart = null
+        vehicleAnswers { ack(MAV_RESULT_ACCEPTED, command = it.command) }
+        val start = async(start = CoroutineStart.UNDISPATCHED) {
+            repository.startRoute(KEY, ROUTE, ACKNOWLEDGEMENTS)
+        }
+        delay(READ_TIME + ANSWER_DELAY + DURING_READ)
+        if (command == VehicleCommand.LAND) repository.land(KEY) else repository.returnToLaunch(KEY)
+        val answeredAt = currentTime
+
+        val result = start.await()
+
+        result shouldBeEqualTo CommandResult.Superseded
+        sent.size shouldBeEqualTo 2
+        answeredAt shouldBeEqualTo READ_TIME + ANSWER_DELAY + DURING_READ + ANSWER_DELAY
+    }
+
+    @ParameterizedTest
+    @CsvSource("0", "4")
+    fun `GIVEN a start without answer WHEN a late one comes THEN it is told and nothing more leaves`(mavResult: Int) =
+        testScope.runTest {
+            val late = mutableListOf<CommandResult>()
+            vehicleAnswers { null }
+            repository.startRoute(KEY, ROUTE, ACKNOWLEDGEMENTS, onLateAnswer = late::add)
+            answerLater(ack(MAV_RESULT_IN_PROGRESS), after = ANSWER_DELAY)
+            answerLater(ack(mavResult), after = WITHIN_LATE_WINDOW)
+
+            delay(LONG_AFTER)
+
+            late shouldBeEqualTo listOf(
+                if (mavResult == MAV_RESULT_ACCEPTED) {
+                    CommandResult.AcceptedLate
+                } else {
+                    CommandResult.Rejected(Rejection.FAILED, reason = null)
+                },
+            )
+            sent shouldBeEqualTo listOf(MISSION_START)
         }
 
     @ParameterizedTest
@@ -441,8 +614,21 @@ class DefaultCommandRepositoryStartTest {
         backgroundScope.launch {
             delay(after)
             messages.emit(answer)
+            if (answer == ack(MAV_RESULT_ACCEPTED)) {
+                delay(HEARTBEAT_DELAY)
+                heartbeatAfterStart?.let { vehicles.value = mapOf(SYSTEM to it()) }
+            }
         }
     }
+
+    private fun markNow() = testScope.testScheduler.timeSource.markNow()
+
+    private fun vehicle(armed: Boolean) = Vehicle(
+        state = VehicleState(SYSTEM, VehicleType.COPTER, FlightMode.Named("Auto"), armed),
+        link = VehicleLink.CONNECTED,
+        lastHeartbeat = markNow(),
+        origin = DataOrigin.LIVE,
+    )
 
     /** Closed only on what the real gates would read of the read, or on [gateRefusal]. */
     private inner class StartRoutes : CommandRoutes {
@@ -487,6 +673,8 @@ class DefaultCommandRepositoryStartTest {
         const val READ_BOUND = 10_000L
         const val DURING_READ = 100L
         const val ANSWER_DELAY = 50L
+        const val HEARTBEAT_DELAY = 1L
+        const val ARMED_BOUND = 2_500L
         const val IN_PROGRESS_ANSWER = 3_000L
         const val IN_PROGRESS_TIMEOUT = 10_000L
         const val WITHIN_LATE_WINDOW = 5_000L
