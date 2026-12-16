@@ -1,7 +1,6 @@
 package com.owindev.gcs.core.mavlink
 
 import com.owindev.gcs.core.mavlink.MavlinkFraming.CHECKSUM_LENGTH
-import com.owindev.gcs.core.mavlink.MavlinkFraming.CHECKSUM_START
 import com.owindev.gcs.core.mavlink.MavlinkFraming.COMPAT_FLAGS_INDEX
 import com.owindev.gcs.core.mavlink.MavlinkFraming.COMPONENT_ID_INDEX
 import com.owindev.gcs.core.mavlink.MavlinkFraming.INCOMPAT_FLAGS_INDEX
@@ -363,9 +362,7 @@ object MavlinkEncoder {
         frame[COMPONENT_ID_INDEX] = componentId.toByte()
         frame.putLittleEndian(MESSAGE_ID_INDEX, messageId.toLong(), MSGID_BYTES)
         payload.copyInto(frame, destinationOffset = MAVLINK2_HEADER_LENGTH, startIndex = 0, endIndex = length)
-        val checksumIndex = MAVLINK2_HEADER_LENGTH + length
-        val checksum = MavlinkCrc.compute(frame, CHECKSUM_START, checksumIndex - CHECKSUM_START, crcExtra)
-        frame.putLittleEndian(checksumIndex, checksum.toLong(), CHECKSUM_LENGTH)
+        writeChecksum(frame, checksumIndex = MAVLINK2_HEADER_LENGTH + length, crcExtra)
         return frame
     }
 
