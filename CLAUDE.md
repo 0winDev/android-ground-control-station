@@ -230,7 +230,7 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - ArduPilot cuts a `PreArm:` format at 50 bytes before its arguments: a fixed text never comes in chunks (#100).
 - An enable parameter hides its group from the list, not from a request by name: test a source's claim in SITL (#101).
 - ArduPilot 4.7 replaced `ARMING_CHECK` with `ARMING_SKIPCHK` (checks to skip, -1 all): ask the vehicle for each name (#102).
-- A PARAM_VALUE names no target and comes unrequested too: it never proves the vehicle heard this GCS (#102).
+- A PARAM_VALUE names no target and comes unrequested too: it never proves the vehicle heard this GCS (#102, #205).
 - ArduPilot's reason for refusing an arm comes as STATUSTEXT, never in the COMMAND_ACK (#104).
 - ArduPilot asks for uploaded mission items with the deprecated MISSION_REQUEST by default (`GCS_config.h`): decode it (#148).
 - pymavlink 2.4.50's bundled XML lacks newer extensions (`opaque_id`): use a `mavgen` dialect from master (#148, #149).
@@ -249,6 +249,8 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - Receiving a mission, ArduCopter sends ON_GROUND at 1 Hz and home every 4 s: gate the items on HEARTBEAT (#152).
 - An uplink cut mid-upload ends as the vehicle's OPERATION_CANCELLED over the live downlink, not as no answer (#152).
 - ArduPilot answers a download with DENIED while another channel uploads, then with the count: note it, never fail on it (#153).
+- ArduPilot's signing clock is per channel and does not run by itself, GPS or not: a GCS that opens can find it over a minute behind (#205).
+- ArduCopter's GCS failsafe is fed only by HEARTBEAT, RC_CHANNELS_OVERRIDE and MANUAL_CONTROL: no other frame holds it off (#205).
 
 **Test data and references**
 - Edge-case frames, expected LENs and MGRS letters come from pymavlink and reference tools, not by hand (#9, #37, #40).
@@ -335,6 +337,9 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - ArduPilot leaves MISSION_CURRENT's `mission_id` out: another GCS's change after a read shows only in the next read (#159).
 - ArduCopter disarms 10 s after an arm on the ground: what a start waits for runs from the arm, not from the slide (#159).
 - ArduCopter stays in AUTO after a route and refuses to arm there (`Auto mode not armable`): set STABILIZE before a second flight (#159).
+- With a signing key on the vehicle, Mission Planner without it says "no heartbeat" even on 5760: that is no failure (#205).
+- By its code, QGroundControl 5.0.8 signs no TCP or UDP link on a PC on Ethernet, and its "Send to Vehicle" then sends a zero key (#205).
+- The SITL process ends when the client on TCP 5760 leaves after a reboot: keep one connected for the whole session (#205).
 
 **Emulator, Windows and tooling**
 - `adb emu redir` rules die with the emulator and stale ones keep feeding it: run `adb emu redir list` first (#13, #14).
