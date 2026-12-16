@@ -29,7 +29,7 @@ import com.owindev.gcs.core.mavlink.MavlinkMessage.ParamRequestRead
  *
  * The payload is truncated of its trailing zero bytes, which "MAVLink 2 implementations must" do; the
  * first byte is always kept, since "The first byte of the payload is never truncated, even if the payload
- * consists entirely of zeros" (serialization.html, Empty-Byte Payload Truncation). Signing arrives in v0.6.
+ * consists entirely of zeros" (serialization.html, Empty-Byte Payload Truncation). [FrameSigner] signs them.
  *
  * Arguments out of range throw [IllegalArgumentException]: they are caller bugs, never network input,
  * and masking them would send a frame nobody asked for. A message without CRC_EXTRA in [MavlinkMessages]

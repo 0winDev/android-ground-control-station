@@ -3,7 +3,7 @@ package com.owindev.gcs.core.mavlink
 import com.owindev.gcs.core.mavlink.MavlinkFraming.CHECKSUM_START
 import com.owindev.gcs.core.mavlink.MavlinkFraming.MESSAGE_ID_INDEX
 
-// What MavlinkEncoder and TlogWriter do alike to the bytes of one MAVLink 2 frame.
+// What MavlinkEncoder, FrameSigner and TlogWriter do alike to the bytes of one MAVLink 2 frame.
 
 /** The message ID is 3 bytes, little-endian. */
 internal fun messageIdOf(frame: ByteArray): Int =

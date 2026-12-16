@@ -22,7 +22,7 @@ import com.owindev.gcs.core.mavlink.SignatureResult.VERIFIED
  *
  * Timestamps are in units of 10 µs since 2015-01-01 GMT.
  *
- * @param key 32 bytes, copied; any other length is a caller bug: [IllegalArgumentException].
+ * @param key 32 bytes, not all zero, copied; any other key is a caller bug: [IllegalArgumentException].
  */
 class SignatureVerifier(key: ByteArray) {
 

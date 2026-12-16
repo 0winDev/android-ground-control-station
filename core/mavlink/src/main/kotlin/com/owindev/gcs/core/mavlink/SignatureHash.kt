@@ -5,7 +5,7 @@ import java.security.MessageDigest
 /**
  * The signature of a frame with one key: the first 6 bytes of SHA-256 over the key and the frame up to its last 6
  * bytes, unlike the checksum with its start marker (https://mavlink.io/en/guide/message_signing.html, Signature).
- * Not thread-safe: it reuses its buffers.
+ * Shared by [SignatureVerifier] and [FrameSigner]. Not thread-safe: it reuses its buffers.
  */
 internal class SignatureHash(key: ByteArray) {
 
@@ -15,6 +15,8 @@ internal class SignatureHash(key: ByteArray) {
 
     init {
         require(key.size == KEY_LENGTH) { "A signing key has $KEY_LENGTH bytes, not ${key.size}" }
+        // ArduPilot's "no key": anyone could sign with it (ADR 0012).
+        require(key.any { it != 0.toByte() }) { "A signing key cannot be all zeros" }
     }
 
     /** Every byte is compared, so the time taken says nothing about where they differ. */
@@ -25,6 +27,11 @@ internal class SignatureHash(key: ByteArray) {
             difference = difference or (hash[index].toInt() xor signed[start + index].toInt())
         }
         return difference == 0
+    }
+
+    /** Writes the last 6 bytes of [signed] from all the ones before them. */
+    fun write(signed: ByteArray) {
+        hash.copyInto(signed, destinationOffset = compute(signed), startIndex = 0, endIndex = PREFIX_LENGTH)
     }
 
     /** Leaves the hash in [hash] and returns where the signature goes. */
