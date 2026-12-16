@@ -34,6 +34,9 @@ kover {
                     "com.owindev.gcs.core.domain.route.saved.RouteId",
                     "com.owindev.gcs.core.domain.route.saved.SaveResult*",
                     "com.owindev.gcs.core.domain.route.saved.WriteResult*",
+                    "com.owindev.gcs.core.domain.signing.KeyChangeResult",
+                    "com.owindev.gcs.core.domain.signing.MakeKeyResult*",
+                    "com.owindev.gcs.core.domain.signing.SigningKeyState",
                 )
             }
         }

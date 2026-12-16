@@ -176,6 +176,17 @@ class SigningKeyFileTest {
     }
 
     @Test
+    fun `GIVEN a Keystore that seals wrongly WHEN replacing the keys THEN it fails and the old ones stay`() {
+        keyFile.write(LinkKeys(ActiveKey.Held(ACTIVE)))
+        sealer.damaging = true
+
+        val result = invoking { keyFile.write(LinkKeys(ActiveKey.None)) }
+
+        result shouldThrow GeneralSecurityException::class
+        keyFile.read().described() shouldBeEqualTo LinkKeys(ActiveKey.Held(ACTIVE)).described()
+    }
+
+    @Test
     fun `GIVEN keys stored WHEN deleting them THEN there is none, and no file nor sealing key left`() {
         keyFile.write(LinkKeys(ActiveKey.Held(ACTIVE), waiting = WAITING))
         stored.copyTo(stored.temporary)

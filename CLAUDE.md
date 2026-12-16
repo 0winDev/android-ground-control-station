@@ -317,6 +317,7 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - A stop during a transfer comes before its clear, 9 s later: a clear's own gate checks the key too (#152).
 - `KeyStore.containsAlias` says false when Keystore fails: ask with `getKey`, which throws from API 31 (#209).
 - An atomic move can be undone by a power cut until its folder is synced too (#209).
+- Before deleting the last sign of a protected state, leave another: a retry that fails there reads as "never protected" (#209).
 
 **SITL and QGroundControl**
 - Mission Planner's simulator on Windows is enough; QGroundControl connects to SITL directly on TCP 5762 (#5).

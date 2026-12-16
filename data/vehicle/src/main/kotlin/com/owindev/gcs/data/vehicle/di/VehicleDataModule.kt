@@ -26,6 +26,7 @@ import com.owindev.gcs.core.domain.route.RouteValidator
 import com.owindev.gcs.core.domain.route.readback.MissionComparator
 import com.owindev.gcs.core.domain.route.readback.MissionReadRepository
 import com.owindev.gcs.core.domain.route.upload.RouteUploadRepository
+import com.owindev.gcs.core.domain.signing.SigningKeyRepository
 import com.owindev.gcs.core.domain.telemetry.GroundPositionRule
 import com.owindev.gcs.core.domain.telemetry.LandedRule
 import com.owindev.gcs.core.domain.telemetry.StalenessRule
@@ -64,6 +65,10 @@ import com.owindev.gcs.data.vehicle.recording.RecordingsFolder
 import com.owindev.gcs.data.vehicle.replay.DefaultReplayRepository
 import com.owindev.gcs.data.vehicle.replay.PipelineClock
 import com.owindev.gcs.data.vehicle.replay.TlogDatagramSource
+import com.owindev.gcs.data.vehicle.signing.DefaultSigningKeyRepository
+import com.owindev.gcs.data.vehicle.signing.KeystoreSealer
+import com.owindev.gcs.data.vehicle.signing.SIGNING_FOLDER
+import com.owindev.gcs.data.vehicle.signing.SigningKeyFile
 import com.owindev.gcs.data.vehicle.state.ActiveVehicle
 import com.owindev.gcs.data.vehicle.state.DefaultVehicleRepository
 import com.owindev.gcs.data.vehicle.telemetry.DefaultTelemetryRepository
@@ -74,6 +79,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import java.io.File
+import java.security.SecureRandom
 import java.time.Clock
 import javax.inject.Singleton
 import kotlin.time.TimeSource
@@ -143,6 +149,9 @@ abstract class VehicleDataModule {
 
     @Binds
     internal abstract fun bindMissionReads(impl: DefaultMissionReadRepository): MissionReads
+
+    @Binds
+    internal abstract fun bindSigningKeyRepository(impl: DefaultSigningKeyRepository): SigningKeyRepository
 
     @Binds
     internal abstract fun bindTimeSource(clock: PipelineClock): TimeSource.WithComparableMarks
@@ -292,6 +301,19 @@ abstract class VehicleDataModule {
             timeSource = ElapsedRealtimeTimeSource,
             clock = Clock.systemDefaultZone(),
             scope = scope + Dispatchers.IO,
+        )
+
+        /** The link's signing key, encrypted in the app's private files under a Keystore key (S-1). */
+        @Provides
+        @Singleton
+        internal fun provideSigningKeyRepository(
+            @ApplicationContext context: Context,
+            @ApplicationScope scope: CoroutineScope,
+        ): DefaultSigningKeyRepository = DefaultSigningKeyRepository(
+            file = SigningKeyFile(File(context.filesDir, SIGNING_FOLDER), KeystoreSealer(alias = "link-signing")),
+            random = SecureRandom(),
+            ioDispatcher = Dispatchers.IO,
+            scope = scope,
         )
 
         /** Imports are held to the recordings limit (REQ-038, REQ-039), whatever their source declares. */

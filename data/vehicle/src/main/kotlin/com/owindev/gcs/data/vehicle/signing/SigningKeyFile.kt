@@ -27,12 +27,26 @@ internal class SigningKeyFile(private val directory: File, private val sealer: S
         return LinkKeys.decode(plain).also { plain.fill(0) }
     }
 
+    /** Opens what it sealed before it replaces the old keys: a Keystore gone wrong must not cost them. */
     fun write(keys: LinkKeys) {
         val plain = keys.encoded()
         val sealed = sealer.seal(plain)
         plain.fill(0)
+        sealer.open(sealed).fill(0)
         Files.createDirectories(directory.toPath())
         file.replaceWith(sealed)
+    }
+
+    /**
+     * The next [write] makes a new sealing key. Until then there is a file that cannot be opened, an empty one if there
+     * was none: without either, the next [read] would find no key.
+     */
+    fun renewSealingKey() {
+        if (Files.notExists(file.toPath())) {
+            Files.createDirectories(directory.toPath())
+            file.replaceWith(ByteArray(0))
+        }
+        sealer.delete()
     }
 
     /** The sealing key goes first: without it, a file left behind says nothing. */

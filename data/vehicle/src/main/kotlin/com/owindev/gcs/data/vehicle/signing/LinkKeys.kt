@@ -1,13 +1,25 @@
 package com.owindev.gcs.data.vehicle.signing
 
+import com.owindev.gcs.core.domain.signing.SigningKeyState
 import java.security.GeneralSecurityException
 
-/** The key that signs and verifies the link, and the one [waiting] for the vehicle to sign with it (ADR 0012). */
+/**
+ * The key that signs and verifies the link, and the one [waiting] for the vehicle to sign with it (ADR 0012). Shared as
+ * they are: nobody changes their bytes.
+ */
 internal class LinkKeys(val active: ActiveKey, val waiting: ByteArray? = null) {
+
+    val state: SigningKeyState = when (active) {
+        ActiveKey.Loading -> SigningKeyState.LOADING
+        ActiveKey.None -> if (waiting == null) SigningKeyState.NONE else SigningKeyState.WAITING
+        is ActiveKey.Held -> if (waiting == null) SigningKeyState.ACTIVE else SigningKeyState.ACTIVE_NEW_WAITING
+        ActiveKey.Lost -> if (waiting == null) SigningKeyState.UNREADABLE else SigningKeyState.UNREADABLE_NEW_WAITING
+    }
 
     /** One byte for what each key is, then both keys, zeros for none: the length does not tell the state. */
     fun encoded(): ByteArray {
         val (kind, key) = when (active) {
+            ActiveKey.Loading -> error("Keys not read yet are never stored")
             ActiveKey.None -> NONE to NO_KEY
             is ActiveKey.Held -> HELD to active.key
             ActiveKey.Lost -> LOST to NO_KEY
@@ -45,6 +57,9 @@ internal class LinkKeys(val active: ActiveKey, val waiting: ByteArray? = null) {
 }
 
 internal sealed interface ActiveKey {
+
+    /** Not read from the disk yet: nothing is sent nor accepted. */
+    data object Loading : ActiveKey
 
     data object None : ActiveKey
 
