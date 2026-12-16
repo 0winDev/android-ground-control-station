@@ -150,6 +150,51 @@ class TlogWriterTest {
         result shouldBeEqualTo LogFrame.SignedUnknownMessage
     }
 
+    @Tag("REQ-036")
+    @Tag("REQ-049")
+    @Test
+    fun `GIVEN a verified frame with an unknown ID WHEN taking it for the log THEN it is the real one unsigned`() {
+        val signed = readFixture(SCALED_PRESSURE_SIGNED)
+
+        val result = writer.loggable(signed, MavlinkMessages, signatureVerified = true)
+
+        result.written().asList() shouldBeEqualTo readFixture(SCALED_PRESSURE).asList()
+    }
+
+    @Tag("REQ-036")
+    @Tag("REQ-049")
+    @Test
+    fun `GIVEN a verified SITL session WHEN taking it for the log THEN every frame is the one pymavlink unsigns`() {
+        val session = TlogReader().read(readFixture(SIGNED_SESSION))
+
+        val result = session.map { writer.loggable(it.frame, MavlinkMessages, signatureVerified = true).written() }
+
+        result.map { it.asList() } shouldBeEqualTo
+            TlogReader().read(readFixture(UNSIGNED_SESSION)).map { it.frame.asList() }
+    }
+
+    @Tag("REQ-049")
+    @Test
+    fun `GIVEN a verified unknown frame with a checksum no CRC_EXTRA gives WHEN taking it THEN it is left out`() {
+        val signed = readFixture(SCALED_PRESSURE_SIGNED)
+        val checksumHigh = signed.size - SIGNATURE_LENGTH - 1
+        signed[checksumHigh] = (signed[checksumHigh].toInt() xor 0x01).toByte()
+
+        val result = writer.loggable(signed, MavlinkMessages, signatureVerified = true)
+
+        result shouldBeEqualTo LogFrame.SignedUnknownMessage
+    }
+
+    @Tag("REQ-065")
+    @Test
+    fun `GIVEN a verified SETUP_SIGNING WHEN taking it for the log THEN it is still left out`() {
+        val setupSigning = readFixture(SETUP_SIGNING_SIGNED)
+
+        val result = writer.loggable(setupSigning, MavlinkMessages, signatureVerified = true)
+
+        result shouldBeEqualTo LogFrame.SetupSigning
+    }
+
     @Tag("REQ-049")
     @Test
     fun `GIVEN a SETUP_SIGNING WHEN taking it for the log THEN it is left out`() {
@@ -223,6 +268,8 @@ class TlogWriterTest {
         const val SCALED_PRESSURE = "unknown/scaled-pressure.bin"
         const val SCALED_PRESSURE_SIGNED = "derived/scaled-pressure-signed.bin"
         const val SETUP_SIGNING = "derived/setup-signing.bin"
+        const val SIGNED_SESSION = "signing/session.tlog"
+        const val UNSIGNED_SESSION = "signing/session-unsigned.tlog"
         const val SETUP_SIGNING_SIGNED = "derived/setup-signing-signed.bin"
 
         // common.xml and pymavlink 2.4.50's common dialect.
@@ -234,6 +281,7 @@ class TlogWriterTest {
         const val DISARMED_LOITER = "heartbeat/disarmed-loiter.bin"
         const val TIMESTAMP_LENGTH = 8
         const val CUT_FRAME_LENGTH = 15
+        const val SIGNATURE_LENGTH = 13
 
         // tlog/qgroundcontrol.records.csv, line 1.
         const val QGROUNDCONTROL_FIRST_TIMESTAMP = 1_792_091_306_747_000L

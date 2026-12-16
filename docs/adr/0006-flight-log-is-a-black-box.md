@@ -104,6 +104,12 @@ GCS replays it through the same parser as the live link, which still validates a
   recorder recognises it by its message ID, not by decoding it. These rules handle the signing key, so #70 needs
   `safety-reviewer`. The replay (#71) reads the log with the same parser, so unknown-ID frames in a log are only
   bytes there too.
+- Changed in #208: a signed frame with an unknown message ID is logged unsigned once its signature has verified. Its
+  CRC_EXTRA is worked out from its own checksum: each of the 256 values gives a different one, so at most one fits. It
+  is sound only after the signature, which covers the checksum: one wrong checksum in 256 has a CRC_EXTRA that fits
+  too, and the log would hold damaged bytes with a valid checksum. No other frame of an unknown message is rewritten.
+  LEN stays as received, and SETUP_SIGNING is still left out. The recorder uses it when the link verifies signatures
+  (#211).
 - Closed by [ADR 0012](0012-link-signing-policy.md): with an active key, a frame that does not verify is counted and
   never written to the .tlog (v0.6). Durability as built: records reach the disk when
   the writer's queue empties and a log is synced when it closes, so a crash loses at most the queued records.

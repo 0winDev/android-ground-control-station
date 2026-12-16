@@ -35,7 +35,7 @@ Status: ✅ done · 🚧 in progress · ⏳ pending · ➖ not applicable (with 
 
 | # | Control | Phase | Status | Evidence / notes |
 |---|---|---|---|---|
-| C-1 | MAVLink 2 signing implemented as specified (SHA-256 based, 48-bit signature, timestamp, link ID). | v0.6 | ⏳ | The codec verifies signatures (#206, `SignatureVerifierTest`); nothing uses it on the link yet (#211), and the app does not sign (#207). |
+| C-1 | MAVLink 2 signing implemented as specified (SHA-256 based, 48-bit signature, timestamp, link ID). | v0.6 | ⏳ | The codec verifies signatures (#206, `SignatureVerifierTest`) and signs frames (#207, `FrameSignerTest`); nothing uses either on the link yet (#210, #211). |
 | C-2 | Signing keys are 32 random bytes from a cryptographically secure source. | v0.6 | ⏳ | |
 | C-3 | Key rotation supported, with explicit operator confirmation. | v0.6 | ⏳ | Policy in ADR 0012 (#205): the old key stays in use until the vehicle signs with the new one, and a key is never changed while a live vehicle is armed. |
 

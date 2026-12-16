@@ -251,6 +251,7 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - ArduPilot answers a download with DENIED while another channel uploads, then with the count: note it, never fail on it (#153).
 - ArduPilot's signing clock is per channel and does not run by itself, GPS or not: a GCS that opens can find it over a minute behind (#205).
 - A key set puts ArduPilot's signing clock a minute ahead, and each boot another: after one it was 85 s ahead and ignored a station that signed with its own time (#206).
+- One wrong checksum in 256 has a CRC_EXTRA that fits: work one out only for a frame whose signature verified (#208).
 - ArduCopter's GCS failsafe is fed only by HEARTBEAT, RC_CHANNELS_OVERRIDE and MANUAL_CONTROL: no other frame holds it off (#205).
 
 **Test data and references**

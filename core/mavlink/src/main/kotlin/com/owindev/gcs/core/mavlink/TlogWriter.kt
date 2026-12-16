@@ -4,7 +4,6 @@ import com.owindev.gcs.core.mavlink.MavlinkFraming.CHECKSUM_LENGTH
 import com.owindev.gcs.core.mavlink.MavlinkFraming.CHECKSUM_START
 import com.owindev.gcs.core.mavlink.MavlinkFraming.INCOMPAT_FLAGS_INDEX
 import com.owindev.gcs.core.mavlink.MavlinkFraming.MAVLINK2_START_BYTE
-import com.owindev.gcs.core.mavlink.MavlinkFraming.MESSAGE_ID_INDEX
 import com.owindev.gcs.core.mavlink.MavlinkFraming.SIGNATURE_LENGTH
 import com.owindev.gcs.core.mavlink.MavlinkFraming.SIGNED_FLAG
 
@@ -16,7 +15,6 @@ import com.owindev.gcs.core.mavlink.MavlinkFraming.SIGNED_FLAG
 object TlogWriter {
 
     private const val LOW_BITS = 0x3L
-    private const val BYTE_MASK = 0xFF
 
     // common.xml. The codec does not decode it, so it is recognised by its ID alone.
     private const val SETUP_SIGNING_ID = 256
@@ -41,20 +39,21 @@ object TlogWriter {
      * signature removed and the checksum recomputed with [crcExtraLookup]. SETUP_SIGNING, a signed frame whose message
      * ID has no CRC_EXTRA and MAVLink 1 are [LogFrame.LeftOut]. Bytes that are not exactly one frame:
      * [IllegalArgumentException].
+     *
+     * With [signatureVerified], only for a frame [SignatureVerifier] has verified, a CRC_EXTRA the lookup lacks is
+     * worked out from the frame's own checksum: the signature covers it, so it is the sender's.
      */
-    fun loggable(frame: ByteArray, crcExtraLookup: CrcExtraLookup): LogFrame {
+    fun loggable(frame: ByteArray, crcExtraLookup: CrcExtraLookup, signatureVerified: Boolean = false): LogFrame {
         requireOneFrame(frame)
         if (frame[0] != MAVLINK2_START_BYTE) return LogFrame.Mavlink1
-        val messageId = unsigned(frame, MESSAGE_ID_INDEX) or
-            (unsigned(frame, MESSAGE_ID_INDEX + 1) shl Byte.SIZE_BITS) or
-            (unsigned(frame, MESSAGE_ID_INDEX + 2) shl 2 * Byte.SIZE_BITS)
-        val incompatFlags = unsigned(frame, INCOMPAT_FLAGS_INDEX)
+        val messageId = messageIdOf(frame)
+        val incompatFlags = frame.uint8(INCOMPAT_FLAGS_INDEX)
         return when {
             messageId == SETUP_SIGNING_ID -> LogFrame.SetupSigning
 
             incompatFlags and SIGNED_FLAG == 0 -> LogFrame.Write(frame)
 
-            else -> crcExtraLookup.crcExtraFor(messageId)
+            else -> (crcExtraLookup.crcExtraFor(messageId) ?: if (signatureVerified) crcExtraOf(frame) else null)
                 ?.let { LogFrame.Write(withoutSignature(frame, incompatFlags, it)) }
                 ?: LogFrame.SignedUnknownMessage
         }
@@ -63,11 +62,18 @@ object TlogWriter {
     private fun withoutSignature(signed: ByteArray, incompatFlags: Int, crcExtra: Int): ByteArray {
         val frame = signed.copyOf(signed.size - SIGNATURE_LENGTH)
         frame[INCOMPAT_FLAGS_INDEX] = (incompatFlags and SIGNED_FLAG.inv()).toByte()
-        val checksumIndex = frame.size - CHECKSUM_LENGTH
-        val checksum = MavlinkCrc.compute(frame, CHECKSUM_START, checksumIndex - CHECKSUM_START, crcExtra)
-        frame[checksumIndex] = checksum.toByte()
-        frame[checksumIndex + 1] = (checksum shr Byte.SIZE_BITS).toByte()
+        writeChecksum(frame, frame.size - CHECKSUM_LENGTH, crcExtra)
         return frame
+    }
+
+    private fun crcExtraOf(signed: ByteArray): Int? {
+        val checksumIndex = signed.size - SIGNATURE_LENGTH - CHECKSUM_LENGTH
+        return MavlinkCrc.crcExtraOf(
+            signed,
+            CHECKSUM_START,
+            checksumIndex - CHECKSUM_START,
+            checksum = signed.uint16(checksumIndex),
+        )
     }
 
     private fun requireOneFrame(frame: ByteArray) {
@@ -75,6 +81,4 @@ object TlogWriter {
             "Not exactly one MAVLink frame: ${frame.size} bytes"
         }
     }
-
-    private fun unsigned(bytes: ByteArray, index: Int): Int = bytes[index].toInt() and BYTE_MASK
 }

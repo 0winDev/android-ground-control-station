@@ -28,15 +28,28 @@ object MavlinkCrc {
      * hide a typo.
      */
     fun compute(bytes: ByteArray, offset: Int, length: Int, crcExtra: Int): Int {
+        require(crcExtra in 0..BYTE_MASK) { "CRC_EXTRA $crcExtra is outside 0..$BYTE_MASK" }
+        return accumulate(accumulateAll(bytes, offset, length), crcExtra)
+    }
+
+    /**
+     * The CRC_EXTRA with which [compute] gives [checksum] for the same bytes, or `null` if none does. It means
+     * something only when [checksum] is known to be right: a wrong one can have a CRC_EXTRA too.
+     */
+    internal fun crcExtraOf(bytes: ByteArray, offset: Int, length: Int, checksum: Int): Int? {
+        val crc = accumulateAll(bytes, offset, length)
+        return (0..BYTE_MASK).firstOrNull { accumulate(crc, it) == checksum }
+    }
+
+    private fun accumulateAll(bytes: ByteArray, offset: Int, length: Int): Int {
         require(offset >= 0 && length >= 0 && offset <= bytes.size - length) {
             "Range offset=$offset length=$length is outside an array of ${bytes.size} bytes"
         }
-        require(crcExtra in 0..BYTE_MASK) { "CRC_EXTRA $crcExtra is outside 0..$BYTE_MASK" }
         var crc = SEED
         for (index in offset until offset + length) {
             crc = accumulate(crc, bytes[index].toInt())
         }
-        return accumulate(crc, crcExtra)
+        return crc
     }
 
     /** One step of `crc_accumulate` from the reference `checksum.h`. */
