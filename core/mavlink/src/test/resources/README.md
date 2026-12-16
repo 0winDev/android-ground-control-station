@@ -875,3 +875,11 @@ with the public test key `00 01 02 … 1f`.
 | `signing/session.tlog` | TCP 5762 of SITL ArduCopter 4.8.0-dev `fce586fa`, 409 frames in 40 s with a reboot: 354 the vehicle signed, 35 HEARTBEATs a simulated station 255/190 signed and 20 Mission Planner sent unsigned, both forwarded by the vehicle | real signatures verify, through a reboot and from two senders; all sent again are replays |
 | `signing/session.tsv` | pymavlink: system, component, message ID, link ID, signing timestamp, accepted or rejected | expected result of each frame |
 | `signing/frames.tsv` | `heartbeat/disarmed-stabilize.bin`'s message signed by pymavlink: name and bytes | each rule alone: see `frames()` in the script |
+
+## Signing and unsigning (#207)
+
+Made by `py tools/fixtures/signing_outgoing_fixtures.py <app.up.tlog>` (pymavlink 2.4.50), with the same test key.
+
+| File | Origin | What it proves |
+|---|---|---|
+| `signing/outgoing.tsv` | one real frame of each of the 9 messages the app sends, recorded by `sitl_relay.py` in SITL (#158), and the same message signed by pymavlink with three pairs of link ID and timestamp | the signer's exact bytes |
