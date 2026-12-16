@@ -4,6 +4,8 @@
     <cloud-backup>
         <!-- Flight logs: a record of where the vehicle flew stays on this device. -->
         <exclude domain="file" path="tlogs" />
+        <!-- The link's signing key, encrypted: its Keystore key never leaves this device. -->
+        <exclude domain="file" path="signing" />
         <!-- Saved routes, with SQLite's write-ahead log and shared memory files and Room's lock file beside them. -->
         <exclude domain="database" path="routes.db" />
         <exclude domain="database" path="routes.db-wal" />
@@ -12,6 +14,7 @@
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="tlogs" />
+        <exclude domain="file" path="signing" />
         <exclude domain="database" path="routes.db" />
         <exclude domain="database" path="routes.db-wal" />
         <exclude domain="database" path="routes.db-shm" />

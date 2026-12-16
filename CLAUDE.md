@@ -315,6 +315,8 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - NaN fails every comparison: write a limit as what is allowed (`in`, `<=`), so NaN and ±∞ fall outside (#150).
 - A clear of `mission_type` 255 also removes the fence and rally points: name the mission, 0, and test that it does (#165).
 - A stop during a transfer comes before its clear, 9 s later: a clear's own gate checks the key too (#152).
+- `KeyStore.containsAlias` says false when Keystore fails: ask with `getKey`, which throws from API 31 (#209).
+- An atomic move can be undone by a power cut until its folder is synced too (#209).
 
 **SITL and QGroundControl**
 - Mission Planner's simulator on Windows is enough; QGroundControl connects to SITL directly on TCP 5762 (#5).

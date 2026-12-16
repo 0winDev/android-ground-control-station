@@ -50,7 +50,7 @@ class LastClosedMarkerTest {
         marker.write(FIRST)
         marker.write(SECOND)
 
-        val result = marker.read() to File(directory, LastClosedMarker.TEMPORARY_NAME).exists()
+        val result = marker.read() to File(directory, "${LastClosedMarker.FILE_NAME}.tmp").exists()
 
         result shouldBeEqualTo (SECOND to false)
     }

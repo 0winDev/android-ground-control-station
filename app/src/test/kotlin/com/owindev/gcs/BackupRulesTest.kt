@@ -8,6 +8,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.w3c.dom.Document
 import org.w3c.dom.Element
@@ -91,6 +92,24 @@ class BackupRulesTest {
         result shouldContain file
     }
 
+    @Tag("REQ-065")
+    @ParameterizedTest
+    @CsvSource(
+        "backup_rules.xml, full-backup-content",
+        "data_extraction_rules.xml, cloud-backup",
+        "data_extraction_rules.xml, device-transfer",
+    )
+    fun `GIVEN the rules of each Android version WHEN reading what they exclude THEN the signing key is`(
+        file: String,
+        section: String,
+    ) {
+        val rules = builder.parse(File(RULES_FOLDER, file))
+
+        val result = rules.excluded(section, FILES_DOMAIN)
+
+        result shouldContain SIGNING_FOLDER
+    }
+
     private fun Document.excluded(section: String, domain: String): List<String> {
         val excludes = (getElementsByTagName(section).item(0) as Element).getElementsByTagName("exclude")
         return (0 until excludes.length)
@@ -106,6 +125,9 @@ class BackupRulesTest {
 
         /** `RECORDINGS_FOLDER` in `:data:vehicle`, internal to it. */
         const val RECORDINGS_FOLDER = "tlogs"
+
+        /** `SIGNING_FOLDER` in `:data:vehicle`, internal to it. */
+        const val SIGNING_FOLDER = "signing"
 
         /** `RouteDatabase.FILE_NAME` in `:data:route`, internal to it, and the SQLite and Room files beside it. */
         const val ROUTES_DATABASE = "routes.db"
