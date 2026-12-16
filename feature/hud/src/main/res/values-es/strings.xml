@@ -236,6 +236,7 @@
     <string name="hud_not_sent_altitude">altura fuera de rango</string>
     <string name="hud_not_sent_busy">otra orden está pendiente</string>
     <string name="hud_not_sent_send_failed">este dispositivo no pudo enviarla</string>
+    <string name="hud_not_sent_signing_key">la clave de firma no está disponible</string>
     <string name="hud_not_sent_preflight_red">chequeo prevuelo en rojo</string>
     <string name="hud_not_sent_preflight_unacknowledged">precauciones de prevuelo sin reconocer</string>
     <string name="hud_not_sent_mission_read_missing">no se pudo leer la misión del dron</string>

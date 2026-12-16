@@ -64,6 +64,7 @@ class NotSentTextTest {
             NotSentReason.StoppedByOperator,
             NotSentReason.Busy,
             NotSentReason.SendFailed,
+            NotSentReason.SigningKeyUnavailable,
         )
 
         val result = reasons.map { UploadNotSentReason.Refused(it).words() }
@@ -82,6 +83,7 @@ class NotSentTextTest {
             R.string.mission_not_sent_stopped_by_operator,
             R.string.mission_not_sent_busy,
             R.string.mission_not_sent_send_failed,
+            R.string.mission_not_sent_signing_key,
         ).map { Words(it) }
     }
 

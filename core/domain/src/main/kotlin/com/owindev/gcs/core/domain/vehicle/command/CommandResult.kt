@@ -119,6 +119,9 @@ sealed interface NotSentReason {
 
     data object SendFailed : NotSentReason
 
+    /** The link's signing key is not read yet or cannot be read: it would leave unsigned (REQ-064). */
+    data object SigningKeyUnavailable : NotSentReason
+
     /** An arm or a take off while these pre-flight items are red. */
     data class PreflightRed(val items: List<PreflightItem>) : NotSentReason
 
