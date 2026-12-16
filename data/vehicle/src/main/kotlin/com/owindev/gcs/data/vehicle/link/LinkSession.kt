@@ -11,6 +11,7 @@ import com.owindev.gcs.data.vehicle.di.ApplicationScope
 import com.owindev.gcs.data.vehicle.recording.FlightRecorder
 import com.owindev.gcs.data.vehicle.replay.PipelineClock
 import com.owindev.gcs.data.vehicle.replay.ReplayClock
+import com.owindev.gcs.data.vehicle.signing.LinkSigning
 import com.owindev.gcs.data.vehicle.state.ActiveVehicle
 import com.owindev.gcs.data.vehicle.state.HeartbeatMapper
 import java.io.EOFException
@@ -112,6 +113,7 @@ internal val LINK_STABLE_AFTER: Duration = LINK_RETRY_MAX * 2
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
+@Suppress("LongParameterList")
 internal class LinkSession @Inject constructor(
     private val live: DatagramSource,
     @param:ApplicationScope private val scope: CoroutineScope,
@@ -119,6 +121,7 @@ internal class LinkSession @Inject constructor(
     private val pipelineClock: PipelineClock,
     private val recorder: FlightRecorder,
     private val activeVehicle: ActiveVehicle,
+    private val signing: LinkSigning,
 ) {
 
     private val mutableStatus = MutableStateFlow<LinkStatus>(LinkStatus.Running(datagrams = 0))
@@ -174,6 +177,7 @@ internal class LinkSession @Inject constructor(
     fun <T> whileOpen(flow: Flow<T>): Flow<T> = merge(messages.transform { }, flow)
 
     private fun liveMessages(session: SessionId): Flow<ReceivedMessage> = flow {
+        signing.awaitRead()
         var datagrams = 0L
         var retryDelay = LINK_RETRY_FIRST
         var reopening = false
@@ -207,6 +211,7 @@ internal class LinkSession @Inject constructor(
                             LinkStatus.Running(datagrams)
                         }
                         parser.parseRaw(datagram.payload).forEach { raw ->
+                            signing.received(raw)
                             val message = decoded(raw, datagram.sender, session)
                             recorder.received(raw, message)
                             if (message != null) emit(message)

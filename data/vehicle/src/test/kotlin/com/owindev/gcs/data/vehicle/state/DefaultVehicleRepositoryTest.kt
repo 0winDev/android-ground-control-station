@@ -20,6 +20,7 @@ import com.owindev.gcs.data.vehicle.link.VehicleTarget
 import com.owindev.gcs.data.vehicle.link.uplinkOnTestClock
 import com.owindev.gcs.data.vehicle.recording.ignoringRecorder
 import com.owindev.gcs.data.vehicle.replay.ReplayClock
+import com.owindev.gcs.data.vehicle.signing.linkSigning
 import com.owindev.gcs.data.vehicle.telemetry.TelemetryRequester
 import com.owindev.gcs.data.vehicle.telemetry.TelemetryStore
 import io.mockk.CapturingSlot
@@ -769,7 +770,7 @@ class DefaultVehicleRepositoryTest {
             val activeVehicle = ActiveVehicle()
             val session = sessionOn(transport, activeVehicle)
             val requester = TelemetryRequester(
-                sender = GcsMessageSender(transport, ignoringRecorder(), session),
+                sender = GcsMessageSender(transport, ignoringRecorder(), session, linkSigning()),
                 session = session,
                 uplink = uplinkOnTestClock(),
                 store = telemetryStore,

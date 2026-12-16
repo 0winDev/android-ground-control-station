@@ -67,7 +67,9 @@ import com.owindev.gcs.data.vehicle.replay.PipelineClock
 import com.owindev.gcs.data.vehicle.replay.TlogDatagramSource
 import com.owindev.gcs.data.vehicle.signing.DefaultSigningKeyRepository
 import com.owindev.gcs.data.vehicle.signing.KeystoreSealer
+import com.owindev.gcs.data.vehicle.signing.LinkSigning
 import com.owindev.gcs.data.vehicle.signing.SIGNING_FOLDER
+import com.owindev.gcs.data.vehicle.signing.SigningClock
 import com.owindev.gcs.data.vehicle.signing.SigningKeyFile
 import com.owindev.gcs.data.vehicle.state.ActiveVehicle
 import com.owindev.gcs.data.vehicle.state.DefaultVehicleRepository
@@ -314,6 +316,22 @@ abstract class VehicleDataModule {
             random = SecureRandom(),
             ioDispatcher = Dispatchers.IO,
             scope = scope,
+        )
+
+        /** The signing time is kept beside the keys, out of backup too; it is no secret. */
+        @Provides
+        @Singleton
+        internal fun provideLinkSigning(
+            @ApplicationContext context: Context,
+            keys: DefaultSigningKeyRepository,
+            @ApplicationScope scope: CoroutineScope,
+        ): LinkSigning = LinkSigning(
+            keys = keys.keys,
+            clock = SigningClock(
+                directory = File(context.filesDir, SIGNING_FOLDER),
+                clock = Clock.systemUTC(),
+                scope = scope + Dispatchers.IO,
+            ),
         )
 
         /** Imports are held to the recordings limit (REQ-038, REQ-039), whatever their source declares. */

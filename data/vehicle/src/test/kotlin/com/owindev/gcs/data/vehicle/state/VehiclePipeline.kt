@@ -17,6 +17,7 @@ import com.owindev.gcs.data.vehicle.parameter.BatteryParameterRequester
 import com.owindev.gcs.data.vehicle.parameter.ParameterStore
 import com.owindev.gcs.data.vehicle.recording.ignoringRecorder
 import com.owindev.gcs.data.vehicle.replay.PipelineClock
+import com.owindev.gcs.data.vehicle.signing.linkSigning
 import com.owindev.gcs.data.vehicle.telemetry.TelemetryRequester
 import com.owindev.gcs.data.vehicle.telemetry.TelemetryStore
 import io.mockk.coEvery
@@ -46,7 +47,7 @@ internal fun TestScope.repositoryOn(
     rule: LinkLossRule = LinkLossRule(),
     uplink: DefaultUplinkRepository = uplinkOnTestClock(),
     heartbeatSender: GcsHeartbeatSender =
-        GcsHeartbeatSender(GcsMessageSender(transport, ignoringRecorder(), session), uplink),
+        GcsHeartbeatSender(GcsMessageSender(transport, ignoringRecorder(), session, linkSigning()), uplink),
     messageStore: MessageStore = MessageStore(activeVehicle, PreArmRule()),
     parameterStore: ParameterStore = ParameterStore(activeVehicle),
     scope: CoroutineScope = backgroundScope,
@@ -81,6 +82,7 @@ internal fun TestScope.sessionOn(transport: UdpTransport, activeVehicle: ActiveV
     pipelineClock = PipelineClock(testScheduler.timeSource),
     recorder = ignoringRecorder(),
     activeVehicle = activeVehicle,
+    signing = linkSigning(),
 )
 
 internal const val DISARMED_STABILIZE = "heartbeat/disarmed-stabilize.bin"

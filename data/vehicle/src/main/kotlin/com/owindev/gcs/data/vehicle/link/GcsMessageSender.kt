@@ -19,6 +19,8 @@ import com.owindev.gcs.core.transport.UdpTransport
 import com.owindev.gcs.data.vehicle.command.CommandRoute
 import com.owindev.gcs.data.vehicle.command.CommandSendResult
 import com.owindev.gcs.data.vehicle.recording.FlightRecorder
+import com.owindev.gcs.data.vehicle.signing.LinkSigning
+import java.io.IOException
 import java.net.InetSocketAddress
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -45,6 +47,9 @@ import kotlinx.coroutines.withContext
  *
  * Every frame sent goes to the [recorder] (REQ-049), under the same lock, so the log keeps them in sequence order.
  *
+ * With an active key each frame leaves signed, its time taken under the same lock (REQ-064); the log keeps it unsigned.
+ * While the key is not read or cannot be, nothing leaves: a failed send, or [NotSentReason.SigningKeyUnavailable].
+ *
  * Nothing is sent while the [session] plays a replay (REQ-037): [SendResult.NotOpen], as for a closed link. Its senders
  * never run then; this is the last guard, checked under the lock before every frame.
  */
@@ -53,6 +58,7 @@ internal class GcsMessageSender @Inject constructor(
     private val transport: UdpTransport,
     private val recorder: FlightRecorder,
     private val session: LinkSession,
+    private val signing: LinkSigning,
 ) {
 
     private val lock = Mutex()
@@ -96,6 +102,7 @@ internal class GcsMessageSender @Inject constructor(
 
     private suspend fun sendRouted(route: () -> CommandRoute, encode: (sequence: Int) -> ByteArray): CommandSendResult =
         lock.withLock {
+            signing.prepare()
             if (!isLive()) return@withLock CommandSendResult.NotSent(NotSentReason.Replay)
             when (val current = route()) {
                 is CommandRoute.Closed -> CommandSendResult.NotSent(current.reason)
@@ -104,8 +111,9 @@ internal class GcsMessageSender @Inject constructor(
         }
 
     private suspend fun send(to: InetSocketAddress, encode: (sequence: Int) -> ByteArray): SendResult = lock.withLock {
+        signing.prepare()
         if (!isLive()) return@withLock SendResult.NotOpen
-        sendHoldingLock(to, encode)
+        sendHoldingLock(to, encode) ?: SendResult.Failed(IOException("The signing key is not available"))
     }
 
     private fun isLive(): Boolean = session.session.value.origin == DataOrigin.LIVE
@@ -117,12 +125,16 @@ internal class GcsMessageSender @Inject constructor(
         SendResult.Sent -> CommandSendResult.Sent
         SendResult.NotOpen -> CommandSendResult.NotSent(NotSentReason.LinkLost)
         is SendResult.Failed -> CommandSendResult.NotSent(NotSentReason.SendFailed)
+        null -> CommandSendResult.NotSent(NotSentReason.SigningKeyUnavailable)
     }
 
-    private suspend fun sendHoldingLock(to: InetSocketAddress, encode: (sequence: Int) -> ByteArray): SendResult {
+    /** `null` if the signing key lets nothing leave. */
+    private suspend fun sendHoldingLock(to: InetSocketAddress, encode: (sequence: Int) -> ByteArray): SendResult? {
         currentCoroutineContext().ensureActive()
         val frame = encode(sequence)
-        val result = withContext(NonCancellable) { transport.send(frame, to) }
+        val result = withContext(NonCancellable) {
+            signing.outgoing(frame)?.let { outgoing -> transport.send(outgoing, to) }
+        }
         if (result == SendResult.Sent) {
             recorder.sent(frame)
             sequence = (sequence + 1) and SEQUENCE_MASK

@@ -29,6 +29,7 @@ import com.owindev.gcs.data.vehicle.parameter.ParameterStore
 import com.owindev.gcs.data.vehicle.recording.FlightRecorder
 import com.owindev.gcs.data.vehicle.recording.RecordingsFolder
 import com.owindev.gcs.data.vehicle.recording.ignoringRecorder
+import com.owindev.gcs.data.vehicle.signing.linkSigning
 import com.owindev.gcs.data.vehicle.state.ActiveVehicle
 import com.owindev.gcs.data.vehicle.state.DefaultVehicleRepository
 import com.owindev.gcs.data.vehicle.telemetry.TelemetryRequester
@@ -108,8 +109,9 @@ class ReplayPipelineTest {
             pipelineClock = clock,
             recorder = recorder,
             activeVehicle = activeVehicle,
+            signing = linkSigning(),
         )
-        val sender = GcsMessageSender(transport, recorder, session)
+        val sender = GcsMessageSender(transport, recorder, session, linkSigning())
         val parameterStore = ParameterStore(activeVehicle)
         vehicles = DefaultVehicleRepository(
             session = session,
@@ -370,7 +372,7 @@ class ReplayPipelineTest {
 
     /** A vehicle repository like the app's, timed on [timeSource] instead of the pipeline's clock itself. */
     private fun vehiclesOn(timeSource: TimeSource.WithComparableMarks): DefaultVehicleRepository {
-        val sender = GcsMessageSender(transport, recorder, session)
+        val sender = GcsMessageSender(transport, recorder, session, linkSigning())
         val parameterStore = ParameterStore(activeVehicle)
         return DefaultVehicleRepository(
             session = session,
