@@ -1,10 +1,16 @@
 package com.owindev.gcs.data.vehicle.signing
 
 import androidx.test.platform.app.InstrumentationRegistry
+import com.owindev.gcs.core.domain.signing.MakeKeyResult
 import com.owindev.gcs.data.vehicle.file.syncFolder
 import java.io.File
 import java.security.GeneralSecurityException
 import java.security.KeyStore
+import java.security.SecureRandom
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.amshove.kluent.invoking
 import org.amshove.kluent.shouldBeEqualTo
 import org.amshove.kluent.shouldNotBeEqualTo
@@ -120,6 +126,17 @@ class KeystoreSealerTest {
     }
 
     @Test
+    fun `GIVEN_a_key_made_and_active_WHEN_the_app_restarts_THEN_it_is_the_key_of_the_text_shown`() = runBlocking<Unit> {
+        val repository = repository()
+        val text = (repository.make() as MakeKeyResult.Made).text
+        repository.activate(SigningKeyText.keyOf(text))
+
+        val result = repository().keys.first { it.active != ActiveKey.Loading }.active
+
+        (result as ActiveKey.Held).key.toList() shouldBeEqualTo SigningKeyText.keyOf(text).toList()
+    }
+
+    @Test
     fun `GIVEN_the_keys_folder_WHEN_putting_its_names_on_the_disk_THEN_the_device_can`() {
         directory.mkdirs()
 
@@ -127,6 +144,13 @@ class KeystoreSealerTest {
 
         result shouldBeEqualTo true
     }
+
+    private fun repository() = DefaultSigningKeyRepository(
+        file = SigningKeyFile(directory, KeystoreSealer(ALIAS)),
+        random = SecureRandom(),
+        ioDispatcher = Dispatchers.IO,
+        scope = CoroutineScope(Dispatchers.Default),
+    )
 
     private companion object {
         const val ALIAS = "keystore-sealer-test"

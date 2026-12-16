@@ -3,6 +3,7 @@ package com.owindev.gcs.data.vehicle.signing
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.security.KeyStore
+import java.security.ProviderException
 import java.security.UnrecoverableKeyException
 import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
@@ -40,24 +41,32 @@ internal class KeystoreSealer(private val alias: String) : Sealer {
     private val keyStore: KeyStore by lazy { KeyStore.getInstance(PROVIDER).apply { load(null) } }
 
     // Not containsAlias: it also says false when Keystore fails, where getKey throws from API 31 on.
-    override fun exists(): Boolean = key() != null
+    override fun exists(): Boolean = answering { key() != null }
 
-    override fun seal(plain: ByteArray): ByteArray {
+    override fun seal(plain: ByteArray): ByteArray = answering {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key() ?: newKey())
         val ciphertext = cipher.doFinal(plain)
-        return cipher.iv + ciphertext
+        cipher.iv + ciphertext
     }
 
-    override fun open(sealed: ByteArray): ByteArray {
+    override fun open(sealed: ByteArray): ByteArray = answering {
         if (sealed.size <= IV_LENGTH) throw AEADBadTagException("Too short to hold an IV")
         val key = key() ?: throw UnrecoverableKeyException("The sealing key is gone")
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, sealed, 0, IV_LENGTH))
-        return cipher.doFinal(sealed, IV_LENGTH, sealed.size - IV_LENGTH)
+        cipher.doFinal(sealed, IV_LENGTH, sealed.size - IV_LENGTH)
     }
 
-    override fun delete() = keyStore.deleteEntry(alias)
+    override fun delete() = answering { keyStore.deleteEntry(alias) }
+
+    /** Makes whatever else a maker's Keystore throws a [ProviderException]: it must never close the app. */
+    @Suppress("TooGenericExceptionCaught")
+    private fun <T> answering(action: () -> T): T = try {
+        action()
+    } catch (error: RuntimeException) {
+        throw ProviderException(error)
+    }
 
     private fun key(): SecretKey? = keyStore.getKey(alias, null) as SecretKey?
 
