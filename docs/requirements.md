@@ -103,6 +103,18 @@ Verification methods: **T** = automated test, **A** = automated check in the bui
 | REQ-060 | A route shall start only after a slide-to-confirm gesture, with the pre-flight verdict Clear, the vehicle's downloaded mission equal to the validated route and the route valid again against the current home (REQ-055), checked under the sender's lock; otherwise nothing shall be sent and the reason shown. The flight map shall show the route and the item being flown. | T, S |
 | REQ-061 | The operator shall be able to create, edit and delete a route's waypoints on the map and in a list, on a 360 × 640 dp phone and a tablet, in English and Spanish. | T, S |
 
+## v0.6 — Link security
+
+| ID | Requirement | Method |
+|---|---|---|
+| REQ-062 | With a key, the codec shall verify a signed frame's 48-bit signature as the MAVLink signing guide defines it. | T, S |
+| REQ-063 | A signed frame shall be rejected if its timestamp is not newer than the last one accepted from the same system, component and link ID or, for a stream not heard before, if it is more than one minute behind this GCS's timestamp. | T, S |
+| REQ-064 | With an active key, every frame the GCS sends shall be signed, with a timestamp that always increases, also across restarts and clock changes. | T, S |
+| REQ-065 | The signing key shall have at least 256 bits from a cryptographically secure source, be stored only encrypted under an Android Keystore key, and never appear in logs, recordings, backups or screenshots. | T, I, S |
+| REQ-066 | With an active key, every frame that is unsigned, wrongly signed, replayed or too old (REQ-063) shall be dropped before any use, counted by reason and logged; the app shall never go back to accepting unsigned frames by itself. To an autopilot's frame with a valid signature whose new stream is too old the app shall answer only a signed PARAM_REQUEST_READ, to the address that sent it and at most one every 5 s in total, never a HEARTBEAT. | T, S |
+| REQ-067 | The app shall never send the key to the vehicle. Making, changing or removing a key in the app shall need a slide-to-confirm gesture and no armed live vehicle; a new key shall count as active only once the active vehicle has sent a frame with a valid signature made with it, whatever its timestamp, and the previous one shall stay in use until then. | T, S |
+| REQ-068 | The flight screen shall always show whether the link is unsigned, signed and verified, or signed without a key to verify it, whether a key is waiting for the vehicle or cannot be read, and say when frames are being rejected and why. | T, S |
+
 ## Requirement → verification matrix
 
 | ID | Verified by | Status |
@@ -192,7 +204,7 @@ Verification methods: **T** = automated test, **A** = automated check in the bui
 - REQ-034: MapLibre ignores the system proxy, so a dead network is checked with an unreachable style host.
 - REQ-034: on a map too narrow for the attribution beside its buttons, it folds into a button 5 s after the map shows or on a gesture (OSMF attribution guidelines 1.5.2).
 - REQ-017: on a 360 × 640 dp phone at font scale 1.3, a two-line age makes the LINK LOST emergency cover the vehicle on the map; the last data stay in sight.
-- REQ-049: MAVLink 1 frames from other stations are not recorded (ADR 0006).
+- REQ-049: MAVLink 1 frames from other stations are not recorded (ADR 0006), nor, with an active signing key, a frame that does not verify (ADR 0012).
 - REQ-049: a flight's recording can be replayed only after it closes: 30 s after the vehicles disarm, or 10 min after the link is lost while one is still armed; and a replay needs no live vehicle connected (REQ-037).
 - REQ-049: a disarm on the ground followed by an arm after 30 s splits the session into two logs, as does ArduCopter's own disarm 10 s after an arm without a take off.
 - REQ-049: a vehicle last heard armed and then lost keeps the log open until the 10-min close of the active vehicle.
@@ -320,3 +332,6 @@ Verification methods: **T** = automated test, **A** = automated check in the bui
 - REQ-060: the start must be confirmed within about 9.8 s of the arm, when ArduCopter disarms by itself on the ground. One that still arrives disarmed is accepted and leaves the vehicle in AUTO, where it cannot arm: the result says to change the vehicle's flight mode, which the app does not do.
 - REQ-060: the flight map draws the route in the editor, not the one uploaded: only its progress marks speak of what the vehicle holds, it shows no violation or geofence, and it is not drawn during a replay.
 - REQ-061: the route being edited lives in memory until the operator saves it (#157): it survives leaving the editor, even by the automatic return to flight when a vehicle arms, but a process death loses what was not saved. A text typed and not applied goes with the editor. Renaming a saved route and saving it replaces it, never makes a copy. A save that fails after another route was opened is not said: leaving its changes was accepted. A delete that fails after the list was closed is not said either: the route is still listed. A stored route that cannot be read whole is left out of the list without a word (#154's contract).
+- REQ-063: a vehicle's signing clock can be over a minute behind, with GPS too, when the app first hears it (ADR 0012): the app shows nothing from it until its answer to a signed read verifies, and the transmitter has control meanwhile.
+- REQ-063: until a stream is first heard, its frames from about the last minute of this GCS's clock can pass as new (ADR 0012).
+- REQ-063: signing proves order, not age: frames held back and delivered in order still verify, so old telemetry can look current and a held command can still reach the vehicle (ADR 0012).
