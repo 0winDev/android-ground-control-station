@@ -856,6 +856,15 @@ class HudCommandsViewModelTest {
                         CommandMessage.Level.CAUTION,
                     ),
                 ),
+                ResultInWords(
+                    VehicleCommand.RETURN_TO_LAUNCH,
+                    CommandResult.NotSent(NotSentReason.SigningKeyUnavailable),
+                    CommandMessage(
+                        R.string.hud_command_not_sent,
+                        listOf(rtl, TextArg(R.string.hud_not_sent_signing_key)),
+                        CommandMessage.Level.CAUTION,
+                    ),
+                ),
             ).map { Arguments.of(it) }
         }
 

@@ -11,8 +11,10 @@ import com.owindev.gcs.data.vehicle.recording.FlightRecorder
 import com.owindev.gcs.data.vehicle.replay.PipelineClock
 import com.owindev.gcs.data.vehicle.replay.REPLAY_SENDER
 import com.owindev.gcs.data.vehicle.replay.ReplayClock
+import com.owindev.gcs.data.vehicle.signing.LinkSigning
 import com.owindev.gcs.data.vehicle.state.ActiveVehicle
 import io.mockk.Runs as runs
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
@@ -52,10 +54,14 @@ class LinkSessionReplayTest {
     private val replayClock = ReplayClock(testScope.testScheduler.timeSource)
     private val pipelineClock = PipelineClock(testScope.testScheduler.timeSource)
 
+    private val signing: LinkSigning = mockk()
+
     private lateinit var session: LinkSession
 
     @BeforeEach
     fun setUp() {
+        every { signing.received(any()) } just runs
+        coEvery { signing.awaitRead() } just runs
         session = LinkSession(
             live = transport,
             scope = testScope.backgroundScope,
@@ -63,6 +69,7 @@ class LinkSessionReplayTest {
             pipelineClock = pipelineClock,
             recorder = recorder,
             activeVehicle = activeVehicle,
+            signing = signing,
         )
     }
 
@@ -103,6 +110,18 @@ class LinkSessionReplayTest {
                 recorder.sessionStopped()
             }
         }
+
+    @Tag("REQ-064")
+    @Test
+    fun `GIVEN a replay WHEN it plays THEN no frame of it counts for this GCS's signing time`() = testScope.runTest {
+        session.replay(replayOf(REPLAYED_VEHICLE), replayClock)
+
+        session.messages.first()
+
+        verifyNever {
+            signing.received(any())
+        }
+    }
 
     @Test
     fun `GIVEN a replay WHEN it plays THEN every message says it comes from the replay and its sender`() =

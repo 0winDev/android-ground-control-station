@@ -138,6 +138,7 @@
     <string name="mission_not_sent_stopped_by_operator">stopped by the operator</string>
     <string name="mission_not_sent_busy">another exchange with the vehicle is running; wait until it ends</string>
     <string name="mission_not_sent_send_failed">this device could not send it</string>
+    <string name="mission_not_sent_signing_key">the signing key is not available</string>
     <string name="mission_not_sent_other">not possible now</string>
     <string name="mission_read_matches">Read back: the vehicle\'s mission was this route when read</string>
     <string name="mission_read_none">Read back: there is no mission on the vehicle</string>

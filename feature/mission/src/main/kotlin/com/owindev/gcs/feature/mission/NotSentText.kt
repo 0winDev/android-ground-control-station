@@ -68,6 +68,8 @@ internal fun NotSentReason.text(): Int = when (this) {
 
     NotSentReason.SendFailed -> R.string.mission_not_sent_send_failed
 
+    NotSentReason.SigningKeyUnavailable -> R.string.mission_not_sent_signing_key
+
     // Only an arm, a take off or a route's start gives these.
     NotSentReason.NotArmed,
     NotSentReason.UploadRunning,

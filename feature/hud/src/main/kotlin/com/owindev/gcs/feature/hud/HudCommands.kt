@@ -355,6 +355,7 @@ internal fun NotSentReason.text(otherPending: Boolean): Int = when (this) {
     NotSentReason.AltitudeOutOfRange -> R.string.hud_not_sent_altitude
     NotSentReason.Busy -> if (otherPending) R.string.hud_not_sent_busy else R.string.hud_not_sent_late_window
     NotSentReason.SendFailed -> R.string.hud_not_sent_send_failed
+    NotSentReason.SigningKeyUnavailable -> R.string.hud_not_sent_signing_key
     is NotSentReason.PreflightRed -> R.string.hud_not_sent_preflight_red
     is NotSentReason.PreflightUnacknowledged -> R.string.hud_not_sent_preflight_unacknowledged
     NotSentReason.MissionReadMissing -> R.string.hud_not_sent_mission_read_missing

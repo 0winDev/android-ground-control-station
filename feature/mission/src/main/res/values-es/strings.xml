@@ -140,6 +140,7 @@
     <string name="mission_not_sent_stopped_by_operator">detenida por el operador</string>
     <string name="mission_not_sent_busy">hay otro intercambio en curso con el vehículo; espera a que termine</string>
     <string name="mission_not_sent_send_failed">este dispositivo no pudo enviarla</string>
+    <string name="mission_not_sent_signing_key">la clave de firma no está disponible</string>
     <string name="mission_not_sent_other">ahora no es posible</string>
     <string name="mission_read_matches">Leída del vehículo: su misión era esta ruta al leerla</string>
     <string name="mission_read_none">Leída del vehículo: no hay ninguna misión</string>

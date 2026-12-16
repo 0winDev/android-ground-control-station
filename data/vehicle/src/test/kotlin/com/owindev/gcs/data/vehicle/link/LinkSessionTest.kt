@@ -2,6 +2,7 @@ package com.owindev.gcs.data.vehicle.link
 
 import com.owindev.gcs.core.domain.link.DataOrigin
 import com.owindev.gcs.core.domain.vehicle.SystemId
+import com.owindev.gcs.core.mavlink.FrameSigner
 import com.owindev.gcs.core.mavlink.MavlinkMessage
 import com.owindev.gcs.core.mavlink.MavlinkMessages
 import com.owindev.gcs.core.mavlink.MavlinkParser
@@ -14,20 +15,30 @@ import com.owindev.gcs.data.vehicle.link.FIRST_SESSION
 import com.owindev.gcs.data.vehicle.recording.FlightRecorder
 import com.owindev.gcs.data.vehicle.recording.ignoringRecorder
 import com.owindev.gcs.data.vehicle.replay.PipelineClock
+import com.owindev.gcs.data.vehicle.signing.ActiveKey
+import com.owindev.gcs.data.vehicle.signing.LinkKeys
+import com.owindev.gcs.data.vehicle.signing.LinkSigning
+import com.owindev.gcs.data.vehicle.signing.linkSigning
+import com.owindev.gcs.data.vehicle.signing.signingClock
 import com.owindev.gcs.data.vehicle.state.ActiveVehicle
 import io.mockk.every
 import io.mockk.mockk
+import java.io.File
 import java.net.BindException
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.SocketException
+import java.time.Instant
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -38,6 +49,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeoutOrNull
 import org.amshove.kluent.shouldBeEqualTo
@@ -46,9 +58,14 @@ import org.amshove.kluent.shouldBeNull
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @Tag("REQ-016")
 class LinkSessionTest {
+
+    @TempDir
+    lateinit var temp: File
 
     private val testScope = TestScope()
     private val transport: UdpTransport = mockk()
@@ -59,14 +76,7 @@ class LinkSessionTest {
 
     @BeforeEach
     fun setUp() {
-        session = LinkSession(
-            live = transport,
-            scope = testScope.backgroundScope,
-            timeSource = testScope.testScheduler.timeSource,
-            pipelineClock = PipelineClock(testScope.testScheduler.timeSource),
-            recorder = recorder,
-            activeVehicle = activeVehicle,
-        )
+        session = sessionWith(linkSigning())
     }
 
     @Test
@@ -116,6 +126,42 @@ class LinkSessionTest {
 
         result shouldBeEqualTo listOf(LinkStatus.Running(datagrams = 0), LinkStatus.Failed(failure))
     }
+
+    @Tag("REQ-064")
+    @Test
+    fun `GIVEN a key not read yet WHEN a vehicle transmits THEN the socket opens only once the key is read`() =
+        testScope.runTest {
+            val keys = MutableStateFlow(LinkKeys(ActiveKey.Loading))
+            var sockets = 0
+            every { transport.datagrams() } answers {
+                sockets++
+                openWith(readFixture(DISARMED_STABILIZE))
+            }
+            val message = async { sessionWith(LinkSigning(keys, mockk())).messages.first() }
+            runCurrent()
+            val socketsBefore = sockets
+
+            keys.value = LinkKeys(ActiveKey.None)
+            val result = message.await()
+
+            socketsBefore shouldBeEqualTo 0
+            result shouldBeEqualTo disarmedStabilizeFromAutopilot()
+        }
+
+    @Tag("REQ-064")
+    @Test
+    fun `GIVEN a vehicle's signed frame WHEN its message is read THEN this GCS already signs with its time`() =
+        testScope.runTest {
+            val clock = signingClock(temp, Instant.EPOCH)
+            val signedFrame = FrameSigner(KEY, linkId = 1).sign(readFixture(DISARMED_STABILIZE), VEHICLE_TIME)
+            every { transport.datagrams() } returns openWith(signedFrame)
+            val signedSession = sessionWith(linkSigning(ActiveKey.Held(KEY), clock))
+
+            signedSession.messages.first()
+            val result = clock.next()
+
+            result shouldBeEqualTo VEHICLE_TIME
+        }
 
     @Tag("REQ-019")
     @Test
@@ -355,6 +401,7 @@ class LinkSessionTest {
                 pipelineClock = PipelineClock(testScheduler.timeSource),
                 recorder = ignoringRecorder(),
                 activeVehicle = ActiveVehicle(),
+                signing = linkSigning(),
             ).messages.launchIn(backgroundScope)
 
             delay(LONG_WAIT)
@@ -475,8 +522,20 @@ class LinkSessionTest {
         }
         return calls
     }
+
+    private fun sessionWith(signing: LinkSigning) = LinkSession(
+        live = transport,
+        scope = testScope.backgroundScope,
+        timeSource = testScope.testScheduler.timeSource,
+        pipelineClock = PipelineClock(testScope.testScheduler.timeSource),
+        recorder = recorder,
+        activeVehicle = activeVehicle,
+        signing = signing,
+    )
 }
 
+private const val VEHICLE_TIME = 37_735_200_000_000L
+private val KEY = ByteArray(32) { it.toByte() }
 private const val DISARMED_STABILIZE = "heartbeat/disarmed-stabilize.bin"
 private const val SCALED_PRESSURE = "unknown/scaled-pressure.bin"
 private const val MISSION_PLANNER = "gcs/heartbeat-mission-planner.bin"

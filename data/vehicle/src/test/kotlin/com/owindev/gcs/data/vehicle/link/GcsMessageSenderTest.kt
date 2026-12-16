@@ -2,6 +2,8 @@ package com.owindev.gcs.data.vehicle.link
 
 import com.owindev.gcs.core.domain.link.DataOrigin
 import com.owindev.gcs.core.domain.vehicle.command.NotSentReason
+import com.owindev.gcs.core.mavlink.FrameSigner
+import com.owindev.gcs.core.mavlink.MavlinkEncoder
 import com.owindev.gcs.core.mavlink.MavlinkMessage.CommandLong
 import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionAck
 import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionClearAll
@@ -12,6 +14,8 @@ import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionRequestList
 import com.owindev.gcs.core.mavlink.MavlinkMessage.ParamRequestRead
 import com.owindev.gcs.core.mavlink.MavlinkMessages
 import com.owindev.gcs.core.mavlink.MavlinkParser
+import com.owindev.gcs.core.mavlink.SignatureResult
+import com.owindev.gcs.core.mavlink.SignatureVerifier
 import com.owindev.gcs.core.testing.coVerifyNever
 import com.owindev.gcs.core.testing.verifyNever
 import com.owindev.gcs.core.transport.SendResult
@@ -20,14 +24,20 @@ import com.owindev.gcs.data.vehicle.command.CommandRoute
 import com.owindev.gcs.data.vehicle.command.CommandSendResult
 import com.owindev.gcs.data.vehicle.recording.FlightRecorder
 import com.owindev.gcs.data.vehicle.recording.ignoringRecorder
+import com.owindev.gcs.data.vehicle.signing.ActiveKey
+import com.owindev.gcs.data.vehicle.signing.SigningClock
+import com.owindev.gcs.data.vehicle.signing.linkSigning
+import com.owindev.gcs.data.vehicle.signing.signingClock
 import io.mockk.Runs as runs
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
+import java.io.File
 import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.time.Instant
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -39,9 +49,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import org.amshove.kluent.shouldBeEqualTo
+import org.amshove.kluent.shouldBeInstanceOf
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 
 /**
  * One sequence number for every message of this GCS's component, read back from the sent frames with the
@@ -49,6 +61,9 @@ import org.junit.jupiter.api.Test
  */
 @Tag("REQ-021")
 class GcsMessageSenderTest {
+
+    @TempDir
+    lateinit var temp: File
 
     private val transport: UdpTransport = mockk()
     private val recorder: FlightRecorder = ignoringRecorder()
@@ -63,13 +78,13 @@ class GcsMessageSenderTest {
             sent += firstArg<ByteArray>()
             results.removeFirstOrNull() ?: SendResult.Sent
         }
-        sender = GcsMessageSender(transport, recorder, liveSession())
+        sender = GcsMessageSender(transport, recorder, liveSession(), linkSigning())
     }
 
     @Tag("REQ-037")
     @Test
     fun `GIVEN the link plays a replay WHEN sending THEN nothing leaves and nothing is recorded`() = runTest {
-        val replaying = GcsMessageSender(transport, recorder, sessionOn(MutableStateFlow(REPLAY_SESSION)))
+        val replaying = replayingSender()
 
         val result = replaying.send(HEARTBEAT, PEER)
 
@@ -211,7 +226,7 @@ class GcsMessageSenderTest {
     fun `GIVEN the link plays a replay WHEN sending a command THEN nothing leaves and the route is never read`() =
         runTest {
             var routeReads = 0
-            val replaying = GcsMessageSender(transport, recorder, sessionOn(MutableStateFlow(REPLAY_SESSION)))
+            val replaying = replayingSender()
 
             val result = replaying.send(COMMAND) {
                 routeReads++
@@ -387,7 +402,7 @@ class GcsMessageSenderTest {
     fun `GIVEN the link plays a replay WHEN an item is sent THEN nothing leaves and the route is never read`() =
         runTest {
             var routeReads = 0
-            val replaying = GcsMessageSender(transport, recorder, sessionOn(MutableStateFlow(REPLAY_SESSION)))
+            val replaying = replayingSender()
 
             val result = replaying.sendMission(MISSION_ITEM) {
                 routeReads++
@@ -415,6 +430,107 @@ class GcsMessageSenderTest {
             )
         }
 
+    @Tag("REQ-064")
+    @Test
+    fun `GIVEN an active key WHEN every message of the app is sent THEN each leaves signed and is logged unsigned`() =
+        runTest {
+            val recorded = mutableListOf<ByteArray>()
+            every { recorder.sent(capture(recorded)) } just runs
+            val signed = signedSender()
+            val verifier = SignatureVerifier(KEY)
+            sendEverything(sender)
+            val unsigned = sent.toList()
+            listOf(sent, recorded).forEach { it.clear() }
+
+            sendEverything(signed)
+            val result = sent.map { verifier.verify(MavlinkParser(MavlinkMessages).parseRaw(it).single(), TIME) }
+
+            result shouldBeEqualTo List(10) { SignatureResult.VERIFIED }
+            sent.map(::headerOf) shouldBeEqualTo unsigned.map(::headerOf)
+            recorded.map { it.asList() } shouldBeEqualTo unsigned.map { it.asList() }
+        }
+
+    @Tag("REQ-064")
+    @Test
+    fun `GIVEN a signed frame that did not leave WHEN sending again THEN its time is not used again`() = runTest {
+        val signed = signedSender()
+        results = mutableListOf(SendResult.Failed(IOException()))
+        signed.send(HEARTBEAT, PEER)
+
+        val result = signed.send(HEARTBEAT, PEER)
+
+        result shouldBeEqualTo SendResult.Sent
+        sent.map { it.asList() } shouldBeEqualTo listOf(TIME, TIME + 1).map { time ->
+            val frame = MavlinkEncoder.encode(sequence = 0, systemId = 255, componentId = 190, HEARTBEAT)
+            FrameSigner(KEY, linkId = 100).sign(frame, time).asList()
+        }
+    }
+
+    @Tag("REQ-064")
+    @Test
+    fun `GIVEN a key that cannot be read or is not read yet WHEN sending THEN nothing leaves and the reason is told`() =
+        runTest {
+            val withheld = listOf(ActiveKey.Lost, ActiveKey.Loading).map { key ->
+                GcsMessageSender(transport, recorder, liveSession(), linkSigning(key))
+            }
+
+            val result = withheld.flatMap { sender ->
+                listOf(sender.send(COMMAND) { OPEN_ROUTE }, sender.sendMission(MISSION_COUNT) { OPEN_ROUTE })
+            }
+            val requests = withheld.map { it.send(HEARTBEAT, PEER) }
+
+            result shouldBeEqualTo List(4) { CommandSendResult.NotSent(NotSentReason.SigningKeyUnavailable) }
+            requests.forEach { it shouldBeInstanceOf SendResult.Failed::class }
+            coVerifyNever {
+                transport.send(any(), any())
+            }
+            verifyNever {
+                recorder.sent(any())
+            }
+        }
+
+    @Tag("REQ-043")
+    @Tag("REQ-064")
+    @Test
+    fun `GIVEN a slow disk before a frame WHEN its route closes or a replay starts THEN it does not leave`() = runTest {
+        var route: CommandRoute = OPEN_ROUTE
+        val session = MutableStateFlow(FIRST_SESSION)
+        val clock: SigningClock = mockk()
+        coEvery { clock.prepare() } coAnswers { delay(SEND_TIME) }
+        val signing = linkSigning(ActiveKey.Held(KEY), clock)
+        val signed = GcsMessageSender(transport, recorder, sessionOn(session), signing)
+        val command = async(start = CoroutineStart.UNDISPATCHED) { signed.send(COMMAND) { route } }
+        route = CommandRoute.Closed(NotSentReason.LinkLost)
+        val commandResult = command.await()
+        val heartbeat = async(start = CoroutineStart.UNDISPATCHED) { signed.send(HEARTBEAT, PEER) }
+        session.value = REPLAY_SESSION
+
+        val result = heartbeat.await()
+
+        commandResult shouldBeEqualTo CommandSendResult.NotSent(NotSentReason.LinkLost)
+        result shouldBeEqualTo SendResult.NotOpen
+        coVerifyNever {
+            transport.send(any(), any())
+        }
+    }
+
+    private suspend fun sendEverything(sender: GcsMessageSender) {
+        sender.send(HEARTBEAT, PEER)
+        sender.send(COMMAND, PEER)
+        sender.send(PARAM_REQUEST, PEER)
+        sender.send(COMMAND) { OPEN_ROUTE }
+        listOf(MISSION_COUNT, MISSION_ITEM, MISSION_CLEAR, MISSION_REQUEST_LIST, MISSION_REQUEST_INT, MISSION_ACK)
+            .forEach { message -> sender.sendMission(message) { OPEN_ROUTE } }
+    }
+
+    private fun replayingSender() =
+        GcsMessageSender(transport, recorder, sessionOn(MutableStateFlow(REPLAY_SESSION)), linkSigning())
+
+    private fun signedSender(): GcsMessageSender {
+        val clock = signingClock(temp, Instant.parse("2026-12-16T12:00:00Z"))
+        return GcsMessageSender(transport, recorder, liveSession(), linkSigning(ActiveKey.Held(KEY), clock))
+    }
+
     /** The header fields this test checks, as the codec's parser reads them. */
     private data class Header(val sequence: Int, val messageId: Int)
 
@@ -424,6 +540,10 @@ class GcsMessageSenderTest {
     }
 
     private companion object {
+        // 2026-12-16T12:00:00Z in units of 10 us since 2015-01-01.
+        const val TIME = 37_735_200_000_000L
+        val KEY = ByteArray(32) { it.toByte() }
+
         const val HEARTBEAT_ID = 0
         const val COMMAND_LONG_ID = 76
         const val PARAM_REQUEST_READ_ID = 20

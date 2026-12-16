@@ -11,6 +11,9 @@ import com.owindev.gcs.core.testing.verifyOnce
 import com.owindev.gcs.core.transport.SendResult
 import com.owindev.gcs.core.transport.UdpTransport
 import com.owindev.gcs.data.vehicle.recording.ignoringRecorder
+import com.owindev.gcs.data.vehicle.signing.ActiveKey
+import com.owindev.gcs.data.vehicle.signing.LinkSigning
+import com.owindev.gcs.data.vehicle.signing.linkSigning
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -57,7 +60,7 @@ class GcsHeartbeatSenderTest {
             results.removeFirstOrNull() ?: SendResult.Sent
         }
         uplink.answersFrom(PEER)
-        sender = GcsHeartbeatSender(GcsMessageSender(transport, ignoringRecorder(), liveSession()), uplink)
+        sender = senderWith(linkSigning())
     }
 
     @AfterEach
@@ -143,6 +146,21 @@ class GcsHeartbeatSenderTest {
             verifyOnce {
                 Log.w(TAG, "Sending the GCS HEARTBEAT failed", any())
             }
+        }
+
+    @Tag("REQ-064")
+    @Tag("REQ-045")
+    @Test
+    fun `GIVEN a signing key that cannot be read WHEN running THEN nothing leaves and the uplink is failing`() =
+        runTest {
+            mockkStatic(Log::class)
+            every { Log.w(any(), any<String>(), any()) } returns 0
+            backgroundScope.launch { senderWith(linkSigning(ActiveKey.Lost)).run { PEER } }
+
+            delay(TWO_AND_A_HALF_SECONDS)
+
+            sent shouldBeEqualTo emptyList()
+            uplink.health.value.failedHeartbeatPeriods shouldBeEqualTo 3
         }
 
     @Test
@@ -259,6 +277,9 @@ class GcsHeartbeatSenderTest {
 
         uplink.health.value.unansweredSince shouldNotBe null
     }
+
+    private fun senderWith(signing: LinkSigning) =
+        GcsHeartbeatSender(GcsMessageSender(transport, ignoringRecorder(), liveSession(), signing), uplink)
 
     /** One sent datagram as the codec reads it back. */
     private data class Decoded(val sequence: Int, val systemId: Int, val componentId: Int, val message: MavlinkMessage)
