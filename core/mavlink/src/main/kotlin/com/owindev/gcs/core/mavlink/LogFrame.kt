@@ -15,7 +15,7 @@ sealed interface LogFrame {
     /** SETUP_SIGNING carries the signing key: "omit SETUP_SIGNING messages from logs" (signing guide, Logging). */
     data object SetupSigning : LeftOut
 
-    /** A signed frame whose message ID has no CRC_EXTRA, so its checksum cannot be recomputed without the signature. */
+    /** A signed frame whose message ID has no CRC_EXTRA and which is not verified or whose checksum gives none. */
     data object SignedUnknownMessage : LeftOut
 
     /** A MAVLink 1 frame: the log holds MAVLink 2 only. */

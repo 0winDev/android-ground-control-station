@@ -876,10 +876,11 @@ with the public test key `00 01 02 … 1f`.
 | `signing/session.tsv` | pymavlink: system, component, message ID, link ID, signing timestamp, accepted or rejected | expected result of each frame |
 | `signing/frames.tsv` | `heartbeat/disarmed-stabilize.bin`'s message signed by pymavlink: name and bytes | each rule alone: see `frames()` in the script |
 
-## Signing and unsigning (#207)
+## Signing and unsigning (#207, #208)
 
 Made by `py tools/fixtures/signing_outgoing_fixtures.py <app.up.tlog>` (pymavlink 2.4.50), with the same test key.
 
 | File | Origin | What it proves |
 |---|---|---|
 | `signing/outgoing.tsv` | one real frame of each of the 9 messages the app sends, recorded by `sitl_relay.py` in SITL (#158), and the same message signed by pymavlink with three pairs of link ID and timestamp | the signer's exact bytes |
+| `signing/session-unsigned.tlog` | `signing/session.tlog` with each signed frame made unsigned and checked by pymavlink | what the log keeps of a verified frame, 41 of them of messages the codec does not know |

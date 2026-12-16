@@ -65,6 +65,17 @@ class MavlinkCrcTest {
         result shouldBeEqualTo wireChecksum(frame)
     }
 
+    @Tag("REQ-049")
+    @Test
+    fun `GIVEN a real frame summed with each CRC_EXTRA WHEN working it out THEN it is the same one`() {
+        val frame = readFixture(HEARTBEAT_FIXTURE)
+        val checksums = (0..MAX_BYTE).map { crc.compute(frame, CRC_OFFSET, crcLength(frame), it) }
+
+        val result = checksums.map { crc.crcExtraOf(frame, CRC_OFFSET, crcLength(frame), it) }
+
+        result shouldBeEqualTo (0..MAX_BYTE).toList()
+    }
+
     @Tag("REQ-011")
     @Test
     fun `GIVEN a real frame with one payload bit flipped WHEN computing the checksum THEN it does not match`() {
