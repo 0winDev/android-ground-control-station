@@ -1,5 +1,16 @@
 package com.owindev.gcs.core.mavlink
 
+import com.owindev.gcs.core.mavlink.MavlinkFraming.CHECKSUM_LENGTH
+import com.owindev.gcs.core.mavlink.MavlinkFraming.CHECKSUM_START
+import com.owindev.gcs.core.mavlink.MavlinkFraming.COMPAT_FLAGS_INDEX
+import com.owindev.gcs.core.mavlink.MavlinkFraming.COMPONENT_ID_INDEX
+import com.owindev.gcs.core.mavlink.MavlinkFraming.INCOMPAT_FLAGS_INDEX
+import com.owindev.gcs.core.mavlink.MavlinkFraming.LEN_INDEX
+import com.owindev.gcs.core.mavlink.MavlinkFraming.MAVLINK2_HEADER_LENGTH
+import com.owindev.gcs.core.mavlink.MavlinkFraming.MAVLINK2_START_BYTE
+import com.owindev.gcs.core.mavlink.MavlinkFraming.MESSAGE_ID_INDEX
+import com.owindev.gcs.core.mavlink.MavlinkFraming.SEQUENCE_INDEX
+import com.owindev.gcs.core.mavlink.MavlinkFraming.SYSTEM_ID_INDEX
 import com.owindev.gcs.core.mavlink.MavlinkMessage.CommandLong
 import com.owindev.gcs.core.mavlink.MavlinkMessage.Heartbeat
 import com.owindev.gcs.core.mavlink.MavlinkMessage.MissionAck
@@ -29,20 +40,8 @@ import com.owindev.gcs.core.mavlink.MavlinkMessage.ParamRequestRead
 @Suppress("TooManyFunctions")
 object MavlinkEncoder {
 
-    private const val START_MARKER = 0xFD.toByte()
-    private const val HEADER_LENGTH = 10
-    private const val CHECKSUM_LENGTH = 2
-    private const val LEN_INDEX = 1
-    private const val INCOMPAT_FLAGS_INDEX = 2
-    private const val COMPAT_FLAGS_INDEX = 3
-    private const val SEQ_INDEX = 4
-    private const val SYSID_INDEX = 5
-    private const val COMPID_INDEX = 6
-    private const val MSGID_INDEX = 7
     private const val MSGID_BYTES = 3
 
-    /** The checksum covers everything after the start marker. */
-    private const val CHECKSUM_OFFSET = 1
     private const val BYTE_MASK = 0xFF
     private const val UINT32_MAX = 0xFFFF_FFFFL
 
@@ -354,18 +353,18 @@ object MavlinkEncoder {
         require(componentId in SENDER_IDS) { "Component ID $componentId is outside $SENDER_IDS" }
         val crcExtra = checkNotNull(MavlinkMessages.crcExtraFor(messageId)) { "No CRC_EXTRA for message $messageId" }
         val length = truncatedLength(payload)
-        val frame = ByteArray(HEADER_LENGTH + length + CHECKSUM_LENGTH)
-        frame[0] = START_MARKER
+        val frame = ByteArray(MAVLINK2_HEADER_LENGTH + length + CHECKSUM_LENGTH)
+        frame[0] = MAVLINK2_START_BYTE
         frame[LEN_INDEX] = length.toByte()
         frame[INCOMPAT_FLAGS_INDEX] = 0
         frame[COMPAT_FLAGS_INDEX] = 0
-        frame[SEQ_INDEX] = sequence.toByte()
-        frame[SYSID_INDEX] = systemId.toByte()
-        frame[COMPID_INDEX] = componentId.toByte()
-        frame.putLittleEndian(MSGID_INDEX, messageId.toLong(), MSGID_BYTES)
-        payload.copyInto(frame, destinationOffset = HEADER_LENGTH, startIndex = 0, endIndex = length)
-        val checksumIndex = HEADER_LENGTH + length
-        val checksum = MavlinkCrc.compute(frame, CHECKSUM_OFFSET, checksumIndex - CHECKSUM_OFFSET, crcExtra)
+        frame[SEQUENCE_INDEX] = sequence.toByte()
+        frame[SYSTEM_ID_INDEX] = systemId.toByte()
+        frame[COMPONENT_ID_INDEX] = componentId.toByte()
+        frame.putLittleEndian(MESSAGE_ID_INDEX, messageId.toLong(), MSGID_BYTES)
+        payload.copyInto(frame, destinationOffset = MAVLINK2_HEADER_LENGTH, startIndex = 0, endIndex = length)
+        val checksumIndex = MAVLINK2_HEADER_LENGTH + length
+        val checksum = MavlinkCrc.compute(frame, CHECKSUM_START, checksumIndex - CHECKSUM_START, crcExtra)
         frame.putLittleEndian(checksumIndex, checksum.toLong(), CHECKSUM_LENGTH)
         return frame
     }

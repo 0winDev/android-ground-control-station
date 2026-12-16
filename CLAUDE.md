@@ -250,6 +250,7 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - An uplink cut mid-upload ends as the vehicle's OPERATION_CANCELLED over the live downlink, not as no answer (#152).
 - ArduPilot answers a download with DENIED while another channel uploads, then with the count: note it, never fail on it (#153).
 - ArduPilot's signing clock is per channel and does not run by itself, GPS or not: a GCS that opens can find it over a minute behind (#205).
+- A key set puts ArduPilot's signing clock a minute ahead, and each boot another: after one it was 85 s ahead and ignored a station that signed with its own time (#206).
 - ArduCopter's GCS failsafe is fed only by HEARTBEAT, RC_CHANNELS_OVERRIDE and MANUAL_CONTROL: no other frame holds it off (#205).
 
 **Test data and references**
@@ -260,6 +261,7 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - Adding a message breaks tests that borrowed it as "unknown": borrow one the roadmap will never decode (#37).
 - Kluent compares maps in iteration order: sort both sides (#10).
 - pymavlink drops all a corrupted LEN claims, our parser only the marker: it proves a frame invalid, no more (#67).
+- pymavlink 2.4.50 hands out an unknown message ID without checking its signature, and moves a stream's time before it checks: use `check_signature` and the C code (#206).
 - A reader without checksums anchors its plausibility window on two consecutive records, never one (#68).
 - Count a stream's messages, not only its gaps: one that stops leaves no gap between those counted (#28).
 - A capture's .tlog holds only what the vehicle sent: keep its AUTOPILOT_VERSION and raw counts in a file beside it (#112).
@@ -339,7 +341,8 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - ArduCopter stays in AUTO after a route and refuses to arm there (`Auto mode not armable`): set STABILIZE before a second flight (#159).
 - With a signing key on the vehicle, Mission Planner without it says "no heartbeat" even on 5760: that is no failure (#205).
 - By its code, QGroundControl 5.0.8 signs no TCP or UDP link on a PC on Ethernet, and its "Send to Vehicle" then sends a zero key (#205).
-- The SITL process ends when the client on TCP 5760 leaves after a reboot: keep one connected for the whole session (#205).
+- The SITL process ends when the client on TCP 5760 leaves after a reboot: keep one connected for the whole session (#205, #206).
+- ArduPilot forwards no HEARTBEAT to a channel where it already hears the same system and component: give each SITL client its own (#206).
 
 **Emulator, Windows and tooling**
 - `adb emu redir` rules die with the emulator and stale ones keep feeding it: run `adb emu redir list` first (#13, #14).

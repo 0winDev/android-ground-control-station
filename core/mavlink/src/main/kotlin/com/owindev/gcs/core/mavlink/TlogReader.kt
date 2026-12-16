@@ -1,5 +1,15 @@
 package com.owindev.gcs.core.mavlink
 
+import com.owindev.gcs.core.mavlink.MavlinkFraming.CHECKSUM_LENGTH
+import com.owindev.gcs.core.mavlink.MavlinkFraming.INCOMPAT_FLAGS_INDEX
+import com.owindev.gcs.core.mavlink.MavlinkFraming.LEN_INDEX
+import com.owindev.gcs.core.mavlink.MavlinkFraming.MAVLINK1_HEADER_LENGTH
+import com.owindev.gcs.core.mavlink.MavlinkFraming.MAVLINK1_START
+import com.owindev.gcs.core.mavlink.MavlinkFraming.MAVLINK2_HEADER_LENGTH
+import com.owindev.gcs.core.mavlink.MavlinkFraming.MAVLINK2_START
+import com.owindev.gcs.core.mavlink.MavlinkFraming.MAX_FRAME_LENGTH
+import com.owindev.gcs.core.mavlink.MavlinkFraming.SIGNATURE_LENGTH
+import com.owindev.gcs.core.mavlink.MavlinkFraming.SIGNED_FLAG
 import kotlin.math.abs
 
 /**
@@ -143,20 +153,7 @@ internal const val NOT_A_FRAME = -1
 // Negative, so it is never a length: 0 would let TlogWriter accept an empty frame.
 internal const val HEADER_INCOMPLETE = -2
 
-private const val MAVLINK2_START = 0xFD
-private const val MAVLINK1_START = 0xFE
-private const val MAVLINK2_HEADER_LENGTH = 10
-private const val MAVLINK1_HEADER_LENGTH = 6
-private const val CHECKSUM_LENGTH = 2
-private const val SIGNATURE_LENGTH = 13
-private const val MAX_PAYLOAD_LENGTH = 255
-private const val MAX_FRAME_LENGTH = MAVLINK2_HEADER_LENGTH + MAX_PAYLOAD_LENGTH + CHECKSUM_LENGTH + SIGNATURE_LENGTH
-private const val LEN_INDEX = 1
-private const val INCOMPAT_FLAGS_INDEX = 2
 private const val UNSIGNED_BYTE_MASK = 0xFF
-
-// MAVLINK_IFLAG_SIGNED: the only incompatibility flag that changes a frame's length.
-private const val SIGNED_FLAG = 0x01
 
 // The frame length from its header alone (https://mavlink.io/en/guide/serialization.html).
 internal fun mavlinkFrameLength(bytes: ByteArray, start: Int, available: Int): Int {

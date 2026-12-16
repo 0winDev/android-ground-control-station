@@ -1,5 +1,13 @@
 package com.owindev.gcs.core.mavlink
 
+import com.owindev.gcs.core.mavlink.MavlinkFraming.CHECKSUM_LENGTH
+import com.owindev.gcs.core.mavlink.MavlinkFraming.CHECKSUM_START
+import com.owindev.gcs.core.mavlink.MavlinkFraming.INCOMPAT_FLAGS_INDEX
+import com.owindev.gcs.core.mavlink.MavlinkFraming.MAVLINK2_START_BYTE
+import com.owindev.gcs.core.mavlink.MavlinkFraming.MESSAGE_ID_INDEX
+import com.owindev.gcs.core.mavlink.MavlinkFraming.SIGNATURE_LENGTH
+import com.owindev.gcs.core.mavlink.MavlinkFraming.SIGNED_FLAG
+
 /**
  * Writes .tlog records as pymavlink's `mavutil.py` does: the timestamp with its two low bits (pymavlink's link ID)
  * cleared, then exactly one frame, since a whole datagram after one timestamp breaks readers (ADR 0006). A negative
@@ -8,16 +16,7 @@ package com.owindev.gcs.core.mavlink
 object TlogWriter {
 
     private const val LOW_BITS = 0x3L
-    private const val MAVLINK2_START = 0xFD.toByte()
-    private const val INCOMPAT_FLAGS_INDEX = 2
-    private const val MESSAGE_ID_INDEX = 7
-    private const val CHECKSUM_LENGTH = 2
-    private const val SIGNATURE_LENGTH = 13
-    private const val SIGNED_FLAG = 0x01
     private const val BYTE_MASK = 0xFF
-
-    // The checksum covers the header after the start marker, then the payload.
-    private const val CHECKSUM_START = 1
 
     // common.xml. The codec does not decode it, so it is recognised by its ID alone.
     private const val SETUP_SIGNING_ID = 256
@@ -45,7 +44,7 @@ object TlogWriter {
      */
     fun loggable(frame: ByteArray, crcExtraLookup: CrcExtraLookup): LogFrame {
         requireOneFrame(frame)
-        if (frame[0] != MAVLINK2_START) return LogFrame.Mavlink1
+        if (frame[0] != MAVLINK2_START_BYTE) return LogFrame.Mavlink1
         val messageId = unsigned(frame, MESSAGE_ID_INDEX) or
             (unsigned(frame, MESSAGE_ID_INDEX + 1) shl Byte.SIZE_BITS) or
             (unsigned(frame, MESSAGE_ID_INDEX + 2) shl 2 * Byte.SIZE_BITS)

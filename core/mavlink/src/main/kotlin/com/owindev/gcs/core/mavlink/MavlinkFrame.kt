@@ -5,8 +5,8 @@ package com.owindev.gcs.core.mavlink
  *
  * [payload] holds the LEN bytes exactly as received; MAVLink 2 senders may have truncated trailing
  * zeros, which decoding restores. [signature] is the 13-byte signature block when the frame carries
- * `MAVLINK_IFLAG_SIGNED`, otherwise `null`; it is not verified here (signing arrives in v0.6, and its
- * hash covers the flag bytes, so both are kept).
+ * `MAVLINK_IFLAG_SIGNED`, otherwise `null`; it is not verified here: [SignatureVerifier] checks the
+ * frame's exact bytes.
  *
  * Not a data class: it holds arrays, so equality compares their contents explicitly.
  */
