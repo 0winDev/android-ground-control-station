@@ -37,6 +37,10 @@ and "Send to Vehicle" there sends an all-zero key, which turns signing off; it i
 The app never sends SETUP_SIGNING: the guide allows it only over a secure link, and UDP would show the key to the whole
 network. One key serves the link, not one per system ID, which is a number the sender writes.
 
+Keystore cannot sign for the app, since the signature is a plain SHA-256 and not an HMAC: the active and the waiting
+key are stored together in one file, encrypted with AES-GCM under a Keystore key. A file that cannot be opened, or that
+is missing while its Keystore key is still there, is a key that cannot be read.
+
 A key is never made, changed or removed while a live vehicle is armed. With no verified HEARTBEAT the app cannot tell:
 the slide says so and asks the operator to confirm that the vehicle is on the ground.
 
