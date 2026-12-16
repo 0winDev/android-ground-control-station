@@ -144,7 +144,7 @@ py tools/fixtures/derive_fixtures.py
 
 | File | How it was made | Used for |
 |---|---|---|
-| `derived/heartbeat-signed.bin` | The HEARTBEAT re-packed with the same seq/sysid/compid and signed by pymavlink: incompat `0x01`, link ID 0, timestamp `0x12345678`, test key `00 01 02 … 1f` (32 bytes, test only). pymavlink verifies the signature before the file is written. | A signed frame: the 13-byte signature is extracted (not verified until v0.6) |
+| `derived/heartbeat-signed.bin` | The HEARTBEAT re-packed with the same seq/sysid/compid and signed by pymavlink: incompat `0x01`, link ID 0, timestamp `0x12345678`, test key `00 01 02 … 1f` (32 bytes, test only). pymavlink verifies the signature before the file is written. | A signed frame: the 13-byte signature is extracted |
 | `derived/heartbeat-unknown-incompat.bin` | Incompat flags set to `0x02`, checksum recomputed with pymavlink's `x25crc` and CRC_EXTRA | Unsupported incompatibility flag: dropped (REQ-014) |
 | `derived/heartbeat-unknown-compat.bin` | Compat flags set to `0x80`, checksum recomputed the same way; pymavlink still decodes it | Unknown compatibility flag: ignored, the frame is accepted |
 | `derived/heartbeat-empty-payload.bin` | The HEARTBEAT header with LEN 0 and no payload, checksum recomputed with pymavlink's `x25crc` and CRC_EXTRA | Invalid frame: [serialization.html](https://mavlink.io/en/guide/serialization.html) says "The first byte of the payload is never truncated", so LEN 0 is dropped and counted |
@@ -864,3 +864,14 @@ derived/setup-signing-signed.bin    fd 2a 01 00 00 ff be 00 01 00 78 56 34 12 00
                                     06 07 08 09 0a 0b 0c 0d 0e 0f 10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f
                                     0f 82 00 78 56 34 12 00 00 8b 0c cc 4a 63 b1
 ```
+
+## Signatures (#206)
+
+Made by `py tools/fixtures/signing_fixtures.py <capture.tlog>` (pymavlink 2.4.50, same bytes for the same capture),
+with the public test key `00 01 02 … 1f`.
+
+| File | Origin | What it proves |
+|---|---|---|
+| `signing/session.tlog` | TCP 5762 of SITL ArduCopter 4.8.0-dev `fce586fa`, 409 frames in 40 s with a reboot: 354 the vehicle signed, 35 HEARTBEATs a simulated station 255/190 signed and 20 Mission Planner sent unsigned, both forwarded by the vehicle | real signatures verify, through a reboot and from two senders; all sent again are replays |
+| `signing/session.tsv` | pymavlink: system, component, message ID, link ID, signing timestamp, accepted or rejected | expected result of each frame |
+| `signing/frames.tsv` | `heartbeat/disarmed-stabilize.bin`'s message signed by pymavlink: name and bytes | each rule alone: see `frames()` in the script |
