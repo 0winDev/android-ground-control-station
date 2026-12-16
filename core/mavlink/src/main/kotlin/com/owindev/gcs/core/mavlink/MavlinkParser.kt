@@ -1,5 +1,19 @@
 package com.owindev.gcs.core.mavlink
 
+import com.owindev.gcs.core.mavlink.MavlinkFraming.CHECKSUM_LENGTH
+import com.owindev.gcs.core.mavlink.MavlinkFraming.CHECKSUM_START
+import com.owindev.gcs.core.mavlink.MavlinkFraming.COMPAT_FLAGS_INDEX
+import com.owindev.gcs.core.mavlink.MavlinkFraming.COMPONENT_ID_INDEX
+import com.owindev.gcs.core.mavlink.MavlinkFraming.INCOMPAT_FLAGS_INDEX
+import com.owindev.gcs.core.mavlink.MavlinkFraming.LEN_INDEX
+import com.owindev.gcs.core.mavlink.MavlinkFraming.MAVLINK2_HEADER_LENGTH
+import com.owindev.gcs.core.mavlink.MavlinkFraming.MAVLINK2_START_BYTE
+import com.owindev.gcs.core.mavlink.MavlinkFraming.MAX_FRAME_LENGTH
+import com.owindev.gcs.core.mavlink.MavlinkFraming.MESSAGE_ID_INDEX
+import com.owindev.gcs.core.mavlink.MavlinkFraming.SEQUENCE_INDEX
+import com.owindev.gcs.core.mavlink.MavlinkFraming.SIGNATURE_LENGTH
+import com.owindev.gcs.core.mavlink.MavlinkFraming.SIGNED_FLAG
+import com.owindev.gcs.core.mavlink.MavlinkFraming.SYSTEM_ID_INDEX
 import com.owindev.gcs.core.mavlink.RawFrame.UnknownMessage
 import com.owindev.gcs.core.mavlink.RawFrame.Valid
 
@@ -81,7 +95,7 @@ class MavlinkParser(private val crcExtraLookup: CrcExtraLookup) {
     ): List<T> {
         var frames: MutableList<T>? = null
         for (byte in datagram) {
-            if (buffered == 0 && byte != START_MARKER) {
+            if (buffered == 0 && byte != MAVLINK2_START_BYTE) {
                 skippedBytes++
                 continue
             }
@@ -98,7 +112,7 @@ class MavlinkParser(private val crcExtraLookup: CrcExtraLookup) {
         onUnknown: (frameLength: Int) -> T?,
     ): MutableList<T>? {
         var frames = found
-        while (buffered >= HEADER_LENGTH) {
+        while (buffered >= MAVLINK2_HEADER_LENGTH) {
             val incompatFlags = unsigned(INCOMPAT_FLAGS_INDEX)
             val payloadLength = unsigned(LEN_INDEX)
             if (headerRejected(incompatFlags, payloadLength)) {
@@ -106,7 +120,7 @@ class MavlinkParser(private val crcExtraLookup: CrcExtraLookup) {
                 continue
             }
             val signatureLength = if (incompatFlags and SIGNED_FLAG != 0) SIGNATURE_LENGTH else 0
-            val frameLength = HEADER_LENGTH + payloadLength + CHECKSUM_LENGTH + signatureLength
+            val frameLength = MAVLINK2_HEADER_LENGTH + payloadLength + CHECKSUM_LENGTH + signatureLength
             if (buffered < frameLength) return frames
             val crcExtra = crcExtraLookup.crcExtraFor(messageId())
             when {
@@ -146,7 +160,7 @@ class MavlinkParser(private val crcExtraLookup: CrcExtraLookup) {
     }
 
     private fun checksumMatches(payloadLength: Int, crcExtra: Int): Boolean {
-        val checksumIndex = HEADER_LENGTH + payloadLength
+        val checksumIndex = MAVLINK2_HEADER_LENGTH + payloadLength
         val computed = MavlinkCrc.compute(buffer, CHECKSUM_START, checksumIndex - CHECKSUM_START, crcExtra)
         val received = unsigned(checksumIndex) or (unsigned(checksumIndex + 1) shl Byte.SIZE_BITS)
         return computed == received
@@ -154,7 +168,7 @@ class MavlinkParser(private val crcExtraLookup: CrcExtraLookup) {
 
     private fun frame(): MavlinkFrame {
         val incompatFlags = unsigned(INCOMPAT_FLAGS_INDEX)
-        val payloadEnd = HEADER_LENGTH + unsigned(LEN_INDEX)
+        val payloadEnd = MAVLINK2_HEADER_LENGTH + unsigned(LEN_INDEX)
         val signatureStart = payloadEnd + CHECKSUM_LENGTH
         val signature = when (incompatFlags and SIGNED_FLAG) {
             0 -> null
@@ -167,7 +181,7 @@ class MavlinkParser(private val crcExtraLookup: CrcExtraLookup) {
             messageId = messageId(),
             incompatFlags = incompatFlags,
             compatFlags = unsigned(COMPAT_FLAGS_INDEX),
-            payload = buffer.copyOfRange(HEADER_LENGTH, payloadEnd),
+            payload = buffer.copyOfRange(MAVLINK2_HEADER_LENGTH, payloadEnd),
             signature = signature,
         )
     }
@@ -186,7 +200,7 @@ class MavlinkParser(private val crcExtraLookup: CrcExtraLookup) {
     /** Removes [count] bytes from the front, then any bytes before the next start marker (skipped). */
     private fun consume(count: Int) {
         var next = count
-        while (next < buffered && buffer[next] != START_MARKER) next++
+        while (next < buffered && buffer[next] != MAVLINK2_START_BYTE) next++
         skippedBytes += next - count
         buffer.copyInto(buffer, destinationOffset = 0, startIndex = next, endIndex = buffered)
         buffered -= next
@@ -195,25 +209,6 @@ class MavlinkParser(private val crcExtraLookup: CrcExtraLookup) {
     private fun unsigned(index: Int): Int = buffer[index].toInt() and BYTE_MASK
 
     private companion object {
-        const val START_MARKER = 0xFD.toByte()
-        const val HEADER_LENGTH = 10
-        const val CHECKSUM_LENGTH = 2
-        const val SIGNATURE_LENGTH = 13
-        const val MAX_PAYLOAD_LENGTH = 255
-        const val MAX_FRAME_LENGTH = HEADER_LENGTH + MAX_PAYLOAD_LENGTH + CHECKSUM_LENGTH + SIGNATURE_LENGTH
-        const val LEN_INDEX = 1
-        const val INCOMPAT_FLAGS_INDEX = 2
-        const val COMPAT_FLAGS_INDEX = 3
-        const val SEQUENCE_INDEX = 4
-        const val SYSTEM_ID_INDEX = 5
-        const val COMPONENT_ID_INDEX = 6
-        const val MESSAGE_ID_INDEX = 7
-
-        // The checksum covers the header after the start marker, then the payload.
-        const val CHECKSUM_START = 1
-
-        // MAVLINK_IFLAG_SIGNED, the only incompatibility flag defined by MAVLink 2.
-        const val SIGNED_FLAG = 0x01
         const val BYTE_MASK = 0xFF
     }
 }
