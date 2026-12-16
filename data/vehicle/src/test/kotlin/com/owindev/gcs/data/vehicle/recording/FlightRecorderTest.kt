@@ -490,7 +490,7 @@ class FlightRecorderTest {
             stopAndWrite()
 
             LastClosedMarker(directory).read() shouldBeEqualTo START_NAME
-            File(directory, LastClosedMarker.TEMPORARY_NAME).exists() shouldBeEqualTo false
+            File(directory, "${LastClosedMarker.FILE_NAME}.tmp").exists() shouldBeEqualTo false
         }
 
     @Tag("REQ-039")
