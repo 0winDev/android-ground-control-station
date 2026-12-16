@@ -98,10 +98,14 @@ station since it started, and no other one's HEARTBEAT holds it off.
 same link ID the vehicle ignored whichever was behind; with 100 it answered both. Mission Planner picks one at random,
 so 1 in 256 still meets it. One that changed on each start would fill the 16 streams.
 
-**This GCS's clock** is the highest of the device's clock, the last timestamp sent plus one, the last one stored plus
-a minute, and the highest verified from the vehicle. It is stored at least once a minute, and at once when it jumps by
-more than one. A frame with this GCS's own system, component and link ID is always dropped: it is one of its own, sent
-back.
+**This GCS's clock** is the highest of the device's clock, the last timestamp sent plus one, the last one stored plus a
+minute, and the highest verified. It is stored ahead, from half a minute after the last time, so that every timestamp
+sent is less than a minute after the stored one and a restart never uses one again. A jump waits for the disk 250 ms at
+most: if the disk refuses or is slower, the app signs and sends all the same, since a disk must not cost the operator
+RTL, and tries again with a later frame once that write has ended. A jump heard while a frame is leaving is stored with
+the next one. In those cases a timestamp is used twice only if the app restarts with a clock behind it, the device's own
+put back or a vehicle's ahead not yet heard again. A frame with this GCS's own system, component and link ID is always
+dropped: it is one of its own, sent back.
 
 **A key that cannot be read** is its own state, never "no key", also while a new one waits. On the ground the operator
 makes another and enters it by USB. In flight the app sends nothing and the vehicle goes LOST: the transmitter and the
