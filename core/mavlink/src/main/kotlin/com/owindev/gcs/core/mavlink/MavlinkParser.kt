@@ -35,7 +35,7 @@ import com.owindev.gcs.core.mavlink.RawFrame.Valid
  *   [ParserStats.skippedBytes]).
  *
  * MAVLink 1 frames are not parsed: their bytes are skipped while searching for a start marker. The
- * signature of a signed frame is extracted but not verified (v0.6).
+ * signature of a signed frame is extracted but not verified here: [SignatureVerifier] does.
  *
  * The buffer is fixed at the largest possible frame, so a corrupted LEN can neither grow memory nor
  * make the parser wait for more than one frame's worth of bytes. One parser per link, used from one
