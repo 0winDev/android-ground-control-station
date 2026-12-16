@@ -30,16 +30,19 @@ SITL (ArduCopter 4.8.0-dev, git `fce586fa`):
 
 ## Decision
 
-**The key.** The app makes a random text of at least 256 bits; the key is its SHA-256, as QGroundControl 5.0.8 and
-Mission Planner derive theirs. The operator enters the text in Mission Planner with the vehicle on USB. By its code,
-QGroundControl 5.0.8 does not sign on a link it takes as secure (direct USB, or TCP and UDP on a computer on Ethernet),
-and "Send to Vehicle" there sends an all-zero key, which turns signing off; it is not advised until tried on real USB.
+**The key.** The app makes a random text of at least 256 bits: 52 characters in 13 groups of 4 joined by hyphens, typed
+exactly as shown. The key is its SHA-256, as QGroundControl 5.0.8 and Mission Planner derive theirs. The operator enters
+the text in Mission Planner with the vehicle on USB. By its code, QGroundControl 5.0.8 does not sign on a link it takes
+as secure (direct USB, or TCP and UDP on a computer on Ethernet), and "Send to Vehicle" there sends an all-zero key,
+which turns signing off; it is not advised until tried on real USB.
 The app never sends SETUP_SIGNING: the guide allows it only over a secure link, and UDP would show the key to the whole
 network. One key serves the link, not one per system ID, which is a number the sender writes.
 
 Keystore cannot sign for the app, since the signature is a plain SHA-256 and not an HMAC: the active and the waiting
 key are stored together in one file, encrypted with AES-GCM under a Keystore key. A file that cannot be opened, or that
-is missing while its Keystore key is still there, is a key that cannot be read.
+is missing while its Keystore key is still there, is a key that cannot be read. So is one that Keystore does not answer
+for after three attempts, with no file either: a device whose Keystore is broken has no link, rather than one that may
+take unsigned frames.
 
 A key is never made, changed or removed while a live vehicle is armed. With no verified HEARTBEAT the app cannot tell:
 the slide says so and asks the operator to confirm that the vehicle is on the ground.
@@ -48,6 +51,7 @@ the slide says so and asks the operator to confirm that the vehicle is on the gr
 
 | Key | Accepted | Sent |
 |---|---|---|
+| Not read yet, at the start | Nothing | Nothing |
 | None | Everything, as in v0.5; signed frames are said to be not verified | Unsigned |
 | Waiting for the vehicle | Everything, until the active vehicle signs with it | Unsigned, which a vehicle that has the key ignores |
 | Active | Only what verifies, with no exception by message | Signed |
@@ -60,6 +64,8 @@ the slide says so and asks the operator to confirm that the vehicle is on the gr
   still dropped: the signature proves that the vehicle has the key. Asking for a recent one too would leave a vehicle
   without GPS waiting for ever. An old frame replayed can therefore only make the app stricter: at most it loses a
   vehicle that no longer signs, or signs with the previous key again, a failure of availability.
+- **A key that becomes active and cannot be stored is in use all the same,** and is stored on a later try. If the app
+  restarts before that, it waits for the vehicle's next signature: the one way back to waiting without the operator.
 - **With no active vehicle yet,** the first autopilot (component 1) whose frame carries a valid signature made with the
   waiting key becomes the active vehicle. Otherwise an app restarted during a key change would never see it.
 - **When a key becomes active, what was accepted before is dropped:** the state, the address and the acknowledgements. A

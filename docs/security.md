@@ -25,9 +25,9 @@ Status: ✅ done · 🚧 in progress · ⏳ pending · ➖ not applicable (with 
 
 | # | Control | Phase | Status | Evidence / notes |
 |---|---|---|---|---|
-| S-1 | The MAVLink signing key is never stored in plain text: it is encrypted at rest with a key held in Android Keystore. | v0.6 | 🚧 | Both keys of the link in one AES-256-GCM file, `filesDir/signing/keys`, under a Keystore key that gives no bytes (#209, `SigningKeyFileTest`, `KeystoreSealerTest` on API 26 and 36). A file that cannot be opened is a lost key, never "no key"; before API 31, a Keystore that fails to answer looks like one without the key, so a file lost at that same moment would read as "no key". Nothing makes a key yet (second PR of #209). The Keystore key asks for no unlocked screen, since the link runs with it locked (REQ-046): root or the app's own process can use it. |
+| S-1 | The MAVLink signing key is never stored in plain text: it is encrypted at rest with a key held in Android Keystore. | v0.6 | 🚧 | Both keys of the link in one AES-256-GCM file, `filesDir/signing/keys`, under a Keystore key that gives no bytes (#209, `SigningKeyFileTest`, `KeystoreSealerTest` on API 26 and 36). A file that cannot be opened is a lost key, never "no key"; before API 31, a Keystore that fails to answer looks like one without the key, so a file lost at that same moment would read as "no key". Keystore not answering after three attempts is an unreadable key too. A key that becomes active and cannot be stored waits for the vehicle again after a restart, until a later try stores it. Nothing uses the key on the link yet (#210, #211). The Keystore key asks for no unlocked screen, since the link runs with it locked (REQ-046): root or the app's own process can use it. |
 | S-2 | No secrets in source code, resources, build files or the repository. | v0.0 | ✅ | gitleaks pre-commit hook; `.gitignore` excludes keystores and `*.mavkey` |
-| S-3 | No sensitive data (keys, signatures) in logs. | v0.6 | ⏳ | |
+| S-3 | No sensitive data (keys, signatures) in logs. | v0.6 | 🚧 | Failures of the key's storage log their kind, never their message (#209, `DefaultSigningKeyRepositoryTest`); no type prints a key (#207). |
 | S-4 | Backups exclude the signing key and sensitive data (`data_extraction_rules.xml`, `backup_rules.xml`). | v0.6 | 🚧 | Flight logs (`tlogs/`) excluded from cloud backup and device transfer (#70, `BackupRulesTest`); saved routes (`routes.db` with its `-wal`, `-shm` and Room's `.lck`, #154); the signing key's folder (`signing/`, #209) |
 | S-5 | Missions and flight logs are stored in app-private storage. | v0.5 | ✅ | Flight logs in `filesDir/tlogs`, owner-only (`-rw-------`, checked in SITL, #70); imported logs (#74) are copied into the same folder, so the same rules and the backup exclusion of S-4 apply to them; saved routes in `databases/routes.db`, owner-only (`-rw-------`, checked on the emulator, #154) |
 
@@ -36,7 +36,7 @@ Status: ✅ done · 🚧 in progress · ⏳ pending · ➖ not applicable (with 
 | # | Control | Phase | Status | Evidence / notes |
 |---|---|---|---|---|
 | C-1 | MAVLink 2 signing implemented as specified (SHA-256 based, 48-bit signature, timestamp, link ID). | v0.6 | ⏳ | The codec verifies signatures (#206, `SignatureVerifierTest`) and signs frames (#207, `FrameSignerTest`); nothing uses either on the link yet (#210, #211). |
-| C-2 | Signing keys are 32 random bytes from a cryptographically secure source. | v0.6 | ⏳ | |
+| C-2 | Signing keys are 32 random bytes from a cryptographically secure source. | v0.6 | 🚧 | #209: SHA-256 of a text of 260 bits from `SecureRandom` (`SigningKeyTextTest`), as Mission Planner derives its own. The text is handed over once and not kept; a `String` cannot be wiped from memory, so it stays there until the memory is reused. No screen makes a key yet (#213). |
 | C-3 | Key rotation supported, with explicit operator confirmation. | v0.6 | ⏳ | Policy in ADR 0012 (#205): the old key stays in use until the vehicle signs with the new one, and a key is never changed while a live vehicle is armed. |
 
 ## MASVS-AUTH
