@@ -378,6 +378,8 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - A gate run in the background returns Gradle's exit code, never that of the last `grep` (#157).
 - A list row can be taller than the phone's list: bring the refused field into sight, not its row (#157).
 - Under LINK LOST a 360 × 640 dp phone has room for one slim line of banner: measure its whole surface on a device, not its text (#159).
+- A chip more wraps the phone's status bar and pushes LINK LOST over the vehicle: run `LinkLostPhoneTest` with its longest text (#212).
+- `uiautomator dump` prints nothing while telemetry moves the screen: crop a `screencap` instead (#212).
 - A screen holding MapLibre content needs `@UiComposable`, or callers get MapLibre's applier (#73).
 - Never `--no-verify` a split commit: the hooks check the files as staged (#73).
 - A mutant whose pattern ktlint rewrapped never applies: a mutation script reports every pattern it did not find (#151).
