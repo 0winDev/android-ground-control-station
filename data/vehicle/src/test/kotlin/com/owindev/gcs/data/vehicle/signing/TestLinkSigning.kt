@@ -29,9 +29,10 @@ internal fun linkGate(
     clock: SigningClock = idleClock(),
     activeVehicle: ActiveVehicle = ActiveVehicle(),
     tally: FrameTally = FrameTally(DeviceClock(TimeSource.Monotonic)),
+    times: FrameTimes = FrameTimes(DeviceClock(TimeSource.Monotonic)),
     scope: CoroutineScope = CoroutineScope(Dispatchers.Unconfined),
     activate: suspend (ByteArray) -> KeyChangeResult = { KeyChangeResult.DONE },
-): LinkGate = LinkGate(keys, clock, activeVehicle, tally, scope, activate)
+): LinkGate = LinkGate(keys, clock, activeVehicle, tally, times, scope, activate)
 
 private fun idleClock(): SigningClock {
     val clock: SigningClock = mockk()
