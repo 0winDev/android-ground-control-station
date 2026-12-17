@@ -1,6 +1,8 @@
 package com.owindev.gcs.feature.hud
 
 import app.cash.turbine.test
+import com.owindev.gcs.core.domain.signing.FrameRejection
+import com.owindev.gcs.core.domain.signing.LinkSecurity
 import com.owindev.gcs.core.domain.signing.LinkSecurityRepository
 import com.owindev.gcs.core.domain.signing.LinkSecurityStatus
 import com.owindev.gcs.core.domain.vehicle.FlightMode
@@ -27,26 +29,26 @@ class LinkSecurityViewModelTest {
     @RegisterExtension
     val mainDispatcher = MainDispatcherExtension()
 
-    private val status = MutableStateFlow(LinkSecurityStatus.SIGNED)
+    private val security = MutableStateFlow(SIGNED)
     private val repository: LinkSecurityRepository = mockk()
 
     private lateinit var viewModel: LinkSecurityViewModel
 
     @BeforeEach
     fun setUp() {
-        every { repository.status } returns status
+        every { repository.security } returns security
         viewModel = LinkSecurityViewModel(repository)
     }
 
     @Test
     fun `GIVEN a signed link WHEN nobody has looked for 5 s THEN signed is not remembered`() = runTest {
-        viewModel.status.test { skipItems(1) }
+        viewModel.security.test { skipItems(1) }
         advanceTimeBy(5.seconds)
         runCurrent()
 
-        val result = viewModel.status.value
+        val result = viewModel.security.value
 
-        result shouldBeEqualTo LinkSecurityStatus.UNKNOWN
+        result shouldBeEqualTo LinkSecurity.UNKNOWN
     }
 
     @Test
@@ -56,15 +58,19 @@ class LinkSecurityViewModelTest {
         val lost = HudUiState.LinkLost(vehicle, sinceLastHeartbeat = 4.seconds, otherVehicles = emptyList())
         val shown = listOf(live, live.copy(port = null), lost, lost.copy(recorded = true))
 
-        val result = shown.map { LinkSecurityStatus.SIGNED.over(it, replaying = false) } +
-            LinkSecurityStatus.SIGNED.over(live, replaying = true)
+        val result = shown.map { SIGNED.over(it, replaying = false) } +
+            SIGNED.over(live, replaying = true)
 
         result shouldBeEqualTo listOf(
-            LinkSecurityStatus.SIGNED,
-            LinkSecurityStatus.UNKNOWN,
-            LinkSecurityStatus.SIGNED,
-            LinkSecurityStatus.UNKNOWN,
-            LinkSecurityStatus.UNKNOWN,
+            SIGNED,
+            LinkSecurity.UNKNOWN,
+            SIGNED,
+            LinkSecurity.UNKNOWN,
+            LinkSecurity.UNKNOWN,
         )
+    }
+
+    private companion object {
+        val SIGNED = LinkSecurity(LinkSecurityStatus.SIGNED, rejection = FrameRejection.UNSIGNED)
     }
 }

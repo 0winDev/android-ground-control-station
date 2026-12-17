@@ -1,6 +1,7 @@
 package com.owindev.gcs.data.vehicle.signing
 
 import com.owindev.gcs.core.domain.signing.KeyChangeResult
+import com.owindev.gcs.core.domain.signing.LinkSecurityRule
 import com.owindev.gcs.core.domain.time.DeviceClock
 import com.owindev.gcs.data.vehicle.state.ActiveVehicle
 import io.mockk.Runs as runs
@@ -29,7 +30,7 @@ internal fun linkGate(
     clock: SigningClock = idleClock(),
     activeVehicle: ActiveVehicle = ActiveVehicle(),
     tally: FrameTally = FrameTally(DeviceClock(TimeSource.Monotonic)),
-    times: FrameTimes = FrameTimes(DeviceClock(TimeSource.Monotonic)),
+    times: FrameTimes = FrameTimes(DeviceClock(TimeSource.Monotonic), LinkSecurityRule()),
     scope: CoroutineScope = CoroutineScope(Dispatchers.Unconfined),
     activate: suspend (ByteArray) -> KeyChangeResult = { KeyChangeResult.DONE },
 ): LinkGate = LinkGate(keys, clock, activeVehicle, tally, times, scope, activate)

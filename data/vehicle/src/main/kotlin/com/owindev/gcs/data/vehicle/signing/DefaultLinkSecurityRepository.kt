@@ -1,9 +1,9 @@
 package com.owindev.gcs.data.vehicle.signing
 
 import com.owindev.gcs.core.domain.link.DataOrigin
+import com.owindev.gcs.core.domain.signing.LinkSecurity
 import com.owindev.gcs.core.domain.signing.LinkSecurityRepository
 import com.owindev.gcs.core.domain.signing.LinkSecurityRule
-import com.owindev.gcs.core.domain.signing.LinkSecurityStatus
 import com.owindev.gcs.core.domain.signing.SigningKeyRepository
 import com.owindev.gcs.data.vehicle.link.LinkSession
 import com.owindev.gcs.data.vehicle.state.ActiveVehicle
@@ -26,15 +26,15 @@ internal class DefaultLinkSecurityRepository @Inject constructor(
     private val rule: LinkSecurityRule,
 ) : LinkSecurityRepository {
 
-    override val status: Flow<LinkSecurityStatus> = flow {
+    override val security: Flow<LinkSecurity> = flow {
         while (true) {
             emit(now())
             delay(PERIOD)
         }
     }.distinctUntilChanged()
 
-    private fun now(): LinkSecurityStatus = when (session.session.value.origin) {
-        DataOrigin.REPLAY -> LinkSecurityStatus.UNKNOWN
+    private fun now(): LinkSecurity = when (session.session.value.origin) {
+        DataOrigin.REPLAY -> LinkSecurity.UNKNOWN
         DataOrigin.LIVE -> rule.judge(keys.state.value, times.of(activeVehicle.liveSystemId))
     }
 

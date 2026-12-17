@@ -1,7 +1,9 @@
 package com.owindev.gcs.data.vehicle.signing
 
 import android.util.Log
+import com.owindev.gcs.core.domain.signing.FrameRejection
 import com.owindev.gcs.core.domain.signing.KeyChangeResult
+import com.owindev.gcs.core.domain.signing.LinkSecurityRule
 import com.owindev.gcs.core.domain.time.DeviceClock
 import com.owindev.gcs.core.domain.vehicle.SystemId
 import com.owindev.gcs.core.mavlink.FrameSigner
@@ -50,7 +52,7 @@ class LinkGateTest {
     private val keys = MutableStateFlow(LinkKeys(ActiveKey.Held(KEY)))
     private val activeVehicle = ActiveVehicle()
     private val tally = FrameTally(DeviceClock(testScope.testScheduler.timeSource))
-    private val times = FrameTimes(DeviceClock(testScope.testScheduler.timeSource))
+    private val times = FrameTimes(DeviceClock(testScope.testScheduler.timeSource), LinkSecurityRule())
     private val activated = mutableListOf<List<Byte>>()
     private val stored = mutableListOf<KeyChangeResult>()
     private lateinit var clock: SigningClock
@@ -188,6 +190,21 @@ class LinkGateTest {
         }
 
         result shouldBeEqualTo listOf(null, null, null, 0.seconds)
+    }
+
+    @Tag("REQ-068")
+    @Test
+    fun `GIVEN an active key WHEN a rejected frame comes THEN its reason counts for the system it says`() {
+        gate.received(raw(FRAME), PEER, FIRST_SESSION)
+        gate.received(heartbeatFrom(systemId = 1, componentId = 154, NEW_KEY), PEER, FIRST_SESSION)
+
+        val result = listOf(SystemId(1), SystemId(2), null).map { times.of(it).rejected.keys }
+
+        result shouldBeEqualTo listOf(
+            setOf(FrameRejection.BAD_SIGNATURE, FrameRejection.UNSIGNED),
+            emptySet(),
+            setOf(FrameRejection.UNSIGNED),
+        )
     }
 
     @Tag("REQ-068")

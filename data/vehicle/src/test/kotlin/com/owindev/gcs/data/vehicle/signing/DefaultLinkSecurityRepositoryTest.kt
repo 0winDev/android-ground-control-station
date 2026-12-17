@@ -2,6 +2,8 @@ package com.owindev.gcs.data.vehicle.signing
 
 import app.cash.turbine.test
 import com.owindev.gcs.core.domain.link.DataOrigin
+import com.owindev.gcs.core.domain.signing.FrameRejection
+import com.owindev.gcs.core.domain.signing.LinkSecurity
 import com.owindev.gcs.core.domain.signing.LinkSecurityRule
 import com.owindev.gcs.core.domain.signing.LinkSecurityStatus
 import com.owindev.gcs.core.domain.signing.SigningKeyRepository
@@ -14,6 +16,7 @@ import com.owindev.gcs.data.vehicle.link.SessionId
 import com.owindev.gcs.data.vehicle.state.ActiveVehicle
 import io.mockk.every
 import io.mockk.mockk
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -33,7 +36,7 @@ class DefaultLinkSecurityRepositoryTest {
     private val state = MutableStateFlow(SigningKeyState.ACTIVE)
     private val sessionId = MutableStateFlow(FIRST_SESSION)
     private val activeVehicle = ActiveVehicle()
-    private val times = FrameTimes(DeviceClock(testScope.testScheduler.timeSource))
+    private val times = FrameTimes(DeviceClock(testScope.testScheduler.timeSource), LinkSecurityRule())
     private val keys: SigningKeyRepository = mockk()
     private val session: LinkSession = mockk()
 
@@ -49,11 +52,11 @@ class DefaultLinkSecurityRepositoryTest {
 
     @Test
     fun `GIVEN a signed link WHEN its frames stop THEN it stops being signed by itself`() = testScope.runTest {
-        times.arrived(FrameVerdict.VERIFIED, systemId = 1)
-        repository.status.test {
+        times.arrived(FrameVerdict.VERIFIED, systemId = 1, fromAutopilot = true)
+        repository.security.test {
             val first = awaitItem()
 
-            val result = listOf(first, awaitItem())
+            val result = listOf(first, awaitItem()).map { it.status }
 
             result shouldBeEqualTo listOf(LinkSecurityStatus.SIGNED, LinkSecurityStatus.NOTHING_VERIFIED)
             testScheduler.currentTime shouldBeEqualTo 3.seconds.inWholeMilliseconds
@@ -63,41 +66,77 @@ class DefaultLinkSecurityRepositoryTest {
     @Test
     fun `GIVEN another system that verifies WHEN the active vehicle does not THEN the link is not signed`() =
         testScope.runTest {
-            times.arrived(FrameVerdict.VERIFIED, systemId = 2)
+            times.arrived(FrameVerdict.VERIFIED, systemId = 2, fromAutopilot = true)
 
-            repository.status.test {
+            repository.security.test {
                 val result = awaitItem()
 
-                result shouldBeEqualTo LinkSecurityStatus.NOTHING_VERIFIED
+                result shouldBeEqualTo LinkSecurity(LinkSecurityStatus.NOTHING_VERIFIED)
             }
         }
 
     @Test
     fun `GIVEN frames that keep verifying WHEN a minute passes THEN nothing more is told`() = testScope.runTest {
-        repository.status.test {
+        repository.security.test {
             skipItems(1)
             repeat(60) {
-                times.arrived(FrameVerdict.VERIFIED, systemId = 1)
+                times.arrived(FrameVerdict.VERIFIED, systemId = 1, fromAutopilot = true)
                 delay(1.seconds)
             }
 
             val result = awaitItem()
 
-            result shouldBeEqualTo LinkSecurityStatus.SIGNED
+            result shouldBeEqualTo LinkSecurity(LinkSecurityStatus.SIGNED)
             expectNoEvents()
         }
     }
 
     @Test
     fun `GIVEN a signed link WHEN a replay starts THEN it is neither signed nor unsigned`() = testScope.runTest {
-        times.arrived(FrameVerdict.VERIFIED, systemId = 1)
-        repository.status.test {
+        times.arrived(FrameVerdict.VERIFIED, systemId = 1, fromAutopilot = true)
+        repository.security.test {
             skipItems(1)
 
             sessionId.value = SessionId(DataOrigin.REPLAY, epoch = 2)
             val result = awaitItem()
 
-            result shouldBeEqualTo LinkSecurityStatus.UNKNOWN
+            result shouldBeEqualTo LinkSecurity.UNKNOWN
         }
+    }
+
+    @Test
+    fun `GIVEN a minute of rejected frames WHEN it ends THEN its one warning ends by itself 10 s later`() =
+        testScope.runTest {
+            repository.security.test {
+                val before = awaitItem()
+                repeat(600) {
+                    FLOOD.forEach { times.arrived(it, systemId = 1, fromAutopilot = true) }
+                    delay(100.milliseconds)
+                }
+                val warned = awaitItem()
+                val end = testScheduler.currentTime
+
+                val result = listOf(before, warned, awaitItem()).map { it.rejection }
+
+                result shouldBeEqualTo listOf(null, FrameRejection.BAD_SIGNATURE, null)
+                (testScheduler.currentTime - end) shouldBeEqualTo 10.seconds.inWholeMilliseconds
+            }
+        }
+
+    @Test
+    fun `GIVEN other systems' rejected frames WHEN there is an active vehicle THEN nothing is warned of`() =
+        testScope.runTest {
+            FLOOD.forEach { times.arrived(it, systemId = 2, fromAutopilot = true) }
+            times.arrived(FrameVerdict.TOO_OLD, systemId = 2, fromAutopilot = true)
+
+            repository.security.test {
+                val result = awaitItem()
+
+                result shouldBeEqualTo LinkSecurity(LinkSecurityStatus.NOTHING_VERIFIED)
+            }
+        }
+
+    private companion object {
+        val FLOOD = listOf(FrameVerdict.UNSIGNED, FrameVerdict.BAD_SIGNATURE, FrameVerdict.REPLAYED)
     }
 }

@@ -31,8 +31,29 @@ class SigningWordsTest {
     }
 
     @Test
-    fun `GIVEN the composables about signing WHEN reading the texts they use THEN every one is checked here`() {
-        val used = Regex("""R\.string\.(\w+)""").findAll(File(SOURCE).readText()).map { it.groupValues[1] }.toSet()
+    fun `GIVEN a vehicle that is not shown WHEN it is told why THEN the text sends to the transmitter`() {
+        val told = texts.values.flatMap { strings -> strings.filterKeys(NOT_SHOWN::containsMatchIn).values }
+
+        val result = told.filterNot { "transmitter" in it || "emisora" in it }
+
+        told.size shouldBeEqualTo 12
+        result.shouldBeEmpty()
+    }
+
+    @Test
+    fun `GIVEN a signing clock behind WHEN it is told THEN no text promises that the GPS will fix it`() {
+        val result = texts.values.flatMap { it.values }.filter { it.contains("gps", ignoreCase = true) }
+
+        result.shouldBeEmpty()
+    }
+
+    @Test
+    fun `GIVEN the code that says it WHEN reading the texts they use THEN every one is checked here`() {
+        val used = Regex("""R\.string\.(\w+)""").findAll(
+            SOURCES.joinToString {
+                File(it).readText()
+            },
+        ).map { it.groupValues[1] }.toSet()
 
         val result = texts.values.map { (used - NO_VALUE).sorted() == it.keys.sorted() }
 
@@ -59,8 +80,10 @@ class SigningWordsTest {
     }
 
     private companion object {
-        const val SOURCE = "src/main/kotlin/com/owindev/gcs/feature/hud/HudLinkSecurity.kt"
+        val SOURCES = listOf("HudLinkSecurity.kt", "SecurityLine.kt")
+            .map { "src/main/kotlin/com/owindev/gcs/feature/hud/$it" }
         const val NO_VALUE = "hud_no_value"
+        val NOT_SHOWN = Regex("^hud_signing_(hidden_.*|clock_behind|key_unreadable_effect)$")
         val PROMISES = Regex(
             "secur|safe|protect|encrypt|privat|privac|confiden|segur|proteg|protec|cifra|encript|privad|a salvo",
             RegexOption.IGNORE_CASE,
