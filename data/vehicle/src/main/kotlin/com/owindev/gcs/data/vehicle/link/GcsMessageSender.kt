@@ -72,8 +72,9 @@ internal class GcsMessageSender @Inject constructor(
     suspend fun send(commandLong: CommandLong, to: InetSocketAddress): SendResult =
         send(to) { sequence -> MavlinkEncoder.encode(sequence, GCS_SYSTEM_ID, GCS_COMPONENT_ID, commandLong) }
 
-    suspend fun send(request: ParamRequestRead, to: InetSocketAddress): SendResult =
-        send(to) { sequence -> MavlinkEncoder.encode(sequence, GCS_SYSTEM_ID, GCS_COMPONENT_ID, request) }
+    /** With [signedOnly], never unsigned: for a vehicle not CONNECTED, which hears only a signature (REQ-066). */
+    suspend fun send(request: ParamRequestRead, to: InetSocketAddress, signedOnly: Boolean = false): SendResult =
+        send(to, signedOnly) { sequence -> MavlinkEncoder.encode(sequence, GCS_SYSTEM_ID, GCS_COMPONENT_ID, request) }
 
     /**
      * Sends a vehicle command to the address [route] gives, read under the lock (REQ-043): a frame waiting for the
@@ -110,10 +111,14 @@ internal class GcsMessageSender @Inject constructor(
             }
         }
 
-    private suspend fun send(to: InetSocketAddress, encode: (sequence: Int) -> ByteArray): SendResult = lock.withLock {
+    private suspend fun send(
+        to: InetSocketAddress,
+        signedOnly: Boolean = false,
+        encode: (sequence: Int) -> ByteArray,
+    ): SendResult = lock.withLock {
         signing.prepare()
         if (!isLive()) return@withLock SendResult.NotOpen
-        sendHoldingLock(to, encode) ?: SendResult.Failed(IOException("The signing key is not available"))
+        sendHoldingLock(to, signedOnly, encode) ?: SendResult.Failed(IOException("The signing key is not available"))
     }
 
     private fun isLive(): Boolean = session.session.value.origin == DataOrigin.LIVE
@@ -121,7 +126,7 @@ internal class GcsMessageSender @Inject constructor(
     private suspend fun sendRoutedHoldingLock(
         to: InetSocketAddress,
         encode: (sequence: Int) -> ByteArray,
-    ): CommandSendResult = when (sendHoldingLock(to, encode)) {
+    ): CommandSendResult = when (sendHoldingLock(to, signedOnly = false, encode)) {
         SendResult.Sent -> CommandSendResult.Sent
         SendResult.NotOpen -> CommandSendResult.NotSent(NotSentReason.LinkLost)
         is SendResult.Failed -> CommandSendResult.NotSent(NotSentReason.SendFailed)
@@ -129,11 +134,15 @@ internal class GcsMessageSender @Inject constructor(
     }
 
     /** `null` if the signing key lets nothing leave. */
-    private suspend fun sendHoldingLock(to: InetSocketAddress, encode: (sequence: Int) -> ByteArray): SendResult? {
+    private suspend fun sendHoldingLock(
+        to: InetSocketAddress,
+        signedOnly: Boolean,
+        encode: (sequence: Int) -> ByteArray,
+    ): SendResult? {
         currentCoroutineContext().ensureActive()
         val frame = encode(sequence)
         val result = withContext(NonCancellable) {
-            signing.outgoing(frame)?.let { outgoing -> transport.send(outgoing, to) }
+            signing.outgoing(frame, signedOnly)?.let { outgoing -> transport.send(outgoing, to) }
         }
         if (result == SendResult.Sent) {
             recorder.sent(frame)

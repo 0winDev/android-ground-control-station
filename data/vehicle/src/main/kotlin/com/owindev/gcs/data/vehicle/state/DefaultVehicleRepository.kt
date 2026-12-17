@@ -27,6 +27,7 @@ import com.owindev.gcs.data.vehicle.link.VehicleTarget
 import com.owindev.gcs.data.vehicle.message.MessageStore
 import com.owindev.gcs.data.vehicle.parameter.BatteryParameterRequester
 import com.owindev.gcs.data.vehicle.parameter.ParameterStore
+import com.owindev.gcs.data.vehicle.signing.LaggingClockRequester
 import com.owindev.gcs.data.vehicle.telemetry.TelemetryRequester
 import com.owindev.gcs.data.vehicle.telemetry.TelemetryStore
 import java.net.InetSocketAddress
@@ -59,7 +60,7 @@ import kotlinx.coroutines.launch
  * Keeps every vehicle heard on the shared [LinkSession], keyed by system ID (REQ-016), and watches each
  * one's link (REQ-017, REQ-019).
  *
- * Five jobs in the application scope, all started on first use:
+ * Six jobs in the application scope, all started on first use:
  * - the **listener** collects HEARTBEATs only while [vehicles] is observed (plus [LINK_STOP_TIMEOUT]),
  *   so the socket is not kept open for nobody. It also keeps every vehicle's telemetry in the
  *   [TelemetryStore] (REQ-026), marked on arrival with the same clock as the HEARTBEATs;
@@ -77,7 +78,9 @@ import kotlinx.coroutines.launch
  *   of a reboot the store detects while it stays CONNECTED, since the autopilot has forgotten the intervals
  *   (REQ-033). It only listens for answers while it is waiting for one;
  * - the **parameter** job ([BatteryParameterRequester]) reads the active vehicle's battery parameters on the same
- *   changes (REQ-028), from the answers the listener keeps in the [ParameterStore].
+ *   changes (REQ-028), from the answers the listener keeps in the [ParameterStore];
+ * - the **lagging clock** job ([LaggingClockRequester]) is the only one that writes to a vehicle not CONNECTED
+ *   (REQ-066), and only signed.
  *
  * The [activeSystemId] is the [ActiveVehicle] the link pinned with the first vehicle heard, and stays so (REQ-020);
  * the others are kept in the map like any vehicle, never merged into it.
@@ -117,6 +120,7 @@ internal class DefaultVehicleRepository @Inject constructor(
     private val uplink: DefaultUplinkRepository,
     private val telemetryRequester: TelemetryRequester,
     private val parameterRequester: BatteryParameterRequester,
+    private val laggingClockRequester: LaggingClockRequester,
     private val telemetryStore: TelemetryStore,
     private val messageStore: MessageStore,
     private val parameterStore: ParameterStore,
@@ -150,6 +154,8 @@ internal class DefaultVehicleRepository @Inject constructor(
         scope.launch { whileLive { heartbeatSender.run(::activeAddressWhileConnected) } }
         scope.launch { whileLive { telemetryRequester.run(telemetryTargets, ::activeHeardNow) } }
         scope.launch { whileLive { parameterRequester.run(parameterTargets, ::activeHeardNow) } }
+        // Not stopped by a replay, or its pause between reads would start again: no live frame comes meanwhile.
+        scope.launch { laggingClockRequester.run() }
         mutableVehicles.asStateFlow()
     }
 

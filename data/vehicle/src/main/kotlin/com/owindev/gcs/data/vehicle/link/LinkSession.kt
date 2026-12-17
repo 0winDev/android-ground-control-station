@@ -269,7 +269,7 @@ internal class LinkSession @Inject constructor(
         // Here and not where it changes: the recorder is told from the receive loop only.
         if (session != link.recorded) recorder.forgetArmed()
         link.recorded = session
-        val verdict = gate.received(raw, session)
+        val verdict = gate.received(raw, sender, session)
         if (!verdict.accepted) {
             recorder.rejected()
             return null

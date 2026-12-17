@@ -15,12 +15,13 @@ internal class LinkSigning(private val keys: StateFlow<LinkKeys>, private val cl
 
     /**
      * What to send for the unsigned [frame], or `null` if it may not leave: the key is not read yet or cannot be read,
-     * and it would go unsigned. From one caller at a time, in the order the frames leave.
+     * and it would go unsigned; with [signedOnly], not without a key either. From one caller at a time, in the order
+     * the frames leave.
      */
-    fun outgoing(frame: ByteArray): ByteArray? = when (val active = keys.value.active) {
+    fun outgoing(frame: ByteArray, signedOnly: Boolean = false): ByteArray? = when (val active = keys.value.active) {
         ActiveKey.Loading, ActiveKey.Lost -> null
 
-        ActiveKey.None -> frame
+        ActiveKey.None -> frame.takeUnless { signedOnly }
 
         is ActiveKey.Held -> {
             val current = signer?.takeIf { it.key === active }

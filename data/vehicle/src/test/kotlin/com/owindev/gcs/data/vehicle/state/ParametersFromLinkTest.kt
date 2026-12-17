@@ -58,6 +58,7 @@ class ParametersFromLinkTest {
             transport = transport,
             telemetryRequester = telemetryRequester,
             parameterRequester = idleParameterRequester(),
+            laggingClockRequester = idleLaggingClockRequester(),
             telemetryStore = TelemetryStore(TrailRule(StalenessRule()), activeVehicle),
             activeVehicle = activeVehicle,
             session = session,

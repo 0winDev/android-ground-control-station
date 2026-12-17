@@ -25,6 +25,7 @@ import com.owindev.gcs.data.vehicle.command.CommandSendResult
 import com.owindev.gcs.data.vehicle.recording.FlightRecorder
 import com.owindev.gcs.data.vehicle.recording.ignoringRecorder
 import com.owindev.gcs.data.vehicle.signing.ActiveKey
+import com.owindev.gcs.data.vehicle.signing.LinkSigning
 import com.owindev.gcs.data.vehicle.signing.SigningClock
 import com.owindev.gcs.data.vehicle.signing.linkSigning
 import com.owindev.gcs.data.vehicle.signing.signingClock
@@ -450,6 +451,26 @@ class GcsMessageSenderTest {
             recorded.map { it.asList() } shouldBeEqualTo unsigned.map { it.asList() }
         }
 
+    @Tag("REQ-066")
+    @Test
+    fun `GIVEN a read that must be signed WHEN there is no key or a replay plays THEN only the signed one leaves`() =
+        runTest {
+            val withoutKey = sender.send(PARAM_REQUEST, PEER, signedOnly = true)
+            val inReplay = replayingSender(
+                linkSigning(ActiveKey.Held(KEY), signedClock()),
+            ).send(PARAM_REQUEST, PEER, signedOnly = true)
+            val before = sent.size
+
+            val result = signedSender().send(PARAM_REQUEST, PEER, signedOnly = true)
+
+            withoutKey shouldBeInstanceOf SendResult.Failed::class
+            inReplay shouldBeEqualTo SendResult.NotOpen
+            before shouldBeEqualTo 0
+            result shouldBeEqualTo SendResult.Sent
+            SignatureVerifier(KEY).verify(MavlinkParser(MavlinkMessages).parseRaw(sent.single()).single(), TIME)
+                .shouldBeEqualTo(SignatureResult.VERIFIED)
+        }
+
     @Tag("REQ-064")
     @Test
     fun `GIVEN a signed frame that did not leave WHEN sending again THEN its time is not used again`() = runTest {
@@ -523,13 +544,13 @@ class GcsMessageSenderTest {
             .forEach { message -> sender.sendMission(message) { OPEN_ROUTE } }
     }
 
-    private fun replayingSender() =
-        GcsMessageSender(transport, recorder, sessionOn(MutableStateFlow(REPLAY_SESSION)), linkSigning())
+    private fun replayingSender(signing: LinkSigning = linkSigning()) =
+        GcsMessageSender(transport, recorder, sessionOn(MutableStateFlow(REPLAY_SESSION)), signing)
 
-    private fun signedSender(): GcsMessageSender {
-        val clock = signingClock(temp, Instant.parse("2026-12-16T12:00:00Z"))
-        return GcsMessageSender(transport, recorder, liveSession(), linkSigning(ActiveKey.Held(KEY), clock))
-    }
+    private fun signedSender() =
+        GcsMessageSender(transport, recorder, liveSession(), linkSigning(ActiveKey.Held(KEY), signedClock()))
+
+    private fun signedClock(): SigningClock = signingClock(temp, Instant.parse("2026-12-16T12:00:00Z"))
 
     /** The header fields this test checks, as the codec's parser reads them. */
     private data class Header(val sequence: Int, val messageId: Int)
