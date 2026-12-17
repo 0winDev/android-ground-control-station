@@ -13,5 +13,6 @@ tasks.withType<Test>().configureEach {
         "src/main/res/values/strings.xml",
         "src/main/res/values-es/strings.xml",
         "src/main/kotlin/com/owindev/gcs/feature/hud/HudLinkSecurity.kt",
+        "src/main/kotlin/com/owindev/gcs/feature/hud/SecurityLine.kt",
     ).withPathSensitivity(PathSensitivity.RELATIVE)
 }

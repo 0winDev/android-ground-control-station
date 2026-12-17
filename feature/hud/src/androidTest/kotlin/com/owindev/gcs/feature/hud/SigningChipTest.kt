@@ -11,13 +11,17 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.then
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.owindev.gcs.core.designsystem.theme.GcsTheme
+import com.owindev.gcs.core.domain.signing.FrameRejection
+import com.owindev.gcs.core.domain.signing.LinkSecurity
 import com.owindev.gcs.core.domain.signing.LinkSecurityStatus
 import com.owindev.gcs.core.domain.vehicle.FlightMode
 import com.owindev.gcs.core.domain.vehicle.command.VehicleCommand
@@ -34,7 +38,7 @@ class SigningChipTest {
     @get:Rule
     val compose: ComposeContentTestRule = createComposeRule()
 
-    private val status = mutableStateOf(LinkSecurityStatus.UNKNOWN)
+    private val security = mutableStateOf(LinkSecurity.UNKNOWN)
     private val state = mutableStateOf<HudUiState>(CONNECTED)
     private val replay = mutableStateOf<ReplayBanner?>(null)
 
@@ -61,7 +65,7 @@ class SigningChipTest {
         show(Tablet, SPANISH)
 
         val result = LinkSecurityStatus.entries.flatMap { status ->
-            this.status.value = status
+            security.value = LinkSecurity(status)
             compose.waitForIdle()
             cut(COMMANDS) + listOf(words(status, SPANISH).uppercase()).filter {
                 compose.onAllNodesWithText(it).fetchSemanticsNodes().isEmpty()
@@ -73,7 +77,7 @@ class SigningChipTest {
 
     @Test
     fun `GIVEN_a_replay_WHEN_the_live_link_is_signed_THEN_the_chip_says_nothing_of_it`() {
-        status.value = LinkSecurityStatus.SIGNED
+        security.value = LinkSecurity(LinkSecurityStatus.SIGNED)
         replay.value = ReplayBanner(recording = "flight.tlog", status = ReplayStatus.PLAYING)
         show(Phone, SPANISH)
 
@@ -84,13 +88,56 @@ class SigningChipTest {
 
     @Test
     fun `GIVEN_a_phone_WHEN_the_link_is_lost_THEN_the_chip_stays`() {
-        status.value = LinkSecurityStatus.NOTHING_VERIFIED
+        security.value = LinkSecurity(LinkSecurityStatus.NOTHING_VERIFIED)
         state.value = HudUiState.LinkLost(VEHICLE, sinceLastHeartbeat = 5.seconds, otherVehicles = emptyList())
         show(Phone, SPANISH)
 
         val result = cut(listOf(description(LinkSecurityStatus.NOTHING_VERIFIED, SPANISH)))
 
         result shouldBeEqualTo emptyList()
+    }
+
+    @Test
+    fun `GIVEN_a_vehicle_WHEN_its_frames_are_rejected_THEN_the_reason_RTL_and_land_are_whole`() {
+        show(Phone, SPANISH)
+
+        val result = FrameRejection.entries.flatMap { reason ->
+            cutLines(LinkSecurity(LinkSecurityStatus.SIGNED, keyWaiting = true, reason), SPANISH) + cut(COMMANDS)
+        }
+
+        result shouldBeEqualTo emptyList()
+    }
+
+    @Test
+    fun `GIVEN_no_vehicle_shown_on_a_phone_WHEN_each_warning_shows_THEN_it_can_be_read_whole`() {
+        state.value = WAITING
+        show(Phone, SPANISH, fontScale = 1.3f)
+
+        val result = HIDDEN.flatMap { cutLines(it, SPANISH) }
+
+        result shouldBeEqualTo emptyList()
+    }
+
+    @Test
+    fun `GIVEN_no_vehicle_shown_on_a_tablet_in_English_WHEN_each_warning_shows_THEN_it_can_be_read_whole`() {
+        state.value = WAITING
+        show(Tablet, Locale.ENGLISH)
+
+        val result = HIDDEN.flatMap { cutLines(it, Locale.ENGLISH) }
+
+        result shouldBeEqualTo emptyList()
+    }
+
+    /** Each line of [shown] that is not whole once scrolled to. */
+    private fun cutLines(shown: LinkSecurity, language: Locale): List<String> {
+        security.value = shown
+        compose.waitForIdle()
+        val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        return securityLinesOf(shown, state.value).map { text(it.text, language) }.filterNot { line ->
+            val node = compose.onNodeWithText(line, useUnmergedTree = true).performScrollTo().fetchSemanticsNode()
+            val bounds = node.boundsInRoot
+            abs(bounds.height - node.size.height) <= 1f && bounds.bottom <= screen.bottom
+        }
     }
 
     private fun show(size: DpSize, language: Locale, fontScale: Float = 1f) {
@@ -106,7 +153,7 @@ class SigningChipTest {
                         onAcknowledgeAlert = {},
                         replay = replay.value,
                         commands = CommandsUiState(BAR),
-                        signing = status.value,
+                        security = security.value,
                     )
                 }
             }
@@ -115,7 +162,7 @@ class SigningChipTest {
     }
 
     private fun cutWith(status: LinkSecurityStatus, language: Locale): List<String> {
-        this.status.value = status
+        security.value = LinkSecurity(status)
         compose.waitForIdle()
         return cut(listOf(description(status, language)) + localised(COMMANDS, language))
     }
@@ -173,6 +220,11 @@ class SigningChipTest {
             datagramCount = 42L,
             otherVehicles = emptyList(),
         )
+        val WAITING = HudUiState.WaitingForVehicle(port = 14550, datagramCount = 42L, linkUnstable = false)
+        val HIDDEN = listOf(LinkSecurity(LinkSecurityStatus.KEY_UNREADABLE, keyWaiting = true)) +
+            FrameRejection.entries.map {
+                LinkSecurity(LinkSecurityStatus.NOTHING_VERIFIED, keyWaiting = true, rejection = it, clockBehind = true)
+            }
         val BAR = CommandBar(
             ground = OfferedCommand(VehicleCommand.TAKE_OFF),
             returnToLaunch = OfferedCommand(VehicleCommand.RETURN_TO_LAUNCH),

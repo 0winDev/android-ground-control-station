@@ -44,6 +44,8 @@ import com.owindev.gcs.core.designsystem.R as DesignSystemR
 import com.owindev.gcs.core.designsystem.theme.GcsTheme
 import com.owindev.gcs.core.domain.alert.AlertLevel
 import com.owindev.gcs.core.domain.route.upload.UploadProgress
+import com.owindev.gcs.core.domain.signing.FrameRejection
+import com.owindev.gcs.core.domain.signing.LinkSecurity
 import com.owindev.gcs.core.domain.signing.LinkSecurityStatus
 import com.owindev.gcs.core.domain.vehicle.FlightMode
 import java.util.Locale
@@ -243,6 +245,104 @@ class LinkLostPhoneTest {
     }
 
     @Test
+    fun `GIVEN_a_clock_behind_WHEN_the_link_is_lost_on_a_phone_THEN_its_line_is_whole_and_off_the_vehicle`() {
+        show(size = Upright, language = SPANISH, security = CLOCK_BEHIND)
+
+        val result = trouble(SPANISH, R.string.hud_signing_lost_clock_behind)
+
+        result shouldBeEqualTo emptyList()
+    }
+
+    @Test
+    fun `GIVEN_a_clock_behind_in_English_WHEN_the_link_is_lost_on_a_phone_THEN_its_line_is_whole`() {
+        show(size = Upright, language = ENGLISH, security = CLOCK_BEHIND)
+
+        val result = trouble(ENGLISH, R.string.hud_signing_lost_clock_behind)
+
+        result shouldBeEqualTo emptyList()
+    }
+
+    @Test
+    fun `GIVEN_an_unreadable_key_WHEN_the_link_is_lost_on_a_phone_THEN_its_line_is_whole_and_off_the_vehicle`() {
+        show(size = Upright, language = SPANISH, security = UNREADABLE)
+
+        val result = trouble(SPANISH, R.string.hud_signing_lost_key_unreadable)
+
+        result shouldBeEqualTo emptyList()
+    }
+
+    @Test
+    fun `GIVEN_a_font_scale_of_1_3_WHEN_lost_with_a_signing_warning_THEN_it_and_the_last_data_are_whole`() {
+        val security = mutableStateOf(LONGEST_CHIP)
+        show(Upright, SPANISH, LARGE_FONT, replay = null, mutableStateOf(LOST), security = security)
+        val vehicle = compose.onNodeWithTag(VEHICLE_TAG).fetchSemanticsNode().boundsInRoot
+
+        val result = listOf(CLOCK_BEHIND, UNREADABLE, REJECTED).map {
+            security.value = it
+            compose.waitForIdle()
+            val line = bounds(text(SPANISH, securityLinesOf(it, LOST).single().text), SPANISH)
+            val whole = listOf(line, emergency(SPANISH), lastKnown(SPANISH), lastData(SPANISH)).all(::onScreen)
+            whole to compose.onNodeWithTag(VEHICLE_TAG).fetchSemanticsNode().boundsInRoot
+        }
+
+        result shouldBeEqualTo List(3) { true to vehicle }
+    }
+
+    @Test
+    fun `GIVEN_rejected_frames_and_a_mission_left_incomplete_WHEN_on_its_side_THEN_its_warning_comes_first`() {
+        show(size = OnItsSide, language = SPANISH, upload = INCOMPLETE, security = REJECTED)
+
+        val result = onScreen(bounds(text(SPANISH, R.string.hud_upload_incomplete_short, SYSTEM), SPANISH))
+
+        result shouldBeEqualTo true
+    }
+
+    @Test
+    fun `GIVEN_rejected_frames_and_a_mission_left_incomplete_WHEN_connected_THEN_its_warning_is_whole`() {
+        show(size = Upright, language = SPANISH, state = CONNECTED, upload = INCOMPLETE, security = REJECTED)
+
+        val incomplete = bounds(incompleteMission(SPANISH), SPANISH)
+        val rejected = compose.onNodeWithText(
+            text(SPANISH, R.string.hud_signing_rejected_streams),
+            useUnmergedTree = true,
+        )
+        val result = listOf(
+            onScreen(incomplete),
+            rejected.fetchSemanticsNode().positionInRoot.y >= incomplete.bottom,
+        )
+
+        result shouldBeEqualTo listOf(true, true)
+    }
+
+    @Test
+    fun `GIVEN_rejected_frames_a_warning_and_an_upload_WHEN_the_link_is_lost_THEN_nothing_covers_the_vehicle`() {
+        show(size = Upright, language = SPANISH, upload = BOTH, security = REJECTED)
+
+        val result = trouble(
+            SPANISH,
+            R.string.hud_signing_lost_streams,
+            R.string.hud_upload_incomplete_short,
+            R.string.hud_upload_stopping,
+        )
+
+        result shouldBeEqualTo emptyList()
+    }
+
+    @Test
+    fun `GIVEN_rejected_frames_a_warning_and_an_upload_WHEN_the_link_is_lost_on_a_tablet_THEN_all_is_whole`() {
+        show(size = Tablet, language = SPANISH, upload = BOTH, security = REJECTED)
+
+        val result = trouble(
+            SPANISH,
+            R.string.hud_signing_lost_streams,
+            R.string.hud_upload_incomplete_short,
+            R.string.hud_upload_stopping,
+        )
+
+        result shouldBeEqualTo emptyList()
+    }
+
+    @Test
     fun `GIVEN_the_banners_scrolled_down_on_its_side_WHEN_the_link_is_lost_THEN_the_warning_is_in_sight`() {
         val state = mutableStateOf<HudUiState>(CONNECTED.copy(messages = LOST.messages))
         show(size = OnItsSide, language = SPANISH, state = state, upload = INCOMPLETE)
@@ -301,7 +401,8 @@ class LinkLostPhoneTest {
         replay: ReplayBanner? = null,
         state: HudUiState = LOST,
         upload: UploadNotice = UploadNotice(),
-    ) = show(size, language, fontScale, replay, mutableStateOf(state), upload)
+        security: LinkSecurity = LONGEST_CHIP,
+    ) = show(size, language, fontScale, replay, mutableStateOf(state), upload, mutableStateOf(security))
 
     private fun show(
         size: DpSize,
@@ -310,6 +411,7 @@ class LinkLostPhoneTest {
         replay: ReplayBanner? = null,
         state: State<HudUiState>,
         upload: UploadNotice = UploadNotice(),
+        security: State<LinkSecurity> = mutableStateOf(LONGEST_CHIP),
     ) {
         compose.setContent {
             DeviceConfigurationOverride(
@@ -323,8 +425,7 @@ class LinkLostPhoneTest {
                         onAcknowledgeAlert = {},
                         replay = replay,
                         upload = upload,
-                        // The longest text of its chip.
-                        signing = LinkSecurityStatus.SIGNED_NOT_VERIFIED,
+                        security = security.value,
                         map = { VehicleOnMap(it) },
                     )
                 }
@@ -485,6 +586,10 @@ class LinkLostPhoneTest {
         const val MODE = "Loiter"
         val INCOMPLETE = UploadNotice(incompleteOn = listOf(SYSTEM))
         val ENDING = UploadNotice(running = RunningUpload(SYSTEM, UploadProgress.Stopping))
+        val LONGEST_CHIP = LinkSecurity(LinkSecurityStatus.SIGNED_NOT_VERIFIED)
+        val CLOCK_BEHIND = LinkSecurity(LinkSecurityStatus.NOTHING_VERIFIED, clockBehind = true)
+        val REJECTED = LinkSecurity(LinkSecurityStatus.NOTHING_VERIFIED, rejection = FrameRejection.TOO_MANY_STREAMS)
+        val UNREADABLE = LinkSecurity(LinkSecurityStatus.KEY_UNREADABLE)
         val BOTH = ENDING.copy(incompleteOn = INCOMPLETE.incompleteOn)
         val WAITING = HudUiState.WaitingForVehicle(port = PORT, datagramCount = 0L, linkUnstable = false)
         val REPLAY = ReplayBanner(recording = "flight.tlog", status = ReplayStatus.PLAYING)

@@ -1,7 +1,5 @@
 package com.owindev.gcs.core.domain.signing
 
-import kotlinx.coroutines.flow.Flow
-
 /**
  * Whether the live link is signed (REQ-068). Signed proves who wrote a frame: it promises neither secrecy nor that the
  * link is safe.
@@ -23,11 +21,4 @@ enum class LinkSecurityStatus {
     NOTHING_VERIFIED,
 
     KEY_UNREADABLE,
-}
-
-/** The live link's signatures as the app judges them. Implemented in `:data:vehicle` and bound there with Hilt. */
-interface LinkSecurityRepository {
-
-    /** Judged again by itself as time passes, for as long as it is collected; it never opens the link. */
-    val status: Flow<LinkSecurityStatus>
 }

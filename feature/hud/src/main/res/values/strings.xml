@@ -378,4 +378,21 @@
     <string name="hud_signing_signed">Signed</string>
     <string name="hud_signing_nothing_verified">Nothing verified</string>
     <string name="hud_signing_key_unreadable">Key unreadable</string>
+    <string name="hud_signing_key_unreadable_effect">This device cannot read its signing key: the app sends and takes nothing, RTL and land included. Fly with the transmitter. Restart the app to read it again.</string>
+    <string name="hud_signing_key_waiting">A signing key is waiting: it is used once the vehicle signs with it.</string>
+    <string name="hud_signing_clock_behind">A vehicle is transmitting but is not shown: its signing clock is behind. The app is asking it to catch up; meanwhile control is with the transmitter.</string>
+    <string name="hud_signing_rejected_bad_signature">Frames with this vehicle\'s ID are rejected: signed with another key, or altered.</string>
+    <string name="hud_signing_rejected_unsigned">Frames with this vehicle\'s ID are rejected: not signed.</string>
+    <string name="hud_signing_rejected_repeated">Frames with this vehicle\'s ID are rejected: repeated or too old.</string>
+    <string name="hud_signing_rejected_streams">Frames with this vehicle\'s ID are rejected: too many signed streams.</string>
+    <string name="hud_signing_hidden_bad_signature">A vehicle is transmitting but is not shown: signed with another key, or altered. Fly with the transmitter; on the ground, if it is yours, check its signing key by USB.</string>
+    <string name="hud_signing_hidden_unsigned">A vehicle is transmitting but is not shown: its frames are not signed. Fly with the transmitter; on the ground, if it is yours, check its signing key by USB.</string>
+    <string name="hud_signing_hidden_repeated">A vehicle is transmitting but is not shown: its frames are repeated or too old. Fly with the transmitter.</string>
+    <string name="hud_signing_hidden_streams">A vehicle is transmitting but is not shown: too many signed streams heard. Fly with the transmitter and restart the app.</string>
+    <string name="hud_signing_lost_key_unreadable">Key unreadable: nothing is sent. Use the transmitter.</string>
+    <string name="hud_signing_lost_clock_behind">Signing clock behind: asking it to catch up. Use the transmitter.</string>
+    <string name="hud_signing_lost_bad_signature">Frames rejected: another key, or altered</string>
+    <string name="hud_signing_lost_unsigned">Frames rejected: not signed</string>
+    <string name="hud_signing_lost_repeated">Frames rejected: repeated or too old</string>
+    <string name="hud_signing_lost_streams">Frames rejected: too many signed streams</string>
 </resources>

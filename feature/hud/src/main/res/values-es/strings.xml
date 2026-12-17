@@ -374,4 +374,21 @@
     <string name="hud_signing_signed">Firmado</string>
     <string name="hud_signing_nothing_verified">Nada verificado</string>
     <string name="hud_signing_key_unreadable">Clave ilegible</string>
+    <string name="hud_signing_key_unreadable_effect">Este dispositivo no puede leer su clave de firma: la app no envía ni acepta nada, tampoco RTL ni aterrizar. Vuela con la emisora. Reinicia la app para leerla de nuevo.</string>
+    <string name="hud_signing_key_waiting">Hay una clave de firma a la espera: se usará cuando el vehículo firme con ella.</string>
+    <string name="hud_signing_clock_behind">Un vehículo transmite pero no se muestra: su reloj de firma va atrasado. La app le está pidiendo que se ponga al día; mientras, el control es de la emisora.</string>
+    <string name="hud_signing_rejected_bad_signature">Se rechazan tramas con el ID de este vehículo: firmadas con otra clave o alteradas.</string>
+    <string name="hud_signing_rejected_unsigned">Se rechazan tramas con el ID de este vehículo: no están firmadas.</string>
+    <string name="hud_signing_rejected_repeated">Se rechazan tramas con el ID de este vehículo: repetidas o antiguas.</string>
+    <string name="hud_signing_rejected_streams">Se rechazan tramas con el ID de este vehículo: demasiados flujos firmados.</string>
+    <string name="hud_signing_hidden_bad_signature">Un vehículo transmite pero no se muestra: firmado con otra clave o alterado. Vuela con la emisora; en tierra, si es tuyo, comprueba su clave de firma por USB.</string>
+    <string name="hud_signing_hidden_unsigned">Un vehículo transmite pero no se muestra: sus tramas no están firmadas. Vuela con la emisora; en tierra, si es tuyo, comprueba su clave de firma por USB.</string>
+    <string name="hud_signing_hidden_repeated">Un vehículo transmite pero no se muestra: sus tramas son repetidas o antiguas. Vuela con la emisora.</string>
+    <string name="hud_signing_hidden_streams">Un vehículo transmite pero no se muestra: se oyen demasiados flujos firmados. Vuela con la emisora y reinicia la app.</string>
+    <string name="hud_signing_lost_key_unreadable">Clave ilegible: no se envía nada. Usa la emisora.</string>
+    <string name="hud_signing_lost_clock_behind">Reloj de firma atrasado: pidiendo que se actualice. Usa la emisora.</string>
+    <string name="hud_signing_lost_bad_signature">Tramas rechazadas: otra clave o alteradas</string>
+    <string name="hud_signing_lost_unsigned">Tramas rechazadas: sin firma</string>
+    <string name="hud_signing_lost_repeated">Tramas rechazadas: repetidas o antiguas</string>
+    <string name="hud_signing_lost_streams">Tramas rechazadas: demasiados flujos firmados</string>
 </resources>

@@ -16,8 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.owindev.gcs.core.designsystem.R as DesignSystemR
 import com.owindev.gcs.core.designsystem.theme.GcsTheme
+import com.owindev.gcs.core.domain.alert.AlertLevel
 
 /** The route's line (REQ-058, REQ-060): a caution while the route cannot start, then where the vehicle is in it. */
 @Composable
@@ -63,12 +63,18 @@ private fun RouteProgressLine(progress: FlightRouteLine.Progress, modifier: Modi
 
 /** A caution with an icon and text, never color alone; [slim] where each dp it takes could cover the vehicle. */
 @Composable
-internal fun RouteCaution(text: String, modifier: Modifier = Modifier, slim: Boolean = false) {
+internal fun RouteCaution(text: String, modifier: Modifier = Modifier, slim: Boolean = false) =
+    LevelLine(text = text, level = AlertLevel.CAUTION, modifier = modifier, slim = slim)
+
+/** [text] on its [level]'s colours and beside its icon; [slim] as in [RouteCaution]. */
+@Composable
+internal fun LevelLine(text: String, level: AlertLevel, modifier: Modifier = Modifier, slim: Boolean = false) {
+    val style = styleOf(level)
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = ChipShape,
-        color = GcsTheme.colors.caution,
-        contentColor = GcsTheme.colors.onCaution,
+        color = style.container,
+        contentColor = style.content,
     ) {
         Row(
             modifier = Modifier.padding(
@@ -78,8 +84,9 @@ internal fun RouteCaution(text: String, modifier: Modifier = Modifier, slim: Boo
             horizontalArrangement = Arrangement.spacedBy(GcsTheme.spacing.chip),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // Decorative: the text next to it carries the warning.
             Icon(
-                painter = painterResource(id = DesignSystemR.drawable.ic_warning),
+                painter = painterResource(id = style.icon),
                 contentDescription = null,
                 modifier = Modifier.size(if (slim) SlimIcon else NormalIcon),
             )

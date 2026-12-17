@@ -84,7 +84,7 @@ internal class LinkGate(
         tally.count(verdict, frame?.systemId ?: FrameTally.UNKNOWN_SYSTEM)
         if (current.active != timedUnder) times.clear()
         timedUnder = current.active
-        if (frame.isFromVehicle()) times.arrived(verdict, frame.systemId)
+        if (frame != null) times.arrived(verdict, frame.systemId, fromAutopilot = frame.isFromVehicle())
         return verdict
     }
 

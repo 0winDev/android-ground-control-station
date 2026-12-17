@@ -36,7 +36,7 @@ import com.owindev.gcs.core.designsystem.layout.CompactWidth
 import com.owindev.gcs.core.designsystem.theme.GcsCompact
 import com.owindev.gcs.core.designsystem.theme.GcsTheme
 import com.owindev.gcs.core.domain.background.BackgroundLinkWarning
-import com.owindev.gcs.core.domain.signing.LinkSecurityStatus
+import com.owindev.gcs.core.domain.signing.LinkSecurity
 
 /**
  * The HUD in the theme's palette, with the operator's switch between night and day ([onToggleTheme], REQ-030), laid
@@ -67,7 +67,7 @@ fun HudScreen(
     val upload by uploadViewModel.state.collectAsStateWithLifecycle()
     val replay by replayViewModel.banner.collectAsStateWithLifecycle()
     val backgroundWarnings by backgroundViewModel.warnings.collectAsStateWithLifecycle()
-    val signing by securityViewModel.status.collectAsStateWithLifecycle()
+    val security by securityViewModel.security.collectAsStateWithLifecycle()
     val context = LocalContext.current
     HudContent(
         state = state,
@@ -98,7 +98,7 @@ fun HudScreen(
         route = route,
         flightRoute = flightRoute,
         upload = upload,
-        signing = signing,
+        security = security,
         commandActions = CommandActions(
             onRequest = commandsViewModel::onCommandRequested,
             onAltitudeChanged = commandsViewModel::onTakeOffAltitudeChanged,
@@ -136,9 +136,11 @@ internal fun HudContent(
     route: RouteUiState = RouteUiState(),
     flightRoute: FlightRouteLine? = null,
     upload: UploadNotice = UploadNotice(),
-    signing: LinkSecurityStatus = LinkSecurityStatus.UNKNOWN,
+    security: LinkSecurity = LinkSecurity.UNKNOWN,
     commandActions: CommandActions = CommandActions(),
 ) {
+    val signing = security.over(state, replaying = replay != null)
+    val securityLines = securityLinesOf(signing, state)
     // Only for a vehicle heard live: never during a replay or while the link is lost, which outranks them (REQ-017).
     val commandBar = commands.bar.takeIf { state is HudUiState.Connected }
     if (commandBar != null) commands.sheet?.let { CommandSheetDialog(sheet = it, actions = commandActions) }
@@ -173,7 +175,7 @@ internal fun HudContent(
                     ) {
                         StatusBar(
                             state = state,
-                            signing = signing.over(state, replaying = replay != null),
+                            signing = signing.status,
                             onToggleTheme = onToggleTheme,
                             onOpenLicences = { licencesOpen = true },
                             onOpenRecordings = onOpenRecordings,
@@ -191,7 +193,7 @@ internal fun HudContent(
                     linkLost = state is HudUiState.LinkLost,
                     // Link lost changes the HUD at once, never animated in: it must not be missed or delayed.
                     header = { if (state is HudUiState.LinkLost) EmergencyBanner(state = state, compact = compact) },
-                    start = { StartColumn(state = state, upload = upload, messages = sideMessages) },
+                    start = { StartColumn(state, upload, securityLines, sideMessages) },
                     side = {
                         SideColumn(
                             state = state,
@@ -199,6 +201,7 @@ internal fun HudContent(
                             background = background,
                             flightRoute = flightRoute,
                             upload = upload,
+                            security = securityLines,
                             replaying = replay != null,
                             messages = sideMessages,
                         )
@@ -231,7 +234,12 @@ internal fun HudContent(
 }
 
 @Composable
-private fun StartColumn(state: HudUiState, upload: UploadNotice, messages: SideMessages) {
+private fun StartColumn(
+    state: HudUiState,
+    upload: UploadNotice,
+    security: List<SecurityLine>,
+    messages: SideMessages,
+) {
     when (state) {
         is HudUiState.Connected -> {
             TelemetryPanelContent(panel = state.telemetry)
@@ -240,7 +248,10 @@ private fun StartColumn(state: HudUiState, upload: UploadNotice, messages: SideM
 
         is HudUiState.LinkLost -> {
             // On a phone, above the last data so it needs no scroll; over the map it would hide the vehicle (REQ-017).
-            if (messages.underLastData) UploadStatusLine(notice = upload)
+            if (messages.underLastData) {
+                SecurityLines(lines = security, slim = true)
+                UploadStatusLine(notice = upload)
+            }
             TelemetryPanelContent(panel = state.lastData, lostFor = state.sinceLastHeartbeat)
             // On a phone, under the last data: over the map they would hide the vehicle's last position (REQ-017).
             if (messages.underLastData) {
@@ -259,6 +270,7 @@ private fun SideColumn(
     background: BackgroundWarnings,
     flightRoute: FlightRouteLine?,
     upload: UploadNotice,
+    security: List<SecurityLine>,
     replaying: Boolean,
     messages: SideMessages,
 ) {
@@ -274,6 +286,8 @@ private fun SideColumn(
             UplinkBanner(doubt = state.uplink)
             uploadLines()
             FlightRouteLines(line = flightRoute)
+            // Below what stops a dangerous AUTO: anybody on the network can make a frame be rejected.
+            SecurityLines(lines = security)
             UnstableLinkBanner(linkUnstable = state.linkUnstable)
             OtherVehiclesBanner(systemIds = state.otherVehicles)
             // Below the link's cautions: battery optimisation is every app's default and must not push them away.
@@ -286,11 +300,13 @@ private fun SideColumn(
             UnstableLinkBanner(linkUnstable = state.linkUnstable)
             MessageCard(state = state)
             uploadLines()
+            SecurityLines(lines = security)
         }
 
         // The emergency is in the header above: the list opens here, under it, never over it (REQ-017).
         is HudUiState.LinkLost -> {
             uploadLines()
+            if (!messages.underLastData) SecurityLines(lines = security, slim = true)
             OtherVehiclesBanner(systemIds = state.otherVehicles)
             if (!messages.underLastData) {
                 MessagesSection(state.messages, messages.open, messages.onToggle, messages.compact)
@@ -303,6 +319,7 @@ private fun SideColumn(
         else -> {
             MessageCard(state = state)
             uploadLines()
+            SecurityLines(lines = security)
         }
     }
 }
