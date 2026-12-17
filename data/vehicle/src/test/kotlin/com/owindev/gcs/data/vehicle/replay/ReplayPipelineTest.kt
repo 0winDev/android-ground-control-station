@@ -33,6 +33,7 @@ import com.owindev.gcs.data.vehicle.signing.linkGate
 import com.owindev.gcs.data.vehicle.signing.linkSigning
 import com.owindev.gcs.data.vehicle.state.ActiveVehicle
 import com.owindev.gcs.data.vehicle.state.DefaultVehicleRepository
+import com.owindev.gcs.data.vehicle.state.idleLaggingClockRequester
 import com.owindev.gcs.data.vehicle.telemetry.TelemetryRequester
 import com.owindev.gcs.data.vehicle.telemetry.TelemetryStore
 import io.mockk.coEvery
@@ -128,6 +129,7 @@ class ReplayPipelineTest {
                 clock,
             ),
             parameterRequester = BatteryParameterRequester(sender, parameterStore),
+            laggingClockRequester = idleLaggingClockRequester(),
             telemetryStore = store,
             messageStore = MessageStore(activeVehicle, PreArmRule()),
             parameterStore = parameterStore,
@@ -389,6 +391,7 @@ class ReplayPipelineTest {
                 clock,
             ),
             parameterRequester = BatteryParameterRequester(sender, parameterStore),
+            laggingClockRequester = idleLaggingClockRequester(),
             telemetryStore = store,
             messageStore = MessageStore(activeVehicle, PreArmRule()),
             parameterStore = parameterStore,

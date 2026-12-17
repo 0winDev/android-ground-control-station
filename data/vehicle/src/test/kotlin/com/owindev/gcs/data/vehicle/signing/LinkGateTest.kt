@@ -13,14 +13,18 @@ import com.owindev.gcs.core.mavlink.RawFrame
 import com.owindev.gcs.core.mavlink.TlogReader
 import com.owindev.gcs.core.testing.readFixture
 import com.owindev.gcs.data.vehicle.link.FIRST_SESSION
+import com.owindev.gcs.data.vehicle.link.VehicleTarget
 import com.owindev.gcs.data.vehicle.state.ActiveVehicle
 import io.mockk.every
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import java.io.File
+import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.time.Instant
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -69,7 +73,10 @@ class LinkGateTest {
         val session = TlogReader().let { it.read(readFixture("signing/session.tlog")) + it.finish() }
         val atSession = gateAt(SESSION_TIME)
 
-        val result = List(2) { session.groupingBy { atSession.received(raw(it.frame), FIRST_SESSION) }.eachCount() }
+        val result =
+            List(2) {
+                session.groupingBy { atSession.received(raw(it.frame), PEER, FIRST_SESSION) }.eachCount()
+            }
 
         result shouldBeEqualTo listOf(
             mapOf(FrameVerdict.VERIFIED to 389, FrameVerdict.UNSIGNED to 20),
@@ -88,7 +95,7 @@ class LinkGateTest {
             signed(KEY, TIME - MINUTE - 1, linkId = 2),
         )
 
-        val result = frames.map { gate.received(it, FIRST_SESSION) }
+        val result = frames.map { gate.received(it, PEER, FIRST_SESSION) }
 
         result shouldBeEqualTo listOf(
             FrameVerdict.UNSIGNED,
@@ -104,7 +111,7 @@ class LinkGateTest {
     fun `GIVEN 16 streams heard WHEN another one signs THEN it is rejected as one too many`() {
         val frames = (1..17).map { link -> signed(KEY, TIME, linkId = link) }
 
-        val result = frames.map { gate.received(it, FIRST_SESSION) }
+        val result = frames.map { gate.received(it, PEER, FIRST_SESSION) }
 
         result shouldBeEqualTo List(16) { FrameVerdict.VERIFIED } + FrameVerdict.TOO_MANY_STREAMS
     }
@@ -119,7 +126,7 @@ class LinkGateTest {
             heartbeatFrom(systemId = 1, componentId = 190, KEY, linkId = 100),
         )
 
-        val result = frames.map { gate.received(it, FIRST_SESSION) }
+        val result = frames.map { gate.received(it, PEER, FIRST_SESSION) }
 
         result shouldBeEqualTo listOf(FrameVerdict.OWN) + List(4) { FrameVerdict.VERIFIED }
     }
@@ -143,7 +150,7 @@ class LinkGateTest {
         val result = expected.map { (state, _) ->
             keys.value = state
             val fresh = gateAt(NOW)
-            listOf(raw(FRAME), signed(KEY, TIME), signed(NEW_KEY, TIME)).map { fresh.received(it, FIRST_SESSION) }
+            listOf(raw(FRAME), signed(KEY, TIME), signed(NEW_KEY, TIME)).map { fresh.received(it, PEER, FIRST_SESSION) }
         }
 
         result shouldBeEqualTo expected.map { (_, verdicts) -> verdicts }
@@ -153,7 +160,9 @@ class LinkGateTest {
     fun `GIVEN verdicts WHEN counted THEN each is by system, and unknown messages by none`() {
         val unknown = raw(readFixture("unknown/scaled-pressure.bin"))
         val other = raw(readFixture("derived/heartbeat-sysid-2.bin"))
-        listOf(raw(FRAME), raw(FRAME), other, unknown, signed(KEY, TIME)).forEach { gate.received(it, FIRST_SESSION) }
+        listOf(raw(FRAME), raw(FRAME), other, unknown, signed(KEY, TIME)).forEach {
+            gate.received(it, PEER, FIRST_SESSION)
+        }
 
         val result = listOf(1, 2, FrameTally.UNKNOWN_SYSTEM).map { tally.of(FrameVerdict.UNSIGNED, it) }
 
@@ -167,11 +176,11 @@ class LinkGateTest {
         testScope.runTest {
             activeVehicle.pinFirst(SystemId(1), FIRST_SESSION)
             keys.value = LinkKeys(ActiveKey.Held(KEY), waiting = NEW_KEY)
-            val tooOld = gate.received(signed(NEW_KEY, TIME - MINUTE - 1), FIRST_SESSION)
+            val tooOld = gate.received(signed(NEW_KEY, TIME - MINUTE - 1), PEER, FIRST_SESSION)
             runCurrent()
             val afterTooOld = activated.toList()
 
-            val result = gate.received(signed(NEW_KEY, TIME), FIRST_SESSION)
+            val result = gate.received(signed(NEW_KEY, TIME), PEER, FIRST_SESSION)
             runCurrent()
 
             listOf(tooOld, result) shouldBeEqualTo List(2) { FrameVerdict.BAD_SIGNATURE }
@@ -187,7 +196,7 @@ class LinkGateTest {
             keys.value = LinkKeys(ActiveKey.None, waiting = NEW_KEY)
             val frames = listOf(raw(FRAME), signed(KEY, TIME), signed(NEW_KEY, TIME), fromGroundStation(NEW_KEY, 1))
 
-            frames.forEach { gate.received(it, FIRST_SESSION) }
+            frames.forEach { gate.received(it, PEER, FIRST_SESSION) }
             runCurrent()
 
             activated shouldBeEqualTo emptyList()
@@ -201,7 +210,7 @@ class LinkGateTest {
             activeVehicle.pinFirst(SystemId(1), FIRST_SESSION)
             keys.value = LinkKeys(ActiveKey.None, waiting = NEW_KEY)
 
-            listOf(raw(FRAME), signed(KEY, TIME)).forEach { gate.received(it, FIRST_SESSION) }
+            listOf(raw(FRAME), signed(KEY, TIME)).forEach { gate.received(it, PEER, FIRST_SESSION) }
             runCurrent()
 
             activated shouldBeEqualTo emptyList()
@@ -214,7 +223,7 @@ class LinkGateTest {
         val senders = listOf(1 to 154, 255 to 1)
 
         senders.forEach { (system, component) ->
-            gate.received(heartbeatFrom(system, component, NEW_KEY), FIRST_SESSION)
+            gate.received(heartbeatFrom(system, component, NEW_KEY), PEER, FIRST_SESSION)
         }
         runCurrent()
 
@@ -235,7 +244,7 @@ class LinkGateTest {
 
         repeat(10) {
             listOf(2, 3).forEach { system ->
-                gate.received(heartbeatFrom(system, componentId = 1, NEW_KEY), FIRST_SESSION)
+                gate.received(heartbeatFrom(system, componentId = 1, NEW_KEY), PEER, FIRST_SESSION)
             }
         }
 
@@ -248,9 +257,9 @@ class LinkGateTest {
     fun `GIVEN no active vehicle WHEN a ground station and an autopilot sign with it THEN the autopilot is pinned`() =
         testScope.runTest {
             keys.value = LinkKeys(ActiveKey.Held(KEY), waiting = NEW_KEY)
-            gate.received(fromGroundStation(NEW_KEY, 1), FIRST_SESSION)
+            gate.received(fromGroundStation(NEW_KEY, 1), PEER, FIRST_SESSION)
             val before = activeVehicle.systemId.value
-            gate.received(signed(NEW_KEY, TIME), FIRST_SESSION)
+            gate.received(signed(NEW_KEY, TIME), PEER, FIRST_SESSION)
             runCurrent()
 
             val result = activeVehicle.systemId.value
@@ -266,7 +275,7 @@ class LinkGateTest {
         testScope.runTest {
             stored += listOf(KeyChangeResult.STORAGE_FAILED, KeyChangeResult.DONE)
             keys.value = LinkKeys(ActiveKey.None, waiting = NEW_KEY)
-            gate.received(signed(NEW_KEY, TIME), FIRST_SESSION)
+            gate.received(signed(NEW_KEY, TIME), PEER, FIRST_SESSION)
             runCurrent()
             val atOnce = activated.size
             advanceTimeBy(LinkGate.STORE_RETRY * 4)
@@ -282,10 +291,10 @@ class LinkGateTest {
     @Test
     fun `GIVEN a frame heard while its key waited WHEN it comes again once active THEN it is a replay`() {
         keys.value = LinkKeys(ActiveKey.None, waiting = NEW_KEY)
-        gate.received(signed(NEW_KEY, TIME), FIRST_SESSION)
+        gate.received(signed(NEW_KEY, TIME), PEER, FIRST_SESSION)
         keys.value = LinkKeys(ActiveKey.Held(NEW_KEY.copyOf()))
 
-        val result = gate.received(signed(NEW_KEY, TIME), FIRST_SESSION)
+        val result = gate.received(signed(NEW_KEY, TIME), PEER, FIRST_SESSION)
 
         result shouldBeEqualTo FrameVerdict.REPLAYED
     }
@@ -295,10 +304,10 @@ class LinkGateTest {
     fun `GIVEN a frame heard WHEN a new key waits and it comes again THEN it is still a replay`() {
         val held = ActiveKey.Held(KEY)
         keys.value = LinkKeys(held)
-        gate.received(signed(KEY, TIME), FIRST_SESSION)
+        gate.received(signed(KEY, TIME), PEER, FIRST_SESSION)
         keys.value = LinkKeys(held, waiting = NEW_KEY)
 
-        val result = gate.received(signed(KEY, TIME), FIRST_SESSION)
+        val result = gate.received(signed(KEY, TIME), PEER, FIRST_SESSION)
 
         result shouldBeEqualTo FrameVerdict.REPLAYED
     }
@@ -306,18 +315,66 @@ class LinkGateTest {
     @Tag("REQ-063")
     @Test
     fun `GIVEN a frame heard WHEN its key is read again from the disk THEN the frame is still a replay`() {
-        gate.received(signed(KEY, TIME), FIRST_SESSION)
+        gate.received(signed(KEY, TIME), PEER, FIRST_SESSION)
         keys.value = LinkKeys(ActiveKey.Held(KEY.copyOf()))
 
-        val result = gate.received(signed(KEY, TIME), FIRST_SESSION)
+        val result = gate.received(signed(KEY, TIME), PEER, FIRST_SESSION)
 
         result shouldBeEqualTo FrameVerdict.REPLAYED
+    }
+
+    @Test
+    fun `GIVEN an active key WHEN an autopilot signs too far behind THEN its address is handed over`() =
+        testScope.runTest {
+            val asked = async(start = CoroutineStart.UNDISPATCHED) { gate.nextLagging() }
+            gate.received(signed(KEY, TIME - MINUTE - 1), PEER, FIRST_SESSION)
+
+            val result = asked.await()
+
+            result shouldBeEqualTo VehicleTarget(SystemId(1), PEER)
+        }
+
+    @Test
+    fun `GIVEN someone waiting WHEN any other frame comes THEN no address is handed over`() = testScope.runTest {
+        val old = TIME - MINUTE - 1
+        val asked = async(start = CoroutineStart.UNDISPATCHED) { gate.nextLagging() }
+        listOf(
+            raw(FRAME),
+            signed(NEW_KEY, old),
+            heartbeatFrom(systemId = 1, componentId = 154, KEY, time = old),
+            heartbeatFrom(systemId = 255, componentId = 1, KEY, time = old),
+            signed(KEY, TIME),
+            signed(KEY, TIME),
+            signed(KEY, old),
+        ).forEach { gate.received(it, PEER, FIRST_SESSION) }
+        listOf(ActiveKey.Loading, ActiveKey.None, ActiveKey.Lost).forEach { active ->
+            keys.value = LinkKeys(active, waiting = NEW_KEY)
+            gate.received(signed(NEW_KEY, old), PEER, FIRST_SESSION)
+        }
+        runCurrent()
+
+        val result = asked.isCompleted
+
+        result shouldBeEqualTo false
+        asked.cancel()
+    }
+
+    @Test
+    fun `GIVEN nobody waiting WHEN a vehicle signs too far behind THEN its address is forgotten`() = testScope.runTest {
+        gate.received(signed(KEY, TIME - MINUTE - 1), PEER, FIRST_SESSION)
+        val asked = async(start = CoroutineStart.UNDISPATCHED) { gate.nextLagging() }
+        runCurrent()
+
+        val result = asked.isCompleted
+
+        result shouldBeEqualTo false
+        asked.cancel()
     }
 
     @Tag("REQ-064")
     @Test
     fun `GIVEN a vehicle an hour ahead WHEN its signed frame comes THEN this GCS signs with its time`() {
-        gate.received(signed(KEY, TIME + HOUR), FIRST_SESSION)
+        gate.received(signed(KEY, TIME + HOUR), PEER, FIRST_SESSION)
 
         val result = clock.next()
 
@@ -328,7 +385,7 @@ class LinkGateTest {
     @Test
     fun `GIVEN frames unsigned, of another key or damaged WHEN they come THEN this GCS keeps its time`() {
         val ahead = listOf(raw(FRAME), signed(NEW_KEY, TIME + HOUR), damaged(signed(KEY, TIME + HOUR)))
-        ahead.forEach { gate.received(it, FIRST_SESSION) }
+        ahead.forEach { gate.received(it, PEER, FIRST_SESSION) }
 
         val result = clock.next()
 
@@ -340,7 +397,7 @@ class LinkGateTest {
     fun `GIVEN no active key WHEN a signed frame comes THEN this GCS keeps its time`() {
         listOf(ActiveKey.Loading, ActiveKey.None, ActiveKey.Lost).forEach { active ->
             keys.value = LinkKeys(active, waiting = KEY)
-            gate.received(signed(KEY, TIME + HOUR), FIRST_SESSION)
+            gate.received(signed(KEY, TIME + HOUR), PEER, FIRST_SESSION)
         }
 
         val result = clock.next()
@@ -377,9 +434,15 @@ class LinkGateTest {
 
     private fun fromGroundStation(key: ByteArray, linkId: Int) = raw(FrameSigner(key, linkId).sign(GCS_FRAME, TIME))
 
-    private fun heartbeatFrom(systemId: Int, componentId: Int, key: ByteArray, linkId: Int = 1): RawFrame {
+    private fun heartbeatFrom(
+        systemId: Int,
+        componentId: Int,
+        key: ByteArray,
+        linkId: Int = 1,
+        time: Long = TIME,
+    ): RawFrame {
         val frame = MavlinkEncoder.encode(sequence = 0, systemId, componentId, VEHICLE_HEARTBEAT)
-        return raw(FrameSigner(key, linkId).sign(frame, TIME))
+        return raw(FrameSigner(key, linkId).sign(frame, time))
     }
 
     private fun damaged(frame: RawFrame): RawFrame {
@@ -403,6 +466,7 @@ class LinkGateTest {
             systemStatus = 3,
             mavlinkVersion = 3,
         )
+        val PEER = InetSocketAddress(InetAddress.getLoopbackAddress(), 14_560)
         val NOW: Instant = Instant.parse("2026-12-16T12:00:00Z")
 
         /** [NOW] in units of 10 µs since 2015-01-01. */

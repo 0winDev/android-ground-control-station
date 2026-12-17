@@ -10,12 +10,15 @@ import com.owindev.gcs.core.mavlink.SignatureVerifier
 import com.owindev.gcs.data.vehicle.command.MAV_COMP_ID_AUTOPILOT1
 import com.owindev.gcs.data.vehicle.link.GcsMessageSender
 import com.owindev.gcs.data.vehicle.link.SessionId
+import com.owindev.gcs.data.vehicle.link.VehicleTarget
 import com.owindev.gcs.data.vehicle.state.ActiveVehicle
+import java.net.InetSocketAddress
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.contract
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,6 +51,9 @@ internal class LinkGate(
     private var provedKey: ByteArray? = null
     private val otherSigners = mutableSetOf<SystemId>()
 
+    // No buffer: an address is answered while its frame is recent, or not at all.
+    private val lagging = Channel<VehicleTarget>(Channel.RENDEZVOUS)
+
     /** Changes when what the link accepts does: what was accepted before must not outlive it. */
     val activeKey: Flow<ActiveKey> = keys.map { it.active }.distinctUntilChanged()
 
@@ -57,10 +63,20 @@ internal class LinkGate(
         clock.load()
     }
 
+    /**
+     * The next vehicle whose frame has a valid signature made with the active key but is too old: its signing clock is
+     * behind, and stays so until it hears a signed frame. One that comes while nobody waits here is forgotten.
+     */
+    suspend fun nextLagging(): VehicleTarget = lagging.receive()
+
     /** From the receive loop only, and for the live link's frames only. */
-    fun received(raw: RawFrame, session: SessionId): FrameVerdict {
+    fun received(raw: RawFrame, sender: InetSocketAddress, session: SessionId): FrameVerdict {
+        val current = keys.value
         val frame = (raw as? RawFrame.Valid)?.frame
-        val verdict = verdictOn(raw, frame, keys.value, session)
+        val verdict = verdictOn(raw, frame, current, session)
+        if (verdict == FrameVerdict.TOO_OLD && current.active is ActiveKey.Held && frame.isFromVehicle()) {
+            lagging.trySend(VehicleTarget(SystemId(frame.systemId), sender))
+        }
         tally.count(verdict, frame?.systemId ?: FrameTally.UNKNOWN_SYSTEM)
         return verdict
     }

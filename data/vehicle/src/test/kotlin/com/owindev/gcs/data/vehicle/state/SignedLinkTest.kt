@@ -6,16 +6,24 @@ import com.owindev.gcs.core.domain.telemetry.TrailRule
 import com.owindev.gcs.core.domain.vehicle.VehicleLink
 import com.owindev.gcs.core.domain.vehicle.command.NotSentReason
 import com.owindev.gcs.core.mavlink.FrameSigner
+import com.owindev.gcs.core.mavlink.MavlinkMessages
+import com.owindev.gcs.core.mavlink.MavlinkParser
 import com.owindev.gcs.core.testing.readFixture
 import com.owindev.gcs.core.transport.Datagram
 import com.owindev.gcs.core.transport.SendResult
 import com.owindev.gcs.core.transport.UdpTransport
 import com.owindev.gcs.data.vehicle.command.CommandRoute
+import com.owindev.gcs.data.vehicle.link.GcsHeartbeatSender
+import com.owindev.gcs.data.vehicle.link.GcsMessageSender
 import com.owindev.gcs.data.vehicle.link.LinkSession
+import com.owindev.gcs.data.vehicle.link.uplinkOnTestClock
 import com.owindev.gcs.data.vehicle.recording.ignoringRecorder
 import com.owindev.gcs.data.vehicle.replay.PipelineClock
+import com.owindev.gcs.data.vehicle.replay.ReplayClock
 import com.owindev.gcs.data.vehicle.signing.ActiveKey
+import com.owindev.gcs.data.vehicle.signing.LaggingClockRequester
 import com.owindev.gcs.data.vehicle.signing.LinkKeys
+import com.owindev.gcs.data.vehicle.signing.LinkSigning
 import com.owindev.gcs.data.vehicle.signing.linkGate
 import com.owindev.gcs.data.vehicle.signing.signingClock
 import com.owindev.gcs.data.vehicle.telemetry.TelemetryRequester
@@ -57,6 +65,9 @@ class SignedLinkTest {
     private val activeVehicle = ActiveVehicle()
     private val keys = MutableStateFlow(LinkKeys(ActiveKey.Held(KEY)))
     private val sentAt = mutableListOf<Long>()
+    private val sentIds = mutableListOf<Int>()
+
+    private lateinit var session: LinkSession
 
     private lateinit var repository: DefaultVehicleRepository
 
@@ -67,22 +78,29 @@ class SignedLinkTest {
         coEvery { telemetryRequester.run(any(), any()) } coAnswers { awaitCancellation() }
         coEvery { transport.send(any(), any()) } coAnswers {
             sentAt += testScope.testScheduler.currentTime
+            sentIds += MavlinkParser(MavlinkMessages).parse(firstArg()).single().messageId
             SendResult.Sent
         }
+        val clock = signingClock(temp, Instant.parse("2026-12-16T12:00:00Z"))
+        val gate = linkGate(keys, clock, activeVehicle)
+        session = LinkSession(
+            live = transport,
+            scope = testScope.backgroundScope,
+            timeSource = testScope.testScheduler.timeSource,
+            pipelineClock = PipelineClock(testScope.testScheduler.timeSource),
+            recorder = ignoringRecorder(),
+            activeVehicle = activeVehicle,
+            gate = gate,
+        )
+        val sender = GcsMessageSender(transport, ignoringRecorder(), session, LinkSigning(keys, clock))
         repository = testScope.repositoryOn(
             transport = transport,
             telemetryRequester = telemetryRequester,
             telemetryStore = TelemetryStore(TrailRule(StalenessRule()), activeVehicle),
             activeVehicle = activeVehicle,
-            session = LinkSession(
-                live = transport,
-                scope = testScope.backgroundScope,
-                timeSource = testScope.testScheduler.timeSource,
-                pipelineClock = PipelineClock(testScope.testScheduler.timeSource),
-                recorder = ignoringRecorder(),
-                activeVehicle = activeVehicle,
-                gate = linkGate(keys, signingClock(temp, Instant.EPOCH), activeVehicle),
-            ),
+            session = session,
+            heartbeatSender = GcsHeartbeatSender(sender, uplinkOnTestClock()),
+            laggingClockRequester = LaggingClockRequester(gate, sender),
         )
     }
 
@@ -144,7 +162,61 @@ class SignedLinkTest {
             result shouldBeEqualTo CommandRoute.Open(SYSTEM_1_ADDRESS)
         }
 
+    @Tag("REQ-021")
+    @Test
+    fun `GIVEN a vehicle a minute behind WHEN its frames come THEN it only gets reads, until one of its verifies`() =
+        testScope.runTest {
+            every { transport.datagrams() } returns flow {
+                repeat(8) { second ->
+                    emit(Datagram(signedAt(TIME - MINUTE - SECOND_TICKS + second), SYSTEM_1_ADDRESS))
+                    delay(SECOND)
+                }
+                emit(Datagram(SIGNED, SYSTEM_1_ADDRESS))
+                awaitCancellation()
+            }
+            repository.vehicles.launchIn(backgroundScope)
+            delay(8 * SECOND - 1)
+            val asked = sentIds.toList()
+            val unseen = repository.vehicles.value
+            delay(SECOND)
+
+            val result = repository.vehicles.value.getValue(SYSTEM_1).link
+
+            asked shouldBeEqualTo listOf(PARAM_REQUEST_READ, PARAM_REQUEST_READ)
+            unseen shouldBeEqualTo emptyMap()
+            result shouldBeEqualTo VehicleLink.CONNECTED
+        }
+
+    @Tag("REQ-037")
+    @Test
+    fun `GIVEN a vehicle asked WHEN a replay comes and goes within 5 s THEN the next read still waits for them`() =
+        testScope.runTest {
+            every { transport.datagrams() } answers {
+                flow {
+                    while (true) {
+                        delay(SECOND / 2)
+                        emit(Datagram(signedAt(TIME - MINUTE - SECOND_TICKS), SYSTEM_1_ADDRESS))
+                    }
+                }
+            }
+            repository.vehicles.launchIn(backgroundScope)
+            delay(SECOND)
+            session.replay(emptySource(), ReplayClock(testScheduler.timeSource))
+            delay(SECOND)
+            session.live()
+            delay(5 * SECOND)
+
+            val result = sentAt.toList()
+
+            result shouldBeEqualTo listOf(SECOND / 2, SECOND / 2 + 5 * SECOND)
+        }
+
+    private fun signedAt(time: Long) = FrameSigner(KEY, linkId = 1).sign(UNSIGNED, time)
+
     private companion object {
+        const val PARAM_REQUEST_READ = 20
+        const val MINUTE = 6_000_000L
+        const val SECOND_TICKS = 100_000L
         const val SECOND = 1_000L
         const val LOST_AFTER = 3_000L
         const val TIME = 37_735_200_000_000L

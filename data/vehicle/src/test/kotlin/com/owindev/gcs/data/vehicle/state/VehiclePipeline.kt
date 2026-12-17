@@ -17,6 +17,7 @@ import com.owindev.gcs.data.vehicle.parameter.BatteryParameterRequester
 import com.owindev.gcs.data.vehicle.parameter.ParameterStore
 import com.owindev.gcs.data.vehicle.recording.ignoringRecorder
 import com.owindev.gcs.data.vehicle.replay.PipelineClock
+import com.owindev.gcs.data.vehicle.signing.LaggingClockRequester
 import com.owindev.gcs.data.vehicle.signing.linkGate
 import com.owindev.gcs.data.vehicle.signing.linkSigning
 import com.owindev.gcs.data.vehicle.telemetry.TelemetryRequester
@@ -53,6 +54,7 @@ internal fun TestScope.repositoryOn(
     parameterStore: ParameterStore = ParameterStore(activeVehicle),
     scope: CoroutineScope = backgroundScope,
     parameterRequester: BatteryParameterRequester = idleParameterRequester(),
+    laggingClockRequester: LaggingClockRequester = idleLaggingClockRequester(),
 ) = DefaultVehicleRepository(
     session = session,
     timeSource = timeSource,
@@ -61,6 +63,7 @@ internal fun TestScope.repositoryOn(
     uplink = uplink,
     telemetryRequester = telemetryRequester,
     parameterRequester = parameterRequester,
+    laggingClockRequester = laggingClockRequester,
     telemetryStore = telemetryStore,
     messageStore = messageStore,
     parameterStore = parameterStore,
@@ -72,6 +75,13 @@ internal fun TestScope.repositoryOn(
 internal fun idleParameterRequester(): BatteryParameterRequester {
     val requester: BatteryParameterRequester = mockk()
     coEvery { requester.run(any(), any()) } coAnswers { awaitCancellation() }
+    return requester
+}
+
+/** One that asks nothing, for the tests about something else. */
+internal fun idleLaggingClockRequester(): LaggingClockRequester {
+    val requester: LaggingClockRequester = mockk()
+    coEvery { requester.run() } coAnswers { awaitCancellation() }
     return requester
 }
 

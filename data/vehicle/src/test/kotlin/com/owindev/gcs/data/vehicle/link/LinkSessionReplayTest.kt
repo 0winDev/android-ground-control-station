@@ -62,7 +62,7 @@ class LinkSessionReplayTest {
 
     @BeforeEach
     fun setUp() {
-        every { gate.received(any(), any()) } returns FrameVerdict.NO_KEY_NEEDED
+        every { gate.received(any(), any(), any()) } returns FrameVerdict.NO_KEY_NEEDED
         every { gate.activeKey } returns flowOf(ActiveKey.None)
         coEvery { gate.awaitRead() } just runs
         session = LinkSession(
@@ -124,7 +124,7 @@ class LinkSessionReplayTest {
             session.messages.first()
 
             verifyNever {
-                gate.received(any(), any())
+                gate.received(any(), any(), any())
             }
         }
 

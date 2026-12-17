@@ -85,6 +85,7 @@ class SessionChangeTest {
             ),
             telemetryRequester = telemetryRequester,
             parameterRequester = idleParameterRequester(),
+            laggingClockRequester = idleLaggingClockRequester(),
             telemetryStore = TelemetryStore(TrailRule(StalenessRule()), activeVehicle),
             messageStore = MessageStore(activeVehicle, PreArmRule()),
             parameterStore = ParameterStore(activeVehicle),
