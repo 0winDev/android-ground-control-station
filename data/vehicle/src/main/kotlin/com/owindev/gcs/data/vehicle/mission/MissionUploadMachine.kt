@@ -121,8 +121,8 @@ internal class MissionUploadMachine(private val plan: MissionUploadPlan) {
     }
 
     /**
-     * The whole upload outlasted [uploadLimit]: requests or `INVALID_SEQUENCE` that kept coming, unsigned until v0.6,
-     * no longer keep it open. The clear is bounded by its own attempts instead.
+     * The whole upload outlasted [uploadLimit]: requests or `INVALID_SEQUENCE` that kept coming, forged if no key
+     * signs, no longer keep it open. The clear is bounded by its own attempts instead.
      */
     fun onUploadLimit(state: State): Step = when (state) {
         is State.SendingCount -> outwait(

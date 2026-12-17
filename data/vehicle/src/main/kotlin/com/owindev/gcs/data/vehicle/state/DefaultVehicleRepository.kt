@@ -95,11 +95,12 @@ import kotlinx.coroutines.launch
  * vehicle goes LOST and the listener stops. An unexpected exception then reaches the application scope,
  * which has no handler, so the process crashes on purpose rather than keep showing links nobody watches.
  *
- * A replay (REQ-037) is a session of its own: when the link's [LinkSession.session] changes, the watchdog forgets every
- * vehicle, timer, address and request target, and the stores their telemetry, messages and parameters, so nothing live
- * shows in a replay, nor one replay in the next, nor a replay after it; a message from another session is dropped. The
- * heartbeat, telemetry and parameter jobs only run on the live link, and only the live active vehicle is ever a request
- * target, so a replay never transmits.
+ * A replay (REQ-037) is a session of its own, and so is the live link from when a signing key becomes active (REQ-067):
+ * when the link's [LinkSession.session] changes, the watchdog forgets every vehicle, timer, address and request target,
+ * and the stores their telemetry, messages and parameters, so nothing live shows in a replay, nor one replay in the
+ * next, nor a replay after it, nor what came without the key after it, but for the active vehicle, LOST; a message from
+ * another session is dropped. The heartbeat, telemetry and parameter jobs only run on the live link, and only the live
+ * active vehicle is ever a request target, so a replay never transmits.
  *
  * Time comes from the injected [timeSource]; on a device it keeps counting while the CPU sleeps, so a
  * vehicle's age is right after waking. Timers use coroutine `delay`, which pauses during sleep, so the
@@ -297,7 +298,13 @@ internal class DefaultVehicleRepository @Inject constructor(
         timers.clear()
         addresses = emptyMap()
         activeRoute.reset()
-        mutableVehicles.value = emptyMap()
+        // A key that becomes active keeps the active vehicle, LOST, until its signed HEARTBEAT: gone, it would end the
+        // background link and let a replay start, as if there had never been one.
+        val sameLink = from.origin == DataOrigin.LIVE && to.origin == DataOrigin.LIVE
+        mutableVehicles.update { vehicles ->
+            vehicles.filterKeys { sameLink && it == activeVehicle.systemId.value }
+                .mapValues { (_, vehicle) -> vehicle.copy(link = VehicleLink.LOST) }
+        }
         telemetryStore.startSession(to)
         messageStore.startSession(to)
         parameterStore.startSession(to)

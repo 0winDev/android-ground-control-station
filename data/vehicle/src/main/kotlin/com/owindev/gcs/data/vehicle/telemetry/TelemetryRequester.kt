@@ -74,7 +74,7 @@ internal sealed interface StreamResult {
  * - Android blocks a background app's network about 5 s after it leaves the screen (#14), while the link
  *   is still listened to: the streams then go silent and their requests fail ([StreamResult.NotSent]); only
  *   that change of result is logged, and nothing leaves the device;
- * - the ACK is unsigned until v0.6, so a forged one can hide a rejection (`docs/security.md`, N-2).
+ * - without an active signing key a forged ACK can hide a rejection (`docs/security.md`, N-2).
  *
  * Only the ACK's `result` is read. Its `progress` reads 0 when the sender omits the extensions, which is
  * not a real value (#35), and `MAV_RESULT_IN_PROGRESS` is not final, so it is skipped while waiting.

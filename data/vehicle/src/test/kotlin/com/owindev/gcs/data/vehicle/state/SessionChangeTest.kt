@@ -1,5 +1,6 @@
 package com.owindev.gcs.data.vehicle.state
 
+import com.owindev.gcs.core.domain.link.DataOrigin
 import com.owindev.gcs.core.domain.link.UplinkHealth
 import com.owindev.gcs.core.domain.message.PreArmRule
 import com.owindev.gcs.core.domain.telemetry.StalenessRule
@@ -7,6 +8,7 @@ import com.owindev.gcs.core.domain.telemetry.TrailRule
 import com.owindev.gcs.core.domain.vehicle.LinkLossRule
 import com.owindev.gcs.core.testing.readFixture
 import com.owindev.gcs.core.transport.Datagram
+import com.owindev.gcs.core.transport.DatagramSource
 import com.owindev.gcs.core.transport.SendResult
 import com.owindev.gcs.core.transport.UdpTransport
 import com.owindev.gcs.data.vehicle.link.DefaultUplinkRepository
@@ -20,6 +22,7 @@ import com.owindev.gcs.data.vehicle.parameter.ParameterStore
 import com.owindev.gcs.data.vehicle.recording.ignoringRecorder
 import com.owindev.gcs.data.vehicle.replay.PipelineClock
 import com.owindev.gcs.data.vehicle.replay.ReplayClock
+import com.owindev.gcs.data.vehicle.signing.linkGate
 import com.owindev.gcs.data.vehicle.signing.linkSigning
 import com.owindev.gcs.data.vehicle.telemetry.TelemetryRequester
 import com.owindev.gcs.data.vehicle.telemetry.TelemetryStore
@@ -32,6 +35,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.launchIn
@@ -64,7 +68,7 @@ class SessionChangeTest {
         pipelineClock = PipelineClock(testScope.testScheduler.timeSource),
         recorder = ignoringRecorder(),
         activeVehicle = activeVehicle,
-        signing = linkSigning(),
+        gate = linkGate(),
     )
 
     private lateinit var repository: DefaultVehicleRepository
@@ -106,6 +110,29 @@ class SessionChangeTest {
             val result = targets.last().first()
 
             result shouldBeEqualTo null
+        }
+
+    @Tag("REQ-067")
+    @Test
+    fun `GIVEN a vehicle heard WHEN a replay of the same system starts and ends THEN neither keeps the other's`() =
+        testScope.runTest {
+            coEvery { telemetryRequester.run(capture(targets), any()) } coAnswers { awaitCancellation() }
+            coEvery { transport.send(any(), any()) } returns SendResult.Sent
+            every { transport.datagrams() } returnsMany listOf(liveSocketWith(HEARTBEAT), emptyFlow())
+            val recording: DatagramSource = mockk()
+            every { recording.datagrams() } returns liveSocketWith(HEARTBEAT)
+            repository.vehicles.launchIn(backgroundScope)
+            delay(HEARD)
+            session.replay(recording, ReplayClock(testScheduler.timeSource))
+            runCurrent()
+            val replayed = repository.vehicles.value.values.map { it.origin }
+            session.live()
+            runCurrent()
+
+            val result = repository.vehicles.value
+
+            replayed shouldBeEqualTo listOf(DataOrigin.REPLAY)
+            result shouldBeEqualTo emptyMap()
         }
 
     @Tag("REQ-045")

@@ -165,3 +165,9 @@ of the same build once the app asked for it; MAVLink 2, unsigned, decoded with p
 | File | Origin | What it proves |
 |---|---|---|
 | `derived/mission-start.bin` | pymavlink 2.4.50 packing COMMAND_LONG `MAV_CMD_MISSION_START` (300), sequence 0, from 255/190 to 1/1, confirmation 0, every param 0 (`tools/fixtures/mission_start_fixture.py`) | The start's bytes, `param1` and `param2` 0 included |
+
+## Signed session (#211)
+
+| File | Origin | What it proves |
+|---|---|---|
+| `signing/session.tlog` | Byte-identical copy of `core/mavlink/src/test/resources/signing/session.tlog` (#206): ArduCopter SITL 4.8.0-dev `fce586fa` with a key, 389 frames signed with the test key and 20 unsigned | The link takes what verifies, once, and nothing else |

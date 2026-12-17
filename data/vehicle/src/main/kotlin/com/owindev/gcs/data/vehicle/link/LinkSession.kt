@@ -11,7 +11,9 @@ import com.owindev.gcs.data.vehicle.di.ApplicationScope
 import com.owindev.gcs.data.vehicle.recording.FlightRecorder
 import com.owindev.gcs.data.vehicle.replay.PipelineClock
 import com.owindev.gcs.data.vehicle.replay.ReplayClock
-import com.owindev.gcs.data.vehicle.signing.LinkSigning
+import com.owindev.gcs.data.vehicle.signing.ActiveKey
+import com.owindev.gcs.data.vehicle.signing.FrameVerdict
+import com.owindev.gcs.data.vehicle.signing.LinkGate
 import com.owindev.gcs.data.vehicle.state.ActiveVehicle
 import com.owindev.gcs.data.vehicle.state.HeartbeatMapper
 import java.io.EOFException
@@ -27,6 +29,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
@@ -95,17 +98,21 @@ internal val LINK_STABLE_AFTER: Duration = LINK_RETRY_MAX * 2
  * old HEARTBEAT is never delivered as a new one. What a late subscriber needs to know, such as a bind
  * failure, is in [status].
  *
+ * The [gate] decides first what a live frame is worth (REQ-066): one it rejects pins nothing, reaches no reader and is
+ * only counted in the log.
+ *
  * The first autopilot HEARTBEAT it decodes pins the [activeVehicle] (REQ-020), before any reader sees it. Every frame
- * it delimits, unknown message IDs included, then goes to the [recorder] as it arrives (REQ-049), and the recording
+ * it accepts, unknown message IDs included, then goes to the [recorder] as it arrives (REQ-049), and the recording
  * closes with the session.
  *
  * Instead of the live link it can play a recording ([replay], REQ-037), through the same parser and decoder, until
  * [live] gives the link back. The two never run together: the live session, its socket and its recording are closed
  * before the replay's first datagram. A replay is passive: it has no socket, never retries, never feeds the recorder,
- * and pins the replay's own active vehicle. Each switch starts a new [session], and every message carries the session
- * it belongs to. A replay's session is set before its source starts, so anything that must not reach the vehicle can
- * check it first; the live session is set once the replay's source is told to stop, so nothing is sent before then,
- * and a live message that arrives before the watchdog moves on is dropped as another session's.
+ * and pins the replay's own active vehicle. Each switch starts a new [session], as each key that becomes active does,
+ * and every message carries the session it belongs to. A replay's session is set before its source starts, so anything
+ * that must not reach the vehicle can check it first; the live session is set once the replay's source is told to
+ * stop, so nothing is sent before then, and a live message that arrives before the watchdog moves on is dropped as
+ * another session's.
  * The pipeline's time switches inside each source, once the one before has finished: the [pipelineClock] follows the
  * replay's clock from its first datagram and the device again from the live link's, so a live datagram is never marked
  * on a replay's time. A replay that ends or fails stays in [status] until [live] or until nobody observes it; observed
@@ -121,13 +128,16 @@ internal class LinkSession @Inject constructor(
     private val pipelineClock: PipelineClock,
     private val recorder: FlightRecorder,
     private val activeVehicle: ActiveVehicle,
-    private val signing: LinkSigning,
+    private val gate: LinkGate,
 ) {
 
     private val mutableStatus = MutableStateFlow<LinkStatus>(LinkStatus.Running(datagrams = 0))
     private val epochs = AtomicLong(FIRST_SESSION.epoch)
     private val mutableSession = MutableStateFlow(FIRST_SESSION)
     private val source = MutableStateFlow<Source>(Source.Live(FIRST_SESSION))
+
+    /** What the live session accepts frames with; only the live link touches it. */
+    private var sessionKey: ActiveKey? = null
 
     /** The session the link is in, live or a replay; it changes before the messages do. */
     val session: StateFlow<SessionId> = mutableSession.asStateFlow()
@@ -143,7 +153,7 @@ internal class LinkSession @Inject constructor(
         // Switching cancels the current source and waits for it to finish before starting the next.
         source.flatMapLatest { current ->
             when (current) {
-                is Source.Live -> liveMessages(current.session)
+                is Source.Live -> liveMessages(current)
                 is Source.Replay -> replayMessages(current)
             }
         }
@@ -176,8 +186,8 @@ internal class LinkSession @Inject constructor(
     /** [flow], collected while keeping the session open, as a subscriber to [messages] does. */
     fun <T> whileOpen(flow: Flow<T>): Flow<T> = merge(messages.transform { }, flow)
 
-    private fun liveMessages(session: SessionId): Flow<ReceivedMessage> = flow {
-        signing.awaitRead()
+    private fun liveMessages(link: Source.Live): Flow<ReceivedMessage> = flow {
+        gate.awaitRead()
         var datagrams = 0L
         var retryDelay = LINK_RETRY_FIRST
         var reopening = false
@@ -185,8 +195,10 @@ internal class LinkSession @Inject constructor(
         var recovering = false
         // Ends a Recovering held without datagrams; cancelled by the next datagram.
         var holdLimit: Job? = null
-        // Only to launch holdLimit: every emit still happens in this flow's own coroutine.
+        // Only for holdLimit and the key's changes: every emit still happens in this flow's own coroutine.
         coroutineScope {
+            // A key that changed while nobody observed is seen before the first datagram.
+            launch(start = CoroutineStart.UNDISPATCHED) { gate.activeKey.collect { key -> keyChanged(key, link) } }
             while (true) {
                 // A new parser per socket: a frame split across two sockets is not one frame.
                 val parser = MavlinkParser(MavlinkMessages)
@@ -211,10 +223,7 @@ internal class LinkSession @Inject constructor(
                             LinkStatus.Running(datagrams)
                         }
                         parser.parseRaw(datagram.payload).forEach { raw ->
-                            signing.received(raw)
-                            val message = decoded(raw, datagram.sender, session)
-                            recorder.received(raw, message)
-                            if (message != null) emit(message)
+                            taken(raw, datagram.sender, link)?.let { emit(it) }
                         }
                     }
                 holdLimit?.cancel()
@@ -253,6 +262,35 @@ internal class LinkSession @Inject constructor(
         // Stopped by the last subscriber leaving or by a replay: either way the recording closes.
         .onCompletion { recorder.sessionStopped() }
 
+    /** The message of a frame the key lets in; every frame is recorded or counted. From the receive loop only. */
+    private fun taken(raw: RawFrame, sender: InetSocketAddress, link: Source.Live): ReceivedMessage? {
+        // Read before the key is: a frame taken without it never enters the key's session.
+        val session = link.session
+        // Here and not where it changes: the recorder is told from the receive loop only.
+        if (session != link.recorded) recorder.forgetArmed()
+        link.recorded = session
+        val verdict = gate.received(raw, session)
+        if (!verdict.accepted) {
+            recorder.rejected()
+            return null
+        }
+        val message = decoded(raw, sender, session)
+        recorder.received(raw, message, signatureVerified = verdict == FrameVerdict.VERIFIED)
+        return message
+    }
+
+    /**
+     * A key that becomes active starts a new session on the same socket and log: the state, the address and the answers
+     * taken before, which may be forged, end with the old one (ADR 0012). Not if a replay has just taken its place.
+     */
+    private fun keyChanged(key: ActiveKey, link: Source.Live) {
+        val before = sessionKey
+        sessionKey = key
+        if (before == null || before == key || key !is ActiveKey.Held) return
+        val next = SessionId(DataOrigin.LIVE, epochs.incrementAndGet())
+        if (mutableSession.compareAndSet(link.session, next)) link.session = next
+    }
+
     private fun replayMessages(replay: Source.Replay): Flow<ReceivedMessage> = flow {
         // One parser for the whole recording: a replay is never reopened.
         val parser = MavlinkParser(MavlinkMessages)
@@ -279,12 +317,6 @@ internal class LinkSession @Inject constructor(
         is Source.Replay -> LinkStatus.Replaying(datagrams = 0)
     }
 
-    private fun IOException.toStatus(reopening: Boolean): LinkStatus = when {
-        this is BindException && reopening -> LinkStatus.UnavailableRetrying
-        this is BindException -> LinkStatus.Unavailable
-        else -> LinkStatus.Failed(cause = this)
-    }
-
     /** [raw] decoded if it is a valid frame; an autopilot HEARTBEAT pins [session]'s active vehicle first. */
     private fun decoded(raw: RawFrame, sender: InetSocketAddress, session: SessionId): ReceivedMessage? {
         val message = (raw as? RawFrame.Valid)?.let { received(it.frame, sender, session) }
@@ -303,9 +335,20 @@ internal class LinkSession @Inject constructor(
     private sealed interface Source {
         val session: SessionId
 
-        data class Live(override val session: SessionId) : Source
+        /** Not a data class: its [session] changes while the socket stays open. */
+        class Live(@Volatile override var session: SessionId) : Source {
+
+            /** The session of the last frame received; only the receive loop touches it. */
+            var recorded: SessionId = session
+        }
 
         data class Replay(val datagrams: DatagramSource, val clock: ReplayClock, override val session: SessionId) :
             Source
     }
+}
+
+private fun IOException.toStatus(reopening: Boolean): LinkStatus = when {
+    this is BindException && reopening -> LinkStatus.UnavailableRetrying
+    this is BindException -> LinkStatus.Unavailable
+    else -> LinkStatus.Failed(cause = this)
 }

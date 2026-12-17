@@ -11,7 +11,9 @@ import com.owindev.gcs.data.vehicle.recording.FlightRecorder
 import com.owindev.gcs.data.vehicle.replay.PipelineClock
 import com.owindev.gcs.data.vehicle.replay.REPLAY_SENDER
 import com.owindev.gcs.data.vehicle.replay.ReplayClock
-import com.owindev.gcs.data.vehicle.signing.LinkSigning
+import com.owindev.gcs.data.vehicle.signing.ActiveKey
+import com.owindev.gcs.data.vehicle.signing.FrameVerdict
+import com.owindev.gcs.data.vehicle.signing.LinkGate
 import com.owindev.gcs.data.vehicle.state.ActiveVehicle
 import io.mockk.Runs as runs
 import io.mockk.coEvery
@@ -54,14 +56,15 @@ class LinkSessionReplayTest {
     private val replayClock = ReplayClock(testScope.testScheduler.timeSource)
     private val pipelineClock = PipelineClock(testScope.testScheduler.timeSource)
 
-    private val signing: LinkSigning = mockk()
+    private val gate: LinkGate = mockk()
 
     private lateinit var session: LinkSession
 
     @BeforeEach
     fun setUp() {
-        every { signing.received(any()) } just runs
-        coEvery { signing.awaitRead() } just runs
+        every { gate.received(any(), any()) } returns FrameVerdict.NO_KEY_NEEDED
+        every { gate.activeKey } returns flowOf(ActiveKey.None)
+        coEvery { gate.awaitRead() } just runs
         session = LinkSession(
             live = transport,
             scope = testScope.backgroundScope,
@@ -69,7 +72,7 @@ class LinkSessionReplayTest {
             pipelineClock = pipelineClock,
             recorder = recorder,
             activeVehicle = activeVehicle,
-            signing = signing,
+            gate = gate,
         )
     }
 
@@ -105,23 +108,25 @@ class LinkSessionReplayTest {
             runCurrent()
 
             verifyNever {
-                recorder.received(any(), any())
+                recorder.received(any(), any(), any())
                 recorder.sent(any())
                 recorder.sessionStopped()
             }
         }
 
-    @Tag("REQ-064")
+    @Tag("REQ-066")
+    @Tag("REQ-067")
     @Test
-    fun `GIVEN a replay WHEN it plays THEN no frame of it counts for this GCS's signing time`() = testScope.runTest {
-        session.replay(replayOf(REPLAYED_VEHICLE), replayClock)
+    fun `GIVEN a replay WHEN it plays THEN no frame of it is judged, so neither the keys nor the time change`() =
+        testScope.runTest {
+            session.replay(replayOf(REPLAYED_VEHICLE), replayClock)
 
-        session.messages.first()
+            session.messages.first()
 
-        verifyNever {
-            signing.received(any())
+            verifyNever {
+                gate.received(any(), any())
+            }
         }
-    }
 
     @Test
     fun `GIVEN a replay WHEN it plays THEN every message says it comes from the replay and its sender`() =
@@ -244,7 +249,7 @@ class LinkSessionReplayTest {
         }
 
     private fun recordEvents() {
-        every { recorder.received(any(), any()) } answers { events += "live frame recorded" }
+        every { recorder.received(any(), any(), any()) } answers { events += "live frame recorded" }
         every { recorder.sent(any()) } just runs
         every { recorder.sessionStopped() } answers { events += "recording closed" }
     }

@@ -16,6 +16,7 @@ import com.owindev.gcs.data.vehicle.message.MessageStore
 import com.owindev.gcs.data.vehicle.parameter.ParameterStore
 import com.owindev.gcs.data.vehicle.recording.ignoringRecorder
 import com.owindev.gcs.data.vehicle.replay.PipelineClock
+import com.owindev.gcs.data.vehicle.signing.linkGate
 import com.owindev.gcs.data.vehicle.signing.linkSigning
 import com.owindev.gcs.data.vehicle.telemetry.TelemetryRequester
 import com.owindev.gcs.data.vehicle.telemetry.TelemetryStore
@@ -51,7 +52,7 @@ class ActiveVehicleFromLinkTest {
         pipelineClock = PipelineClock(testScope.testScheduler.timeSource),
         recorder = ignoringRecorder(),
         activeVehicle = activeVehicle,
-        signing = linkSigning(),
+        gate = linkGate(),
     )
 
     private lateinit var repository: DefaultVehicleRepository
