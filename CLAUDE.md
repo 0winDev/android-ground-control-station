@@ -308,6 +308,7 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - A clear and the text it closes can arrive together: apply the clear last, it is the newer (#100).
 - A hidden button still gets a tap drawn a frame earlier: check the rule again when the action runs (#74).
 - `draggable` reports a cancelled gesture as a stop: a confirm must tell them apart with `detectHorizontalDragGestures` (#103).
+- What anybody on the network can trigger goes below the warnings that stop a dangerous action, or one frame pushes them off a phone (#212).
 - A key checked in the control lags recomposition by a frame: hand the slide's key back and let the sender compare it (#103).
 - Retention's "keep the newest" picks the file being added: name the one kept before adding it (#74).
 - A close and the next log in one writer queue lose no frame; a gap between them would, until the next HEARTBEAT (#89).
@@ -349,6 +350,8 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - By its code, QGroundControl 5.0.8 signs no TCP or UDP link on a PC on Ethernet, and its "Send to Vehicle" then sends a zero key (#205).
 - The SITL process ends when the client on TCP 5760 leaves after a reboot: keep one connected for the whole session (#205, #206).
 - ArduPilot forwards no HEARTBEAT to a channel where it already hears the same system and component: give each SITL client its own (#206).
+- QGroundControl 5.0.8's "Signing: On/Off" tells of its own signing, not the vehicle's: judge the vehicle's frames with pymavlink (#212).
+- pymavlink packs MAVLink 1 unless `MAVLINK20=1` is set before its import: a forged flood must be MAVLink 2 to be judged at all (#212).
 - To time a failsafe against what the app sends, let another signed 255 station hold it off until a known second (#211).
 
 **Emulator, Windows and tooling**
