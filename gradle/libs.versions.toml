@@ -23,7 +23,7 @@ navigation3 = "1.2.0"
 room3 = "3.0.3"
 
 # Map (ADR 0002, ADR 0005): pre-1.0, upgraded only in deliberate PRs
-maplibreCompose = "0.20.0"
+maplibreCompose = "0.21.0"
 
 # Tests
 junit = "5.14.4"
