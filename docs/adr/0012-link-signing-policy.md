@@ -149,7 +149,7 @@ vehicle's failsafe remain.
 - Negative / costs we accept:
   - whoever replays a captured frame gets a signed read every 5 s at most, which can only be passed on to the vehicle
     as a harmless read;
-  - flooding with old frames can use up that one read every 5 s and keep a vehicle that is behind locked out;
+  - a few old frames, well timed, can use up that one read every 5 s and keep a vehicle that is behind locked out;
   - signing proves order, not age: frames held back and delivered in order still verify, so old telemetry can look
     current, and a signed command that was held still works until the vehicle hears a newer frame from this GCS. The
     guide's one-minute limit on every frame is not applied, since a healthy vehicle's clock can be further behind;

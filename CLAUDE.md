@@ -349,6 +349,7 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - By its code, QGroundControl 5.0.8 signs no TCP or UDP link on a PC on Ethernet, and its "Send to Vehicle" then sends a zero key (#205).
 - The SITL process ends when the client on TCP 5760 leaves after a reboot: keep one connected for the whole session (#205, #206).
 - ArduPilot forwards no HEARTBEAT to a channel where it already hears the same system and component: give each SITL client its own (#206).
+- To time a failsafe against what the app sends, let another signed 255 station hold it off until a known second (#211).
 
 **Emulator, Windows and tooling**
 - `adb emu redir` rules die with the emulator and stale ones keep feeding it: run `adb emu redir list` first (#13, #14).
