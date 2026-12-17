@@ -68,11 +68,14 @@ the slide says so and asks the operator to confirm that the vehicle is on the gr
   restarts before that, it waits for the vehicle's next signature: the one way back to waiting without the operator.
 - **With no active vehicle yet,** the first autopilot (component 1) whose frame carries a valid signature made with the
   waiting key becomes the active vehicle. Otherwise an app restarted during a key change would never see it.
-- **When a key becomes active, what was accepted before is dropped:** the state, the address and the acknowledgements. A
-  forged frame taken while waiting must not outlive it. Another system that signs with the waiting key is reported.
-- **What does not verify** (unsigned, bad signature, replayed, too old) is dropped before the vehicle pin, the state,
-  a command's answer and the .tlog, and counted by reason. This closes ADR 0006's open point: a .tlog holds no
-  signatures, so a forged frame written there would replay as genuine.
+- **When a key becomes active, what was accepted before is dropped:** the state, the address and the acknowledgements: a
+  new link session starts, on the same socket and .tlog. A forged frame taken while waiting must not outlive it. Only the
+  vehicle itself stays on screen, as LOST, until a HEARTBEAT of its own verifies: were it gone, the background link
+  would end and a replay could start. Another system that signs with the waiting key is reported.
+- **What does not verify** (unsigned, bad signature, replayed, too old, or of a new stream past the 16 remembered) is
+  dropped before the vehicle pin, the state, a command's answer and the .tlog, and counted by reason.
+  This closes ADR 0006's open point: a .tlog holds no signatures, so a forged frame written there would replay as
+  genuine.
 
 **A vehicle whose clock is behind.** To a frame with a valid signature and an old timestamp the app answers one signed
 PARAM_REQUEST_READ of `BATT_MONITOR`, and nothing else:
@@ -104,8 +107,8 @@ sent is less than a minute after the stored one and a restart never uses one aga
 most: if the disk refuses or is slower, the app signs and sends all the same, since a disk must not cost the operator
 RTL, and tries again with a later frame once that write has ended. A jump heard while a frame is leaving is stored with
 the next one. In those cases a timestamp is used twice only if the app restarts with a clock behind it, the device's own
-put back or a vehicle's ahead not yet heard again. A frame with this GCS's own system, component and link ID is always
-dropped: it is one of its own, sent back.
+put back or a vehicle's ahead not yet heard again. With an active key, a frame with this GCS's own system, component and
+link ID is always dropped: it is one of its own, sent back.
 
 **A key that cannot be read** is its own state, never "no key", also while a new one waits. On the ground the operator
 makes another and enters it by USB. In flight the app sends nothing and the vehicle goes LOST: the transmitter and the

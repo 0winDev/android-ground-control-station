@@ -66,7 +66,9 @@ import com.owindev.gcs.data.vehicle.replay.DefaultReplayRepository
 import com.owindev.gcs.data.vehicle.replay.PipelineClock
 import com.owindev.gcs.data.vehicle.replay.TlogDatagramSource
 import com.owindev.gcs.data.vehicle.signing.DefaultSigningKeyRepository
+import com.owindev.gcs.data.vehicle.signing.FrameTally
 import com.owindev.gcs.data.vehicle.signing.KeystoreSealer
+import com.owindev.gcs.data.vehicle.signing.LinkGate
 import com.owindev.gcs.data.vehicle.signing.LinkSigning
 import com.owindev.gcs.data.vehicle.signing.SIGNING_FOLDER
 import com.owindev.gcs.data.vehicle.signing.SigningClock
@@ -321,18 +323,29 @@ abstract class VehicleDataModule {
         /** The signing time is kept beside the keys, out of backup too; it is no secret. */
         @Provides
         @Singleton
-        internal fun provideLinkSigning(
+        internal fun provideSigningClock(
             @ApplicationContext context: Context,
-            keys: DefaultSigningKeyRepository,
             @ApplicationScope scope: CoroutineScope,
-        ): LinkSigning = LinkSigning(
-            keys = keys.keys,
-            clock = SigningClock(
-                directory = File(context.filesDir, SIGNING_FOLDER),
-                clock = Clock.systemUTC(),
-                scope = scope + Dispatchers.IO,
-            ),
+        ): SigningClock = SigningClock(
+            directory = File(context.filesDir, SIGNING_FOLDER),
+            clock = Clock.systemUTC(),
+            scope = scope + Dispatchers.IO,
         )
+
+        @Provides
+        @Singleton
+        internal fun provideLinkSigning(keys: DefaultSigningKeyRepository, clock: SigningClock): LinkSigning =
+            LinkSigning(keys.keys, clock)
+
+        @Provides
+        @Singleton
+        internal fun provideLinkGate(
+            keys: DefaultSigningKeyRepository,
+            clock: SigningClock,
+            activeVehicle: ActiveVehicle,
+            tally: FrameTally,
+            @ApplicationScope scope: CoroutineScope,
+        ): LinkGate = LinkGate(keys.keys, clock, activeVehicle, tally, scope, activate = keys::activate)
 
         /** Imports are held to the recordings limit (REQ-038, REQ-039), whatever their source declares. */
         @Provides

@@ -29,6 +29,7 @@ import com.owindev.gcs.data.vehicle.parameter.ParameterStore
 import com.owindev.gcs.data.vehicle.recording.FlightRecorder
 import com.owindev.gcs.data.vehicle.recording.RecordingsFolder
 import com.owindev.gcs.data.vehicle.recording.ignoringRecorder
+import com.owindev.gcs.data.vehicle.signing.linkGate
 import com.owindev.gcs.data.vehicle.signing.linkSigning
 import com.owindev.gcs.data.vehicle.state.ActiveVehicle
 import com.owindev.gcs.data.vehicle.state.DefaultVehicleRepository
@@ -109,7 +110,7 @@ class ReplayPipelineTest {
             pipelineClock = clock,
             recorder = recorder,
             activeVehicle = activeVehicle,
-            signing = linkSigning(),
+            gate = linkGate(),
         )
         val sender = GcsMessageSender(transport, recorder, session, linkSigning())
         val parameterStore = ParameterStore(activeVehicle)
@@ -213,7 +214,7 @@ class ReplayPipelineTest {
                 transport.send(any(), any())
             }
             verifyNever {
-                recorder.received(any(), any())
+                recorder.received(any(), any(), any())
                 recorder.sent(any())
             }
         }

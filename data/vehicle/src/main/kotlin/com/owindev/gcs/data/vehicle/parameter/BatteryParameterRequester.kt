@@ -38,7 +38,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  *   other values are read by the round that reboot starts; lowered to 0 from another GCS, the store shows no monitor
  *   at once while the vehicle still monitors, and acts, until it reboots;
  * - values are kept while the vehicle is LOST, as last read: whoever shows them must combine them with the link state;
- * - PARAM_VALUE is unsigned until v0.6, so a forged one can set a value (`docs/security.md`, K-2 and N-2).
+ * - without an active signing key a forged PARAM_VALUE can set a value (`docs/security.md`, K-2 and N-2).
  */
 @Singleton
 internal class BatteryParameterRequester @Inject constructor(

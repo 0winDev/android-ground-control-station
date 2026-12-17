@@ -142,7 +142,23 @@ class FlightRecorderTest {
             stopAndWrite()
 
             frames(START_NAME) shouldBeEqualTo listOf(fixture(DISARMED_STABILIZE))
-            recorder.stats shouldBeEqualTo RecorderStats(dropped = 0, signedUnknownMessage = 1, setupSigning = 1)
+            recorder.stats shouldBeEqualTo
+                RecorderStats(dropped = 0, signedUnknownMessage = 1, setupSigning = 1, rejected = 0)
+        }
+
+    @Tag("REQ-066")
+    @Test
+    fun `GIVEN a verified unknown message and a rejected frame WHEN recorded THEN one is kept, the other counted`() =
+        testScope.runTest {
+            receive(DISARMED_STABILIZE)
+            receive(SCALED_PRESSURE_SIGNED, verified = true)
+            recorder.rejected()
+
+            stopAndWrite()
+
+            frames(START_NAME) shouldBeEqualTo listOf(fixture(DISARMED_STABILIZE), fixture(SCALED_PRESSURE))
+            recorder.stats shouldBeEqualTo
+                RecorderStats(dropped = 0, signedUnknownMessage = 0, setupSigning = 0, rejected = 1)
         }
 
     @Tag("REQ-049")
@@ -741,6 +757,43 @@ class FlightRecorderTest {
         }
 
     @Tag("REQ-049")
+    @Tag("REQ-067")
+    @Test
+    fun `GIVEN system 2 armed, then forgotten WHEN the active vehicle disarms THEN its log closes at 30 seconds`() =
+        testScope.runTest {
+            receive(ARMED_GUIDED)
+            receive(SECOND_VEHICLE_ARMED)
+            recorder.forgetArmed()
+            receive(ARMED_GUIDED)
+            receive(DISARMED_STABILIZE)
+            advanceTimeBy(DISARM_MARGIN)
+            runCurrent()
+            clock.advance(DISARM_MARGIN)
+            receive(SCALED_PRESSURE)
+
+            stopAndWrite()
+
+            logs() shouldBeEqualTo listOf(START_NAME, MARGIN_LATER_NAME)
+        }
+
+    @Tag("REQ-049")
+    @Tag("REQ-067")
+    @Test
+    fun `GIVEN an armed vehicle forgotten WHEN it says armed again THEN its log stays open`() = testScope.runTest {
+        receive(ARMED_GUIDED)
+        recorder.forgetArmed()
+        advanceTimeBy(TWENTY_SECONDS)
+        receive(ARMED_GUIDED)
+        advanceTimeBy(FORTY_SECONDS)
+        runCurrent()
+        receive(SCALED_PRESSURE)
+
+        stopAndWrite()
+
+        logs() shouldBeEqualTo listOf(START_NAME)
+    }
+
+    @Tag("REQ-049")
     @Test
     fun `GIVEN the active vehicle disarmed WHEN system 2 arms within 30 seconds THEN the log stays open`() =
         testScope.runTest {
@@ -904,7 +957,7 @@ class FlightRecorderTest {
             advanceTimeBy(TWENTY_SECONDS)
             runCurrent()
 
-            recorder.received(raw(SCALED_PRESSURE), message(SCALED_PRESSURE))
+            recorder.received(raw(SCALED_PRESSURE), message(SCALED_PRESSURE), signatureVerified = false)
             runCurrent()
 
             logs() shouldBeEqualTo listOf(START_NAME)
@@ -996,7 +1049,7 @@ class FlightRecorderTest {
             recorder.sessionStopped()
             runCurrent()
 
-            recorder.received(raw(SCALED_PRESSURE), message(SCALED_PRESSURE))
+            recorder.received(raw(SCALED_PRESSURE), message(SCALED_PRESSURE), signatureVerified = false)
             runCurrent()
 
             logs() shouldBeEqualTo listOf(START_NAME)
@@ -1155,10 +1208,10 @@ class FlightRecorderTest {
     private fun opened(file: File): OutputStream = FileOutputStream(file).also(openStreams::add)
 
     /** As the receive loop does: the first vehicle's HEARTBEAT pins it, then the frame goes to [into]. */
-    private fun receive(path: String, into: FlightRecorder = recorder) {
+    private fun receive(path: String, into: FlightRecorder = recorder, verified: Boolean = false) {
         val message = message(path)
         message?.let(HeartbeatMapper::vehicleStateOf)?.let { activeVehicle.pinFirst(it.systemId, FIRST_SESSION) }
-        into.received(raw(path), message)
+        into.received(raw(path), message, verified)
     }
 
     private fun TestScope.stopAndWrite() {

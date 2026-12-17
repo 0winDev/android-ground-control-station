@@ -10,7 +10,7 @@ import com.owindev.gcs.core.transport.UdpTransport
 import com.owindev.gcs.data.vehicle.recording.ignoringRecorder
 import com.owindev.gcs.data.vehicle.replay.PipelineClock
 import com.owindev.gcs.data.vehicle.replay.ReplayClock
-import com.owindev.gcs.data.vehicle.signing.linkSigning
+import com.owindev.gcs.data.vehicle.signing.linkGate
 import com.owindev.gcs.data.vehicle.state.ActiveVehicle
 import io.mockk.every
 import io.mockk.mockk
@@ -49,7 +49,7 @@ class DefaultLinkRepositoryTest {
         pipelineClock = PipelineClock(testScope.testScheduler.timeSource),
         recorder = ignoringRecorder(),
         activeVehicle = ActiveVehicle(),
-        signing = linkSigning(),
+        gate = linkGate(),
     )
 
     private lateinit var repository: DefaultLinkRepository

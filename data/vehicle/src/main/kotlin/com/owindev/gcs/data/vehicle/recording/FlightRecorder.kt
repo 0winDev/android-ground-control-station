@@ -81,6 +81,7 @@ internal class FlightRecorder(
     private val droppedCount = AtomicLong()
     private val signedUnknownCount = AtomicLong()
     private val setupSigningCount = AtomicLong()
+    private val rejectedCount = AtomicLong()
     private val mutableStatus = MutableStateFlow(RecorderStatus.IDLE)
     private val directory = folder.directory
     private val marker = folder.marker
@@ -120,23 +121,50 @@ internal class FlightRecorder(
             dropped = droppedCount.get(),
             signedUnknownMessage = signedUnknownCount.get(),
             setupSigning = setupSigningCount.get(),
+            rejected = rejectedCount.get(),
         )
 
-    /** A frame from the link, with its decoded [message] when it has one; called from the receive loop. */
-    fun received(frame: RawFrame, message: ReceivedMessage?) {
+    /**
+     * A frame the link accepted, with its decoded [message] when it has one; called from the receive loop. Only with
+     * [signatureVerified] is a signed frame of an unknown message kept (#208).
+     */
+    fun received(frame: RawFrame, message: ReceivedMessage?, signatureVerified: Boolean) {
         val atMillis = clock.millis()
         message?.let(HeartbeatMapper::vehicleStateOf)?.let { state ->
             // Marked on arrival, as the vehicle repository marks it, not when the writer gets to it.
             val mark = timeSource.markNow()
-            if (state.systemId == activeVehicle.liveSystemId) heard(HeardAt(atMillis, mark))
+            if (state.systemId == activeVehicle.liveSystemId) {
+                // The writer needs the first HEARTBEAT's time, to name a log, and the latest one's mark, to close it: a
+                // slow disk holds one event in the queue, not one per HEARTBEAT.
+                val latest = latestHeard
+                if (latest.getAndSet(HeardAt(atMillis, mark)) == null) control(Control.Heard(atMillis, latest))
+            }
             // Only a change is queued, after the HEARTBEAT that may open a log, so the log sees it.
             val systemId = state.systemId.value
             if (armedBySystem.put(systemId, state.armed) != state.armed) armedChanged(systemId, state.armed, mark)
         }
-        offer(frame.bytes, micros(atMillis))
+        offer(frame.bytes, micros(atMillis), signatureVerified)
     }
 
-    fun sent(frame: ByteArray) = offer(frame, micros(clock.millis()))
+    /**
+     * A frame the link rejected (REQ-066): only counted, since a log holds no signatures and a forged one would replay
+     * as genuine.
+     */
+    fun rejected() {
+        rejectedCount.incrementAndGet()
+    }
+
+    fun sent(frame: ByteArray) = offer(frame, micros(clock.millis()), signatureVerified = false)
+
+    /**
+     * What was heard before a signing key became active may be forged: no vehicle counts as armed until it says so
+     * again, or one that never signs would keep the log open for good. The log goes on. Called from the receive loop.
+     */
+    fun forgetArmed() {
+        val mark = timeSource.markNow()
+        armedBySystem.filterValues { it }.keys.forEach { armedChanged(it, armed = false, mark) }
+        armedBySystem.clear()
+    }
 
     /** The link session has stopped: the recording closes. Called from the receive loop, after its last frame. */
     fun sessionStopped() {
@@ -147,8 +175,8 @@ internal class FlightRecorder(
         control(Control.SessionStopped)
     }
 
-    private fun offer(frame: ByteArray, atMicros: Long) {
-        when (val loggable = TlogWriter.loggable(frame, MavlinkMessages)) {
+    private fun offer(frame: ByteArray, atMicros: Long, signatureVerified: Boolean) {
+        when (val loggable = TlogWriter.loggable(frame, MavlinkMessages, signatureVerified)) {
             is LogFrame.Write -> enqueue(TlogWriter.record(atMicros, loggable.bytes))
 
             LogFrame.SignedUnknownMessage -> signedUnknownCount.incrementAndGet()
@@ -174,13 +202,6 @@ internal class FlightRecorder(
         if (pendingArmed.offer(systemId, armed, mark, generation)) {
             control(Control.Armed(systemId, generation))
         }
-    }
-
-    // The writer needs the first HEARTBEAT's time, to name a log, and the latest one's mark, to close it: a slow disk
-    // holds one event in the queue, not one per HEARTBEAT.
-    private fun heard(heard: HeardAt) {
-        val latest = latestHeard
-        if (latest.getAndSet(heard) == null) control(Control.Heard(heard.atMillis, latest))
     }
 
     private fun control(control: Control) {
@@ -291,7 +312,7 @@ internal class FlightRecorder(
                 // Under the folder's lock, so an import never takes the new log's name nor deletes it as it opens.
                 val file = folder.locked {
                     if (!directory.isDirectory && !directory.mkdirs()) throw IOException("Cannot create $directory")
-                    val file = newFile(atMillis)
+                    val file = newFile(directory, LocalDateTime.ofInstant(Instant.ofEpochMilli(atMillis), clock.zone))
                     folder.deleteOldest()
                     val output = openOutput(file)
                     open = OpenRecording(file, output, BufferedOutputStream(output))
@@ -398,13 +419,6 @@ internal class FlightRecorder(
         }
     }
 
-    private fun newFile(atMillis: Long): File {
-        val stamp = LocalDateTime.ofInstant(Instant.ofEpochMilli(atMillis), clock.zone).format(FILE_NAME_FORMAT)
-        return generateSequence(0) { it + 1 }
-            .map { clash -> File(directory, if (clash == 0) "$stamp$EXTENSION" else "${stamp}_$clash$EXTENSION") }
-            .first { !it.exists() }
-    }
-
     private class OpenRecording(val file: File, val output: OutputStream, val stream: OutputStream)
 
     /** A HEARTBEAT of the active vehicle, with when it arrived on both clocks. */
@@ -481,6 +495,13 @@ internal class FlightRecorder(
             return micros / MICROS_PER_MILLI
         }
 
+        fun newFile(directory: File, at: LocalDateTime): File {
+            val stamp = at.format(FILE_NAME_FORMAT)
+            return generateSequence(0) { it + 1 }
+                .map { clash -> File(directory, if (clash == 0) "$stamp$EXTENSION" else "${stamp}_$clash$EXTENSION") }
+                .first { !it.exists() }
+        }
+
         fun syncToDisk(output: OutputStream) {
             (output as? FileOutputStream)?.fd?.sync()
         }
@@ -497,5 +518,13 @@ internal class FlightRecorder(
 
 internal enum class RecorderStatus { IDLE, RECORDING, FAILED }
 
-/** Frames left out of the logs: [dropped] behind a slow disk, and the two kinds ADR 0006 keeps out. */
-internal data class RecorderStats(val dropped: Long, val signedUnknownMessage: Long, val setupSigning: Long)
+/**
+ * Frames left out of the logs: [dropped] behind a slow disk, the two kinds ADR 0006 keeps out, and those [rejected] by
+ * the link's key.
+ */
+internal data class RecorderStats(
+    val dropped: Long,
+    val signedUnknownMessage: Long,
+    val setupSigning: Long,
+    val rejected: Long,
+)

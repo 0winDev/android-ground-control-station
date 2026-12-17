@@ -251,6 +251,7 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - ArduPilot answers a download with DENIED while another channel uploads, then with the count: note it, never fail on it (#153).
 - ArduPilot's signing clock is per channel and does not run by itself, GPS or not: a GCS that opens can find it over a minute behind (#205).
 - A key set puts ArduPilot's signing clock a minute ahead, and each boot another: after one it was 85 s ahead and ignored a station that signed with its own time (#206).
+- ArduPilot signs one frame some 10 µs behind the last when it gets a key: one replay rejected at an activation is no attack (#211).
 - One wrong checksum in 256 has a CRC_EXTRA that fits: work one out only for a frame whose signature verified (#208).
 - ArduCopter's GCS failsafe is fed only by HEARTBEAT, RC_CHANNELS_OVERRIDE and MANUAL_CONTROL: no other frame holds it off (#205).
 
@@ -301,6 +302,7 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 **Safety review**
 - Whatever is kept per system ID grows with made-up IDs: keep history (the trail) for the active vehicle only (#72).
 - What an ACK resets must also reset on the HEARTBEAT: an arm may be unanswered, or be the transmitter's (#159).
+- A live vehicle erased from the state reads as "none": the background link ends and a replay may start; leave it LOST (#211).
 - An occurrence id fixes the repository's race, not the screen's: a banner swapping under a finger needs a guard (#56).
 - A threshold set is no failsafe armed: read every condition the vehicle's code checks before it acts (#101).
 - A clear and the text it closes can arrive together: apply the clear last, it is the newer (#100).

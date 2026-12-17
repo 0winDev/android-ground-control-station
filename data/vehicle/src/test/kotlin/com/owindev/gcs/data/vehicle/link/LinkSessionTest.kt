@@ -1,5 +1,6 @@
 package com.owindev.gcs.data.vehicle.link
 
+import android.util.Log
 import com.owindev.gcs.core.domain.link.DataOrigin
 import com.owindev.gcs.core.domain.vehicle.SystemId
 import com.owindev.gcs.core.mavlink.FrameSigner
@@ -15,14 +16,18 @@ import com.owindev.gcs.data.vehicle.link.FIRST_SESSION
 import com.owindev.gcs.data.vehicle.recording.FlightRecorder
 import com.owindev.gcs.data.vehicle.recording.ignoringRecorder
 import com.owindev.gcs.data.vehicle.replay.PipelineClock
+import com.owindev.gcs.data.vehicle.replay.ReplayClock
 import com.owindev.gcs.data.vehicle.signing.ActiveKey
+import com.owindev.gcs.data.vehicle.signing.LinkGate
 import com.owindev.gcs.data.vehicle.signing.LinkKeys
-import com.owindev.gcs.data.vehicle.signing.LinkSigning
-import com.owindev.gcs.data.vehicle.signing.linkSigning
+import com.owindev.gcs.data.vehicle.signing.linkGate
 import com.owindev.gcs.data.vehicle.signing.signingClock
 import com.owindev.gcs.data.vehicle.state.ActiveVehicle
+import com.owindev.gcs.data.vehicle.state.emptySource
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
 import java.io.File
 import java.net.BindException
 import java.net.InetAddress
@@ -55,6 +60,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.amshove.kluent.shouldBeEqualTo
 import org.amshove.kluent.shouldBeInstanceOf
 import org.amshove.kluent.shouldBeNull
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -76,7 +82,14 @@ class LinkSessionTest {
 
     @BeforeEach
     fun setUp() {
-        session = sessionWith(linkSigning())
+        mockkStatic(Log::class)
+        every { Log.w(any(), any<String>()) } returns 0
+        session = sessionWith(linkGate())
+    }
+
+    @AfterEach
+    fun tearDown() {
+        unmockkStatic(Log::class)
     }
 
     @Test
@@ -137,7 +150,7 @@ class LinkSessionTest {
                 sockets++
                 openWith(readFixture(DISARMED_STABILIZE))
             }
-            val message = async { sessionWith(LinkSigning(keys, mockk())).messages.first() }
+            val message = async { sessionWith(linkGate(keys)).messages.first() }
             runCurrent()
             val socketsBefore = sockets
 
@@ -155,12 +168,146 @@ class LinkSessionTest {
             val clock = signingClock(temp, Instant.EPOCH)
             val signedFrame = FrameSigner(KEY, linkId = 1).sign(readFixture(DISARMED_STABILIZE), VEHICLE_TIME)
             every { transport.datagrams() } returns openWith(signedFrame)
-            val signedSession = sessionWith(linkSigning(ActiveKey.Held(KEY), clock))
+            val signedSession = sessionWith(linkGate(held(), clock))
 
             signedSession.messages.first()
             val result = clock.next()
 
             result shouldBeEqualTo VEHICLE_TIME
+        }
+
+    @Tag("REQ-066")
+    @Test
+    fun `GIVEN an active key WHEN an unsigned vehicle comes before the signed one THEN only the signed one counts`() =
+        testScope.runTest {
+            val signed = signed(VEHICLE_TIME)
+            every { transport.datagrams() } returns openWith(readFixture(SECOND_VEHICLE) + signed)
+            val keyed = sessionWith(linkGate(held(), signingClock(temp, Instant.EPOCH)))
+
+            val result = keyed.messages.first()
+
+            result shouldBeEqualTo disarmedStabilizeFromAutopilot()
+            activeVehicle.systemId.value shouldBeEqualTo SystemId(1)
+            verifyOnce {
+                recorder.rejected()
+                recorder.received(rawFrameOf(signed), disarmedStabilizeFromAutopilot(), signatureVerified = true)
+            }
+        }
+
+    @Tag("REQ-067")
+    @Test
+    fun `GIVEN a key waiting WHEN it becomes active THEN the next message is in a new session on the same socket`() =
+        testScope.runTest {
+            val keys = MutableStateFlow(LinkKeys(ActiveKey.None, waiting = KEY))
+            val sockets = datagramsAnswering(
+                deliversInTurn(readFixture(DISARMED_STABILIZE), signed(VEHICLE_TIME)),
+            )
+            val keyed = sessionWith(linkGate(keys, signingClock(temp, Instant.EPOCH)))
+            val messages = async { keyed.messages.take(2).toList() }
+            delay(GAP_MILLIS + 1)
+            keys.value = held().value
+
+            val result = messages.await().map { it.session }
+
+            result shouldBeEqualTo listOf(FIRST_SESSION, SECOND_SESSION)
+            keyed.session.value shouldBeEqualTo SECOND_SESSION
+            sockets shouldBeEqualTo listOf(0L)
+            verifyOnce {
+                recorder.forgetArmed()
+            }
+        }
+
+    @Tag("REQ-067")
+    @Test
+    fun `GIVEN an active key WHEN it is read again or replaced THEN only another key starts a new session`() =
+        testScope.runTest {
+            val keys = held()
+            every { transport.datagrams() } returns openWith(null)
+            val keyed = sessionWith(linkGate(keys))
+            keyed.messages.launchIn(backgroundScope)
+            runCurrent()
+            keys.value = LinkKeys(ActiveKey.Held(KEY.copyOf()))
+            runCurrent()
+            val readAgain = keyed.session.value
+            keys.value = LinkKeys(ActiveKey.Held(ByteArray(32) { 7 }))
+            runCurrent()
+
+            val result = keyed.session.value
+
+            readAgain shouldBeEqualTo FIRST_SESSION
+            result shouldBeEqualTo SECOND_SESSION
+        }
+
+    @Tag("REQ-067")
+    @Test
+    fun `GIVEN a key that became active WHEN the link is observed again THEN its messages are in that session`() =
+        testScope.runTest {
+            val keys = MutableStateFlow(LinkKeys(ActiveKey.None, waiting = KEY))
+            every { transport.datagrams() } answers { openWith(signed(VEHICLE_TIME)) }
+            val keyed = sessionWith(linkGate(keys, signingClock(temp, Instant.EPOCH)))
+            val observer = keyed.messages.launchIn(backgroundScope)
+            runCurrent()
+            keys.value = held().value
+            runCurrent()
+            observer.cancel()
+            runCurrent()
+
+            val result = keyed.messages.first().session
+
+            result shouldBeEqualTo SECOND_SESSION
+        }
+
+    @Tag("REQ-067")
+    @Test
+    fun `GIVEN a key that became active while nobody looked WHEN the link is observed THEN a new session starts`() =
+        testScope.runTest {
+            val keys = MutableStateFlow(LinkKeys(ActiveKey.None, waiting = KEY))
+            every { transport.datagrams() } answers { openWith(signed(VEHICLE_TIME)) }
+            val keyed = sessionWith(linkGate(keys, signingClock(temp, Instant.EPOCH)))
+            val observer = keyed.messages.launchIn(backgroundScope)
+            runCurrent()
+            observer.cancel()
+            runCurrent()
+            keys.value = held().value
+
+            val result = keyed.messages.first().session
+
+            result shouldBeEqualTo SECOND_SESSION
+        }
+
+    @Tag("REQ-067")
+    @Test
+    fun `GIVEN a key active from the start WHEN it is removed THEN the session goes on`() = testScope.runTest {
+        val keys = held()
+        every { transport.datagrams() } returns openWith(null)
+        val keyed = sessionWith(linkGate(keys))
+        keyed.messages.launchIn(backgroundScope)
+        runCurrent()
+        keys.value = LinkKeys(ActiveKey.None)
+        runCurrent()
+
+        val result = keyed.session.value
+
+        result shouldBeEqualTo FIRST_SESSION
+    }
+
+    @Tag("REQ-037")
+    @Tag("REQ-067")
+    @Test
+    fun `GIVEN a key that becomes active WHEN a replay is asked for at once THEN the session stays the replay's`() =
+        testScope.runTest {
+            val keys = MutableStateFlow(LinkKeys(ActiveKey.None, waiting = KEY))
+            every { transport.datagrams() } returns openWith(null)
+            val keyed = sessionWith(linkGate(keys))
+            keyed.messages.launchIn(backgroundScope)
+            runCurrent()
+            keys.value = held().value
+            keyed.replay(emptySource(), ReplayClock(testScheduler.timeSource))
+            runCurrent()
+
+            val result = keyed.session.value
+
+            result shouldBeEqualTo REPLAY_SESSION
         }
 
     @Tag("REQ-019")
@@ -401,7 +548,7 @@ class LinkSessionTest {
                 pipelineClock = PipelineClock(testScheduler.timeSource),
                 recorder = ignoringRecorder(),
                 activeVehicle = ActiveVehicle(),
-                signing = linkSigning(),
+                gate = linkGate(),
             ).messages.launchIn(backgroundScope)
 
             delay(LONG_WAIT)
@@ -462,8 +609,8 @@ class LinkSessionTest {
 
             result shouldBeEqualTo disarmedStabilizeFromAutopilot()
             verifyOnce {
-                recorder.received(rawFrameOf(unknown), null)
-                recorder.received(rawFrameOf(heartbeat), disarmedStabilizeFromAutopilot())
+                recorder.received(rawFrameOf(unknown), null, signatureVerified = false)
+                recorder.received(rawFrameOf(heartbeat), disarmedStabilizeFromAutopilot(), signatureVerified = false)
             }
         }
 
@@ -500,7 +647,8 @@ class LinkSessionTest {
     fun `GIVEN the first vehicle's HEARTBEAT WHEN the recorder gets it THEN its vehicle is already pinned`() =
         testScope.runTest {
             var pinnedWhenRecorded: SystemId? = null
-            every { recorder.received(any(), any()) } answers { pinnedWhenRecorded = activeVehicle.systemId.value }
+            every { recorder.received(any(), any(), any()) } answers
+                { pinnedWhenRecorded = activeVehicle.systemId.value }
             every { transport.datagrams() } returns openWith(readFixture(DISARMED_STABILIZE))
 
             session.messages.first()
@@ -523,18 +671,19 @@ class LinkSessionTest {
         return calls
     }
 
-    private fun sessionWith(signing: LinkSigning) = LinkSession(
+    private fun sessionWith(gate: LinkGate) = LinkSession(
         live = transport,
         scope = testScope.backgroundScope,
         timeSource = testScope.testScheduler.timeSource,
         pipelineClock = PipelineClock(testScope.testScheduler.timeSource),
         recorder = recorder,
         activeVehicle = activeVehicle,
-        signing = signing,
+        gate = gate,
     )
 }
 
 private const val VEHICLE_TIME = 37_735_200_000_000L
+private val SECOND_SESSION = SessionId(DataOrigin.LIVE, epoch = 1)
 private val KEY = ByteArray(32) { it.toByte() }
 private const val DISARMED_STABILIZE = "heartbeat/disarmed-stabilize.bin"
 private const val SCALED_PRESSURE = "unknown/scaled-pressure.bin"
@@ -584,6 +733,19 @@ private fun disarmedStabilizeFromAutopilot() = ReceivedMessage(
 
 /** [frame] as the codec delimits it on its own. */
 private fun rawFrameOf(frame: ByteArray): RawFrame = MavlinkParser(MavlinkMessages).parseRaw(frame).single()
+
+private fun held() = MutableStateFlow(LinkKeys(ActiveKey.Held(KEY)))
+
+private fun signed(time: Long): ByteArray = FrameSigner(KEY, linkId = 1).sign(readFixture(DISARMED_STABILIZE), time)
+
+/** Delivers each of [datagrams] a gap after the one before, and then stays open. */
+private fun deliversInTurn(vararg datagrams: ByteArray): Flow<Datagram> = flow {
+    datagrams.forEach { datagram ->
+        delay(GAP_MILLIS)
+        emit(Datagram(datagram, VEHICLE_ADDRESS))
+    }
+    awaitCancellation()
+}
 
 /** Delivers [datagram] once (if any) and then keeps the socket open with nothing more arriving. */
 private fun openWith(datagram: ByteArray?): Flow<Datagram> = flow {
