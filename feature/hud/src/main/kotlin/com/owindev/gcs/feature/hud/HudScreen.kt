@@ -36,6 +36,7 @@ import com.owindev.gcs.core.designsystem.layout.CompactWidth
 import com.owindev.gcs.core.designsystem.theme.GcsCompact
 import com.owindev.gcs.core.designsystem.theme.GcsTheme
 import com.owindev.gcs.core.domain.background.BackgroundLinkWarning
+import com.owindev.gcs.core.domain.signing.LinkSecurityStatus
 
 /**
  * The HUD in the theme's palette, with the operator's switch between night and day ([onToggleTheme], REQ-030), laid
@@ -57,6 +58,7 @@ fun HudScreen(
     routeViewModel: HudRouteViewModel = hiltViewModel(),
     flightRouteViewModel: HudFlightRouteViewModel = hiltViewModel(),
     uploadViewModel: HudUploadViewModel = hiltViewModel(),
+    securityViewModel: LinkSecurityViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val commands by commandsViewModel.state.collectAsStateWithLifecycle()
@@ -65,6 +67,7 @@ fun HudScreen(
     val upload by uploadViewModel.state.collectAsStateWithLifecycle()
     val replay by replayViewModel.banner.collectAsStateWithLifecycle()
     val backgroundWarnings by backgroundViewModel.warnings.collectAsStateWithLifecycle()
+    val signing by securityViewModel.status.collectAsStateWithLifecycle()
     val context = LocalContext.current
     HudContent(
         state = state,
@@ -95,6 +98,7 @@ fun HudScreen(
         route = route,
         flightRoute = flightRoute,
         upload = upload,
+        signing = signing,
         commandActions = CommandActions(
             onRequest = commandsViewModel::onCommandRequested,
             onAltitudeChanged = commandsViewModel::onTakeOffAltitudeChanged,
@@ -132,6 +136,7 @@ internal fun HudContent(
     route: RouteUiState = RouteUiState(),
     flightRoute: FlightRouteLine? = null,
     upload: UploadNotice = UploadNotice(),
+    signing: LinkSecurityStatus = LinkSecurityStatus.UNKNOWN,
     commandActions: CommandActions = CommandActions(),
 ) {
     // Only for a vehicle heard live: never during a replay or while the link is lost, which outranks them (REQ-017).
@@ -168,6 +173,7 @@ internal fun HudContent(
                     ) {
                         StatusBar(
                             state = state,
+                            signing = signing.over(state, replaying = replay != null),
                             onToggleTheme = onToggleTheme,
                             onOpenLicences = { licencesOpen = true },
                             onOpenRecordings = onOpenRecordings,

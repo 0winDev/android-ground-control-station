@@ -44,6 +44,7 @@ import com.owindev.gcs.core.designsystem.R as DesignSystemR
 import com.owindev.gcs.core.designsystem.theme.GcsTheme
 import com.owindev.gcs.core.domain.alert.AlertLevel
 import com.owindev.gcs.core.domain.route.upload.UploadProgress
+import com.owindev.gcs.core.domain.signing.LinkSecurityStatus
 import com.owindev.gcs.core.domain.vehicle.FlightMode
 import java.util.Locale
 import kotlin.math.abs
@@ -313,6 +314,8 @@ class LinkLostPhoneTest {
                         onAcknowledgeAlert = {},
                         replay = replay,
                         upload = upload,
+                        // The longest text of its chip.
+                        signing = LinkSecurityStatus.SIGNED_NOT_VERIFIED,
                         map = { VehicleOnMap(it) },
                     )
                 }
