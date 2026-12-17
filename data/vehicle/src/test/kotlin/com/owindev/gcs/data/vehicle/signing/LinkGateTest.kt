@@ -22,6 +22,7 @@ import java.io.File
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.time.Instant
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -49,6 +50,7 @@ class LinkGateTest {
     private val keys = MutableStateFlow(LinkKeys(ActiveKey.Held(KEY)))
     private val activeVehicle = ActiveVehicle()
     private val tally = FrameTally(DeviceClock(testScope.testScheduler.timeSource))
+    private val times = FrameTimes(DeviceClock(testScope.testScheduler.timeSource))
     private val activated = mutableListOf<List<Byte>>()
     private val stored = mutableListOf<KeyChangeResult>()
     private lateinit var clock: SigningClock
@@ -168,6 +170,37 @@ class LinkGateTest {
 
         result shouldBeEqualTo listOf(2L, 1L, 1L)
         tally.of(FrameVerdict.VERIFIED, systemId = 1) shouldBeEqualTo 1L
+    }
+
+    @Tag("REQ-068")
+    @Test
+    fun `GIVEN an active key WHEN a gimbal or a ground station signs THEN only the autopilot's frame counts`() {
+        val frames = listOf(
+            heartbeatFrom(systemId = 1, componentId = 154, KEY),
+            heartbeatFrom(systemId = 255, componentId = 1, KEY),
+            fromGroundStation(KEY, linkId = 1),
+            signed(KEY, TIME),
+        )
+
+        val result = frames.map { frame ->
+            gate.received(frame, PEER, FIRST_SESSION)
+            times.of(systemId = null).verified
+        }
+
+        result shouldBeEqualTo listOf(null, null, null, 0.seconds)
+    }
+
+    @Tag("REQ-068")
+    @Test
+    fun `GIVEN a verified vehicle WHEN another key becomes active THEN what verified before no longer counts`() {
+        gate.received(signed(KEY, TIME), PEER, FIRST_SESSION)
+        val before = times.of(SystemId(1)).verified
+        keys.value = LinkKeys(ActiveKey.Held(NEW_KEY))
+        gate.received(raw(FRAME), PEER, FIRST_SESSION)
+
+        val result = times.of(SystemId(1)).verified
+
+        listOf(before, result) shouldBeEqualTo listOf(0.seconds, null)
     }
 
     @Tag("REQ-067")
@@ -424,7 +457,7 @@ class LinkGateTest {
 
     private fun gateAt(now: Instant): LinkGate {
         clock = signingClock(temp, now)
-        return linkGate(keys, clock, activeVehicle, tally, testScope.backgroundScope) { proved ->
+        return linkGate(keys, clock, activeVehicle, tally, times, testScope.backgroundScope) { proved ->
             activated += proved.asList()
             stored.removeFirstOrNull() ?: KeyChangeResult.DONE
         }

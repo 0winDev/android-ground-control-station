@@ -1,15 +1,12 @@
 package com.owindev.gcs.feature.hud
 
-import androidx.compose.foundation.BorderStroke
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -18,46 +15,32 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.owindev.gcs.core.designsystem.R as DesignSystemR
-import com.owindev.gcs.core.designsystem.theme.GcsPalette
 import com.owindev.gcs.core.designsystem.theme.GcsTheme
+import com.owindev.gcs.core.domain.signing.LinkSecurityStatus
 import com.owindev.gcs.core.domain.telemetry.Battery
-import com.owindev.gcs.core.domain.telemetry.GpsFixType
 import com.owindev.gcs.core.domain.telemetry.GpsStatus
-import com.owindev.gcs.core.domain.vehicle.FlightMode
-
-/** The vehicle's chips; they wrap onto another line when the width runs out, so none is pushed off or hidden. */
-@Composable
-internal fun StatusChips(state: HudUiState, alignment: Alignment.Horizontal, modifier: Modifier = Modifier) {
-    FlowRow(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(space = GcsTheme.spacing.chip, alignment = alignment),
-        verticalArrangement = Arrangement.spacedBy(GcsTheme.spacing.chip),
-    ) {
-        StatusChipItems(state = state)
-    }
-}
 
 /**
  * The chips alone, laid out by the row they are called in. [compact] chips, for a phone, show a short value without
  * its label, as the prototype's phone bar; their description still says the label and the whole value (voltage,
- * satellites), and the link's state is always in words.
+ * satellites), and the link's state and [signing] are always in words.
  */
 @Composable
-internal fun FlowRowScope.StatusChipItems(state: HudUiState, compact: Boolean = false) {
+internal fun FlowRowScope.StatusChipItems(state: HudUiState, signing: LinkSecurityStatus, compact: Boolean = false) {
     val noValue = stringResource(id = R.string.hud_no_value)
     val lost = state is HudUiState.LinkLost
     val vehicle = (state as? HudUiState.Connected)?.vehicle ?: (state as? HudUiState.LinkLost)?.lastKnown
     val telemetry = (state as? HudUiState.Connected)?.telemetry ?: (state as? HudUiState.LinkLost)?.lastData
-    val armed = vehicle?.armed == true && !lost
     val plainColor = if (lost) GcsTheme.colors.stale else MaterialTheme.colorScheme.onSurface
     StatusChip(
         label = stringResource(id = R.string.hud_label_system),
@@ -66,8 +49,22 @@ internal fun FlowRowScope.StatusChipItems(state: HudUiState, compact: Boolean = 
         compact = compact,
     )
     LinkChip(state = state, compact = compact)
+    SigningChip(status = signing, compact = compact)
     GpsChip(reading = telemetry?.gps, lost = lost, compact = compact)
     BatteryChip(reading = telemetry?.battery, lost = lost, compact = compact)
+    // The emergency just under a phone's bar says both, and a second line of chips would push it over the vehicle.
+    if (!compact || !lost) ModeAndStateChips(vehicle = vehicle, lost = lost, plainColor = plainColor, compact = compact)
+}
+
+@Composable
+private fun FlowRowScope.ModeAndStateChips(
+    vehicle: VehicleStatus?,
+    lost: Boolean,
+    plainColor: Color,
+    compact: Boolean,
+) {
+    val noValue = stringResource(id = R.string.hud_no_value)
+    val armed = vehicle?.armed == true && !lost
     StatusChip(
         label = stringResource(id = R.string.hud_label_mode),
         value = vehicle?.let { flightModeText(it.flightMode) } ?: noValue,
@@ -185,13 +182,14 @@ private fun withAge(value: String, reading: Reading<*>?): String =
     if (reading?.stale == true) "$value · ${ageText(reading.age)}" else value
 
 @Composable
-private fun StatusChip(
+internal fun StatusChip(
     label: String,
     value: String,
     valueColor: Color = MaterialTheme.colorScheme.onSurface,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
     compact: Boolean = false,
     shortValue: String = value,
+    @DrawableRes icon: Int? = null,
 ) {
     if (compact) {
         val description = "$label $value"
@@ -201,14 +199,15 @@ private fun StatusChip(
             shape = ChipShape,
             color = containerColor,
         ) {
-            Text(
-                text = shortValue.uppercase(),
-                modifier = Modifier.padding(horizontal = CompactChipSidePadding, vertical = CompactChipPadding),
+            ChipValue(
+                text = shortValue,
+                color = valueColor,
                 style = MaterialTheme.typography.labelLarge.copy(
                     fontSize = CompactChipText,
                     letterSpacing = CompactChipLetterSpacing,
                 ),
-                color = valueColor,
+                icon = icon,
+                modifier = Modifier.padding(horizontal = CompactChipSidePadding, vertical = CompactChipPadding),
             )
         }
         return
@@ -225,21 +224,37 @@ private fun StatusChip(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text(text = value.uppercase(), style = MaterialTheme.typography.titleMedium, color = valueColor)
+            ChipValue(text = value, color = valueColor, style = MaterialTheme.typography.titleMedium, icon = icon)
         }
     }
 }
 
-/** The fix as short as it reads on the prototype's phone bar. */
+/** [text] with its [icon], as tall as the type so the chip is no taller than the others. */
 @Composable
-private fun fixTypeShortText(fixType: GpsFixType): String = when (fixType) {
-    GpsFixType.RtkFloat -> stringResource(id = R.string.hud_fix_rtk_float_short)
-    GpsFixType.RtkFixed -> stringResource(id = R.string.hud_fix_rtk_fixed_short)
-    else -> fixTypeText(fixType)
+private fun ChipValue(
+    text: String,
+    color: Color,
+    style: TextStyle,
+    @DrawableRes icon: Int?,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(ChipIconGap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        icon?.let {
+            val size = with(LocalDensity.current) { style.fontSize.toDp() }
+            // Decorative: the text beside it says the same.
+            Icon(painterResource(id = it), contentDescription = null, modifier = Modifier.size(size), tint = color)
+        }
+        Text(text = text.uppercase(), style = style, color = color)
+    }
 }
 
 /** The prototype's phone chips: 4 px above and below the value, 5 beside it, 12 px type, tight. */
 private val CompactChipPadding = 4.dp
+private val ChipIconGap = 2.dp
 private val CompactChipSidePadding = 5.dp
 private val CompactChipText = 12.sp
 private val CompactChipLetterSpacing = 0.02.em

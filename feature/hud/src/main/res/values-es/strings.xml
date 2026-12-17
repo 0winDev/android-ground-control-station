@@ -368,4 +368,10 @@
     <string name="hud_route_item">Ruta: ítem %1$d</string>
     <string name="hud_route_replay_item_of">Reproducción: ítem %1$d de %2$d</string>
     <string name="hud_route_replay_item">Reproducción: ítem %1$d</string>
+    <string name="hud_signing_label">Firma</string>
+    <string name="hud_signing_unsigned">Sin firma</string>
+    <string name="hud_signing_not_verified">Firmado, sin verificar</string>
+    <string name="hud_signing_signed">Firmado</string>
+    <string name="hud_signing_nothing_verified">Nada verificado</string>
+    <string name="hud_signing_key_unreadable">Clave ilegible</string>
 </resources>

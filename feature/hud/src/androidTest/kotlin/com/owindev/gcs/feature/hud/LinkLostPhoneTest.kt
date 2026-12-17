@@ -44,6 +44,7 @@ import com.owindev.gcs.core.designsystem.R as DesignSystemR
 import com.owindev.gcs.core.designsystem.theme.GcsTheme
 import com.owindev.gcs.core.domain.alert.AlertLevel
 import com.owindev.gcs.core.domain.route.upload.UploadProgress
+import com.owindev.gcs.core.domain.signing.LinkSecurityStatus
 import com.owindev.gcs.core.domain.vehicle.FlightMode
 import java.util.Locale
 import kotlin.math.abs
@@ -150,9 +151,18 @@ class LinkLostPhoneTest {
     fun `GIVEN_a_replay_at_a_font_scale_of_1_3_WHEN_the_link_is_lost_THEN_the_emergency_and_last_data_are_whole`() {
         show(size = Upright, language = SPANISH, fontScale = LARGE_FONT, replay = REPLAY)
 
-        val result = listOf(onScreen(emergency(SPANISH)), onScreen(since(SPANISH)), onScreen(lastData(SPANISH)))
+        val result = listOf(emergency(SPANISH), since(SPANISH), lastKnown(SPANISH), lastData(SPANISH)).map(::onScreen)
 
-        result shouldBeEqualTo listOf(true, true, true)
+        result shouldBeEqualTo List(4) { true }
+    }
+
+    @Test
+    fun `GIVEN_a_fault_of_this_device_WHEN_the_link_is_lost_on_a_phone_THEN_the_last_mode_and_state_are_whole`() {
+        show(size = Upright, language = SPANISH, state = LOST.copy(localFault = LocalLinkFault.Unstable))
+
+        val result = listOf(emergency(SPANISH), lastKnown(SPANISH)).map(::onScreen)
+
+        result shouldBeEqualTo listOf(true, true)
     }
 
     @Test
@@ -313,6 +323,8 @@ class LinkLostPhoneTest {
                         onAcknowledgeAlert = {},
                         replay = replay,
                         upload = upload,
+                        // The longest text of its chip.
+                        signing = LinkSecurityStatus.SIGNED_NOT_VERIFIED,
                         map = { VehicleOnMap(it) },
                     )
                 }
@@ -362,6 +374,17 @@ class LinkLostPhoneTest {
     private fun since(language: Locale) =
         bounds(text(language, R.string.hud_link_lost_since, lostFor(language)), language)
 
+    /** The only place a phone says the last mode and armed state while the link is lost. */
+    private fun lastKnown(language: Locale) = bounds(
+        listOf(
+            text(language, R.string.hud_last_known),
+            text(language, R.string.hud_system, SYSTEM),
+            MODE,
+            text(language, R.string.hud_disarmed),
+        ).joinToString(separator = " · ").uppercase(),
+        language,
+    )
+
     private fun otherVehicles(language: Locale) = localised(language).resources
         .getQuantityString(R.plurals.hud_other_vehicles, 1, OTHER_SYSTEM.toString())
 
@@ -369,7 +392,11 @@ class LinkLostPhoneTest {
     private fun trouble(language: Locale, vararg lines: Int): List<String> {
         val vehicle = compose.onNodeWithTag(VEHICLE_TAG).fetchSemanticsNode().boundsInRoot
         val whole = lines.associate { text(language, it, SYSTEM).let { line -> line to bounds(line, language) } } +
-            mapOf("emergency" to emergency(language), "last data" to lastData(language))
+            mapOf(
+                "emergency" to emergency(language),
+                "last known" to lastKnown(language),
+                "last data" to lastData(language),
+            )
         // The text or, around it, the banner that announces it.
         val covering = compose
             .onAllNodes(
@@ -455,12 +482,13 @@ class LinkLostPhoneTest {
         const val PORT = 14550
         val HasText = SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult)
         const val SYSTEM = 1
+        const val MODE = "Loiter"
         val INCOMPLETE = UploadNotice(incompleteOn = listOf(SYSTEM))
         val ENDING = UploadNotice(running = RunningUpload(SYSTEM, UploadProgress.Stopping))
         val BOTH = ENDING.copy(incompleteOn = INCOMPLETE.incompleteOn)
         val WAITING = HudUiState.WaitingForVehicle(port = PORT, datagramCount = 0L, linkUnstable = false)
         val REPLAY = ReplayBanner(recording = "flight.tlog", status = ReplayStatus.PLAYING)
-        val VEHICLE = VehicleStatus(systemId = 1, flightMode = FlightMode.Named("Loiter"), armed = false)
+        val VEHICLE = VehicleStatus(systemId = 1, flightMode = FlightMode.Named(MODE), armed = false)
         val CONNECTED = HudUiState.Connected(
             vehicle = VEHICLE,
             port = PORT,

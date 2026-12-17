@@ -3,7 +3,6 @@ package com.owindev.gcs.feature.hud
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,7 +15,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -25,9 +23,8 @@ import androidx.compose.ui.unit.dp
 import com.owindev.gcs.core.designsystem.R as DesignSystemR
 import com.owindev.gcs.core.designsystem.theme.GcsPalette
 import com.owindev.gcs.core.designsystem.theme.GcsTheme
-import com.owindev.gcs.core.domain.telemetry.Battery
+import com.owindev.gcs.core.domain.signing.LinkSecurityStatus
 import com.owindev.gcs.core.domain.telemetry.GpsFixType
-import com.owindev.gcs.core.domain.telemetry.GpsStatus
 import com.owindev.gcs.core.domain.vehicle.FlightMode
 
 /**
@@ -40,6 +37,7 @@ import com.owindev.gcs.core.domain.vehicle.FlightMode
 @Composable
 internal fun StatusBar(
     state: HudUiState,
+    signing: LinkSecurityStatus,
     onToggleTheme: () -> Unit,
     onOpenLicences: () -> Unit = {},
     onOpenRecordings: (() -> Unit)? = null,
@@ -60,7 +58,7 @@ internal fun StatusBar(
                     onOpenRecordings = onOpenRecordings,
                     onOpenMission = onOpenMission,
                 )
-                StatusChipItems(state = state, compact = true)
+                StatusChipItems(state = state, signing = signing, compact = true)
             }
         } else {
             Row(
@@ -74,7 +72,13 @@ internal fun StatusBar(
                     onOpenRecordings = onOpenRecordings,
                     onOpenMission = onOpenMission,
                 )
-                StatusChips(state = state, alignment = Alignment.End, modifier = Modifier.weight(1f))
+                FlowRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(GcsTheme.spacing.chip, Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(GcsTheme.spacing.chip),
+                ) {
+                    StatusChipItems(state = state, signing = signing)
+                }
             }
         }
     }
@@ -146,6 +150,14 @@ internal fun fixTypeText(fixType: GpsFixType): String = when (fixType) {
     GpsFixType.Static -> stringResource(id = R.string.hud_fix_static)
     GpsFixType.Ppp -> stringResource(id = R.string.hud_fix_ppp)
     is GpsFixType.Unknown -> stringResource(id = R.string.hud_fix_unknown, fixType.number)
+}
+
+/** The fix as short as it reads on the prototype's phone bar. */
+@Composable
+internal fun fixTypeShortText(fixType: GpsFixType): String = when (fixType) {
+    GpsFixType.RtkFloat -> stringResource(id = R.string.hud_fix_rtk_float_short)
+    GpsFixType.RtkFixed -> stringResource(id = R.string.hud_fix_rtk_fixed_short)
+    else -> fixTypeText(fixType)
 }
 
 /** The prototype's phone bar: 4 px between chips, so six fit on one line at 360 dp. */

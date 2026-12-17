@@ -35,11 +35,14 @@ import kotlinx.coroutines.launch
  * [activate] make it the active one (REQ-067); with no active vehicle yet, the first autopilot that signs with it is
  * pinned. It runs in [scope], so no frame waits for the disk, and again after [STORE_RETRY] while it is not stored.
  */
+// One parameter per collaborator; grouping them would only hide that.
+@Suppress("LongParameterList")
 internal class LinkGate(
     private val keys: StateFlow<LinkKeys>,
     private val clock: SigningClock,
     private val activeVehicle: ActiveVehicle,
     private val tally: FrameTally,
+    private val times: FrameTimes,
     private val scope: CoroutineScope,
     private val activate: suspend (proved: ByteArray) -> KeyChangeResult,
 ) {
@@ -49,6 +52,7 @@ internal class LinkGate(
     private var activeVerifier: Keyed? = null
     private var waitingVerifier: Keyed? = null
     private var provedKey: ByteArray? = null
+    private var timedUnder: ActiveKey? = null
     private val otherSigners = mutableSetOf<SystemId>()
 
     // No buffer: an address is answered while its frame is recent, or not at all.
@@ -78,6 +82,9 @@ internal class LinkGate(
             lagging.trySend(VehicleTarget(SystemId(frame.systemId), sender))
         }
         tally.count(verdict, frame?.systemId ?: FrameTally.UNKNOWN_SYSTEM)
+        if (current.active != timedUnder) times.clear()
+        timedUnder = current.active
+        if (frame.isFromVehicle()) times.arrived(verdict, frame.systemId)
         return verdict
     }
 

@@ -372,4 +372,10 @@
     <string name="hud_route_item">Route: item %1$d</string>
     <string name="hud_route_replay_item_of">Replay: item %1$d of %2$d</string>
     <string name="hud_route_replay_item">Replay: item %1$d</string>
+    <string name="hud_signing_label">Signing</string>
+    <string name="hud_signing_unsigned">Not signed</string>
+    <string name="hud_signing_not_verified">Signed, not verified</string>
+    <string name="hud_signing_signed">Signed</string>
+    <string name="hud_signing_nothing_verified">Nothing verified</string>
+    <string name="hud_signing_key_unreadable">Key unreadable</string>
 </resources>

@@ -26,6 +26,8 @@ import com.owindev.gcs.core.domain.route.RouteValidator
 import com.owindev.gcs.core.domain.route.readback.MissionComparator
 import com.owindev.gcs.core.domain.route.readback.MissionReadRepository
 import com.owindev.gcs.core.domain.route.upload.RouteUploadRepository
+import com.owindev.gcs.core.domain.signing.LinkSecurityRepository
+import com.owindev.gcs.core.domain.signing.LinkSecurityRule
 import com.owindev.gcs.core.domain.signing.SigningKeyRepository
 import com.owindev.gcs.core.domain.telemetry.GroundPositionRule
 import com.owindev.gcs.core.domain.telemetry.LandedRule
@@ -65,8 +67,10 @@ import com.owindev.gcs.data.vehicle.recording.RecordingsFolder
 import com.owindev.gcs.data.vehicle.replay.DefaultReplayRepository
 import com.owindev.gcs.data.vehicle.replay.PipelineClock
 import com.owindev.gcs.data.vehicle.replay.TlogDatagramSource
+import com.owindev.gcs.data.vehicle.signing.DefaultLinkSecurityRepository
 import com.owindev.gcs.data.vehicle.signing.DefaultSigningKeyRepository
 import com.owindev.gcs.data.vehicle.signing.FrameTally
+import com.owindev.gcs.data.vehicle.signing.FrameTimes
 import com.owindev.gcs.data.vehicle.signing.KeystoreSealer
 import com.owindev.gcs.data.vehicle.signing.LinkGate
 import com.owindev.gcs.data.vehicle.signing.LinkSigning
@@ -158,6 +162,9 @@ abstract class VehicleDataModule {
     internal abstract fun bindSigningKeyRepository(impl: DefaultSigningKeyRepository): SigningKeyRepository
 
     @Binds
+    internal abstract fun bindLinkSecurityRepository(impl: DefaultLinkSecurityRepository): LinkSecurityRepository
+
+    @Binds
     internal abstract fun bindTimeSource(clock: PipelineClock): TimeSource.WithComparableMarks
 
     // One provider per object of a pure Kotlin module, each where its configuration is decided.
@@ -238,6 +245,9 @@ abstract class VehicleDataModule {
         /** The vehicle may not be hearing this GCS after 3 failed HEARTBEAT periods (REQ-045); change it here. */
         @Provides
         fun provideUplinkRule(): UplinkRule = UplinkRule()
+
+        @Provides
+        fun provideLinkSecurityRule(): LinkSecurityRule = LinkSecurityRule()
 
         /** A take off's second ground check (REQ-044): a position under 0.5 s old, 1 m above home, 0.5 m/s at most. */
         @Provides
@@ -337,6 +347,8 @@ abstract class VehicleDataModule {
         internal fun provideLinkSigning(keys: DefaultSigningKeyRepository, clock: SigningClock): LinkSigning =
             LinkSigning(keys.keys, clock)
 
+        // One parameter per collaborator of the gate, as its constructor has.
+        @Suppress("LongParameterList")
         @Provides
         @Singleton
         internal fun provideLinkGate(
@@ -344,8 +356,9 @@ abstract class VehicleDataModule {
             clock: SigningClock,
             activeVehicle: ActiveVehicle,
             tally: FrameTally,
+            times: FrameTimes,
             @ApplicationScope scope: CoroutineScope,
-        ): LinkGate = LinkGate(keys.keys, clock, activeVehicle, tally, scope, activate = keys::activate)
+        ): LinkGate = LinkGate(keys.keys, clock, activeVehicle, tally, times, scope, activate = keys::activate)
 
         /** Imports are held to the recordings limit (REQ-038, REQ-039), whatever their source declares. */
         @Provides
