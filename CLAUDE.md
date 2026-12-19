@@ -253,6 +253,7 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - A key set puts ArduPilot's signing clock a minute ahead, and each boot another: after one it was 85 s ahead and ignored a station that signed with its own time (#206).
 - ArduPilot signs one frame some 10 µs behind the last when it gets a key: one replay rejected at an activation is no attack (#211).
 - One wrong checksum in 256 has a CRC_EXTRA that fits: work one out only for a frame whose signature verified (#208).
+- ArduPilot forwards Mission Planner's signed TIMESYNC to the app, up to 100 s behind its own clock: a TOO_OLD from system 0 after a key is no attack (#214).
 - ArduCopter's GCS failsafe is fed only by HEARTBEAT, RC_CHANNELS_OVERRIDE and MANUAL_CONTROL: no other frame holds it off (#205).
 
 **Test data and references**
@@ -264,6 +265,7 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - Kluent compares maps in iteration order: sort both sides (#10).
 - pymavlink drops all a corrupted LEN claims, our parser only the marker: it proves a frame invalid, no more (#67).
 - pymavlink 2.4.50 hands out an unknown message ID without checking its signature, and moves a stream's time before it checks: use `check_signature` and the C code (#206).
+- The relay's .tlog holds MAVLink 1 records too: a reader skips a 0xFE frame by its own length, or stops there (#214).
 - A reader without checksums anchors its plausibility window on two consecutive records, never one (#68).
 - Count a stream's messages, not only its gaps: one that stops leaves no gap between those counted (#28).
 - A capture's .tlog holds only what the vehicle sent: keep its AUTOPILOT_VERSION and raw counts in a file beside it (#112).
@@ -383,6 +385,7 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - Under LINK LOST a 360 × 640 dp phone has room for one slim line of banner: measure its whole surface on a device, not its text (#159).
 - A chip more wraps the phone's status bar and pushes LINK LOST over the vehicle: run `LinkLostPhoneTest` with its longest text (#212).
 - `uiautomator dump` prints nothing while telemetry moves the screen: crop a `screencap` instead (#212).
+- The emulator's Backup Manager is off: enable it, select the local transport, back up, then wipe and select the old transport again (#214).
 - The emulator's clipboard sharing sets every copy again as "host clipboard" within milliseconds: test a clipboard rule on a device (#213).
 - A screen holding MapLibre content needs `@UiComposable`, or callers get MapLibre's applier (#73).
 - Never `--no-verify` a split commit: the hooks check the files as staged (#73).

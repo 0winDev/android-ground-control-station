@@ -24,6 +24,10 @@ Cutting the uplink (#29): u = toggle dropping everything the app sends before it
 flowing (an uplink-only loss beyond the device). The app's sends still succeed locally, so only a command without
 answer can show it: the HUD should then warn that the vehicle may not be hearing this GCS.
 
+Signatures (#214): with --keys <file> (see signing_judge.py) every frame each way is judged by the run's keys: the
+relay logs when a stream starts verifying with another key, or stops, and every --rates-every seconds how many frames
+each verdict had, so a run shows which key signs each side and that the app signs everything it sends.
+
 Recording (#70): with --tlog <prefix> it writes, as .tlogs, every frame it forwards to the app (<prefix>.down.tlog) and
 every frame the app sends (<prefix>.up.tlog), so compare_recording.py can check the app's own log against them. Two
 files, because other ground stations also send as system 255 and ArduPilot forwards them to the app.
@@ -52,6 +56,7 @@ import sys
 import threading
 import time
 
+from signing_judge import Judge
 from pymavlink import mavutil
 from pymavlink.dialects.v20 import common
 
@@ -75,6 +80,10 @@ commands_dropped = threading.Event()
 uplink_cut = threading.Event()
 stop = threading.Event()
 log_file = None
+judge = None
+verdicts = {}
+verdict_counts = {}
+verdicts_lock = threading.Lock()
 tlog_files = {}
 tlog_lock = threading.Lock()
 
@@ -95,6 +104,19 @@ def record(direction: str, frame: bytes) -> None:
     with tlog_lock:
         tlog_files[direction].write(int(time.time() * 1_000_000).to_bytes(8, "big") + frame)
         tlog_files[direction].flush()
+
+
+def judge_frame(direction: str, frame: bytes, system: int, component: int) -> None:
+    """Counts [frame]'s verdict and logs when its stream's verdict changes."""
+    if judge is None:
+        return
+    with verdicts_lock:
+        verdict = judge.verdict(frame, system, component)
+        stream = (direction, f"{system}/{component}")
+        verdict_counts[stream + (verdict,)] = verdict_counts.get(stream + (verdict,), 0) + 1
+        if verdicts.get(stream) != verdict.split()[0]:
+            verdicts[stream] = verdict.split()[0]
+            log(f"SIGNATURE {direction} {stream[1]} now {verdict}")
 
 
 def downlink(sitl, udp: socket.socket, app: tuple) -> None:
@@ -124,6 +146,7 @@ def downlink(sitl, udp: socket.socket, app: tuple) -> None:
                 f"VEHICLE COMMAND_ACK from {msg.get_srcSystem()}/{msg.get_srcComponent()} command={msg.command} "
                 f"result={msg.result} target={msg.target_system}/{msg.target_component}{latency}"
             )
+        judge_frame("down", bytes(msg.get_msgbuf()), msg.get_srcSystem(), msg.get_srcComponent())
         if downlink_on.is_set():
             frame = bytes(msg.get_msgbuf())
             udp.sendto(frame, app)
@@ -153,6 +176,7 @@ def uplink(sitl, udp: socket.socket) -> None:
         for msg in msgs:
             if msg.get_type() != "BAD_DATA":
                 record("up", bytes(msg.get_msgbuf()))
+                judge_frame("up", bytes(msg.get_msgbuf()), msg.get_srcSystem(), msg.get_srcComponent())
             if msg.get_type() == "COMMAND_LONG":
                 commands_sent[msg.command] = time.monotonic()
                 log(
@@ -187,10 +211,15 @@ def rates(every_s: float) -> None:
             for name in counts:
                 counts[name] = 0
         log("RATES " + " ".join(f"{name}={snapshot[name] / every_s:.1f}Hz" for name in REQUESTED))
+        with verdicts_lock:
+            if verdict_counts:
+                counts = (f"{d}:{s}:{v.replace(' ', '-')}={n}" for (d, s, v), n in verdict_counts.items())
+                log("SIGNATURES " + " ".join(counts))
+                verdict_counts.clear()
 
 
 def main() -> None:
-    global log_file
+    global log_file, judge
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--sitl", default="tcp:127.0.0.1:5763")
     parser.add_argument("--app", default="127.0.0.1:14561", help="host:port redirected into the emulator")
@@ -199,7 +228,10 @@ def main() -> None:
     parser.add_argument("--background", action="store_true", help="control by file instead of the terminal")
     parser.add_argument("--tlog", help="write the frames forwarded each way to <prefix>.down.tlog and <prefix>.up.tlog")
     parser.add_argument("--rates-every", type=float, default=5.0, help="seconds between RATES lines")
+    parser.add_argument("--keys", help="judge every frame's signature with the keys in this file (#214)")
     args = parser.parse_args()
+    if args.keys:
+        judge = Judge(args.keys)
     host, port = args.app.rsplit(":", 1)
     app = (host, int(port))
     log_file = open(args.log, "a", encoding="utf-8")

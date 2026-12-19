@@ -72,6 +72,19 @@ sends; its header lists the keys and options (#14, #28, #29, #98).
 - pymavlink's `setup_logfile` on SITL's TCP wrote nothing: write each .tlog record yourself (µs timestamp + frame)
   (#112).
 
+**Signing (#214)** — the tools take `--keys`, a file of `name TEXT` lines (the 52-character texts typed in
+Mission Planner, read again when it changes); keep it in the scratchpad, never in the repo, and use throwaway keys.
+
+- `sitl_relay.py --keys <file>` logs `SIGNATURE <dir> <sys/comp> now <key|unsigned|replayed|unknown key>` when a
+  stream's verdict changes, and the counts with its rates: pymavlink judges every frame both ways.
+- `signed_station.py --sitl tcp:127.0.0.1:5762 --keys <file>` is a GCS 255/190 that signs with the key the vehicle
+  last signed with and sends a HEARTBEAT every second, in place of a QGroundControl that does not sign (#205).
+- `send_bad_frames.py --keys <file> --key <name> --tlog <relay prefix>` sends the app, through its own redirect
+  (`adb emu redir add udp:14562:14550`), unsigned, wrong-key, replayed, too old, own and too-many-streams frames built
+  from the relay's captures; `--kinds` picks some. Each must show as one `W/LinkGate` line in logcat.
+- At the end, remove the key from the app and press Disable Signing in Mission Planner: three unsigned requests must
+  be answered again (#214).
+
 ## 2. Connect the app
 
 | Target | How |

@@ -66,9 +66,11 @@ Each phase ends with a git tag, a GitHub Release and an update of this table.
   256 MiB in some 65 hours).
 - **A vehicle that changes address needs the operator.** If its HEARTBEATs start coming from another address
   (a router restart, a second route), every command is held until the operator reviews both addresses and accepts
-  the new one with a slide; until signing (v0.6) accepting does not prove it is the vehicle.
-- **No link security until v0.6.** MAVLink packets are not signed yet, so anyone who can reach the UDP
-  port can forge them (see [`docs/security.md`](docs/security.md)).
+  the new one with a slide; without an active signing key, accepting does not prove it is the vehicle.
+- **Link security needs a key.** Without an active signing key, which the operator makes in the app and enters
+  in the vehicle by USB, MAVLink packets are not signed and anyone who can reach the UDP port can forge them;
+  signing proves who wrote a frame, never that it is recent, and does not encrypt it (see
+  [`docs/security.md`](docs/security.md)).
 
 ## UI prototype
 
