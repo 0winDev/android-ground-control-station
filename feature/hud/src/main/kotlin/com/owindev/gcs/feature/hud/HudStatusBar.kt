@@ -42,6 +42,7 @@ internal fun StatusBar(
     onOpenLicences: () -> Unit = {},
     onOpenRecordings: (() -> Unit)? = null,
     onOpenMission: (() -> Unit)? = null,
+    onOpenSigningKey: (() -> Unit)? = null,
     compact: Boolean = false,
 ) {
     Box(modifier = Modifier.fillMaxWidth()) {
@@ -57,6 +58,7 @@ internal fun StatusBar(
                     onOpenLicences = onOpenLicences,
                     onOpenRecordings = onOpenRecordings,
                     onOpenMission = onOpenMission,
+                    onOpenSigningKey = onOpenSigningKey,
                 )
                 StatusChipItems(state = state, signing = signing, compact = true)
             }
@@ -71,6 +73,7 @@ internal fun StatusBar(
                     onOpenLicences = onOpenLicences,
                     onOpenRecordings = onOpenRecordings,
                     onOpenMission = onOpenMission,
+                    onOpenSigningKey = onOpenSigningKey,
                 )
                 FlowRow(
                     modifier = Modifier.weight(1f),

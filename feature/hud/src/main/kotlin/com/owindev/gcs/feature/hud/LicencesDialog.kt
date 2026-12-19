@@ -164,8 +164,10 @@ internal fun ScreenButtons(
     onOpenLicences: () -> Unit,
     onOpenRecordings: (() -> Unit)?,
     onOpenMission: (() -> Unit)?,
+    onOpenSigningKey: (() -> Unit)?,
 ) {
     if (state.licencesAvailable) LicencesButton(onClick = onOpenLicences)
     onOpenRecordings?.let { ScreenButton(R.string.hud_recordings, R.string.hud_recordings_open, onClick = it) }
     onOpenMission?.let { ScreenButton(R.string.hud_mission, R.string.hud_mission_open, onClick = it) }
+    onOpenSigningKey?.let { ScreenButton(R.string.hud_key_screen, R.string.hud_key_screen_open, onClick = it) }
 }
