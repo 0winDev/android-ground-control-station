@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,10 +23,10 @@ import com.owindev.gcs.core.designsystem.theme.GcsTheme
 
 /**
  * The key's text in its groups, each read by TalkBack one character at a time, and the hyphens between them, which
- * are part of the key.
+ * are part of the key. It goes on the clipboard only when the operator asks.
  */
 @Composable
-internal fun KeyTextCard(keyText: KeyText, onDone: () -> Unit) {
+internal fun KeyTextCard(keyText: KeyText, copy: KeyCopy, onCopy: () -> Unit, onDone: () -> Unit) {
     val groups = keyText.groups
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -49,8 +50,18 @@ internal fun KeyTextCard(keyText: KeyText, onDone: () -> Unit) {
                 }
             }
             Line(stringResource(R.string.signing_text_once))
-            Button(onClick = onDone, modifier = Modifier.heightIn(min = GcsTheme.sizes.button)) {
-                Text(text = stringResource(R.string.signing_text_done).uppercase())
+            when (copy) {
+                KeyCopy.NONE -> Unit
+                KeyCopy.EMPTIED_LATER -> Line(stringResource(R.string.signing_text_copied), announced = true)
+                KeyCopy.KEPT -> Line(stringResource(R.string.signing_text_copied_kept), GcsTheme.colors.caution, true)
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(GcsTheme.spacing.content)) {
+                Button(onClick = onDone, modifier = Modifier.heightIn(min = GcsTheme.sizes.button)) {
+                    Text(text = stringResource(R.string.signing_text_done).uppercase())
+                }
+                OutlinedButton(onClick = onCopy, modifier = Modifier.heightIn(min = GcsTheme.sizes.button)) {
+                    Text(text = stringResource(R.string.signing_text_copy).uppercase())
+                }
             }
         }
     }

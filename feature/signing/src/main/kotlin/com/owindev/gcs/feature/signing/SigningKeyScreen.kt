@@ -36,9 +36,9 @@ import com.owindev.gcs.core.domain.signing.KeyChangeVerdict
 import com.owindev.gcs.core.domain.signing.SigningKeyState
 
 /**
- * The link's signing key (REQ-065, REQ-067): where it stands, and a slide that makes one and shows its text once, with
- * the steps to enter it in the vehicle by USB. The app never sends it. `:app` opens it only while no live vehicle is
- * armed, keeps it out of screenshots, and leaves it on its own when one arms (ADR 0007).
+ * The link's signing key (REQ-065, REQ-067): where it stands, and slides that make, change and remove it. A key made
+ * shows its text once, with the steps to enter it in the vehicle by USB. The app never sends it. `:app` opens it only
+ * while no live vehicle is armed, keeps it out of screenshots, and leaves it on its own when one arms (ADR 0007).
  */
 @Composable
 fun SigningKeyScreen(
@@ -51,14 +51,20 @@ fun SigningKeyScreen(
     SigningKeyContent(
         state = state,
         keyText = keyText,
-        actions = SigningKeyActions(onBack = onBack, onMake = viewModel::onMake, onTextDone = viewModel::onTextDone),
+        actions = SigningKeyActions(
+            onBack = onBack,
+            onChange = viewModel::onChange,
+            onCopy = viewModel::onCopy,
+            onTextDone = viewModel::onTextDone,
+        ),
         modifier = modifier,
     )
 }
 
 internal class SigningKeyActions(
     val onBack: () -> Unit,
-    val onMake: (KeyChangeKey) -> Unit,
+    val onChange: (KeyAction, KeyChangeKey) -> Unit,
+    val onCopy: () -> Unit,
     val onTextDone: () -> Unit,
 )
 
@@ -82,15 +88,24 @@ internal fun SigningKeyContent(
                     Header(onBack = actions.onBack)
                     KeyStatus(state)
                     if (keyText != null) {
-                        KeyTextCard(keyText, onDone = actions.onTextDone)
+                        KeyTextCard(
+                            keyText = keyText,
+                            copy = state.copy,
+                            onCopy = actions.onCopy,
+                            onDone = actions.onTextDone,
+                        )
                         EntrySteps()
-                    } else if (state.key.waits && !state.making) {
+                    } else if (state.key.hasNew && state.changing != KeyAction.MAKE) {
                         Line(stringResource(R.string.signing_text_gone), GcsTheme.colors.caution)
                     }
-                    if (state.makeFailed) {
-                        Line(stringResource(R.string.signing_make_failed), GcsTheme.colors.caution, announced = true)
+                    state.failed?.let { failed ->
+                        val text = when (failed) {
+                            KeyAction.MAKE -> R.string.signing_make_failed
+                            else -> R.string.signing_change_failed
+                        }
+                        Line(stringResource(text), GcsTheme.colors.caution, announced = true)
                     }
-                    if (state.offersMake) MakeSlide(state, onMake = actions.onMake)
+                    KeyChanges(state, onChange = actions.onChange)
                 }
             }
         }
@@ -128,29 +143,53 @@ private fun KeyStatus(state: SigningKeyUiState) {
         )
         state.key.body?.let { Line(stringResource(it)) }
         if (state.readingSlowly) Line(stringResource(R.string.signing_status_loading_slow), GcsTheme.colors.caution)
-        if (state.key.waits) Line(stringResource(R.string.signing_waiting_restart))
+        if (state.key.hasNew) Line(stringResource(R.string.signing_waiting_restart))
     }
 }
 
 /** The vehicle must be checked by hand when the app cannot tell whether it is armed (ADR 0012). */
 @Composable
-private fun MakeSlide(state: SigningKeyUiState, onMake: (KeyChangeKey) -> Unit) {
-    val another = state.key.waits
-    val action = when {
-        state.verdict == KeyChangeVerdict.CANNOT_TELL && another -> R.string.signing_make_another_on_ground
-        state.verdict == KeyChangeVerdict.CANNOT_TELL -> R.string.signing_make_on_ground
-        another -> R.string.signing_make_another
-        else -> R.string.signing_make
+private fun KeyChanges(state: SigningKeyUiState, onChange: (KeyAction, KeyChangeKey) -> Unit) {
+    if (state.verdict == KeyChangeVerdict.CANNOT_TELL && state.offers(KeyAction.MAKE)) {
+        Line(stringResource(R.string.signing_cannot_tell))
     }
-    if (state.verdict == KeyChangeVerdict.CANNOT_TELL) Line(stringResource(R.string.signing_cannot_tell))
+    if (state.offers(KeyAction.MAKE)) {
+        val makes = when (state.key) {
+            SigningKeyState.ACTIVE -> R.string.signing_change
+            SigningKeyState.NONE, SigningKeyState.UNREADABLE -> R.string.signing_make
+            else -> R.string.signing_make_another
+        }
+        KeyChangeSlide(KeyAction.MAKE, stringResource(makes), state, onChange)
+    }
+    if (state.offers(KeyAction.CANCEL_NEW)) {
+        Line(stringResource(R.string.signing_cancel_caution))
+        KeyChangeSlide(KeyAction.CANCEL_NEW, stringResource(R.string.signing_cancel), state, onChange)
+    }
+    if (state.offers(KeyAction.REMOVE)) {
+        Line(stringResource(R.string.signing_remove_caution), GcsTheme.colors.caution)
+        KeyChangeSlide(KeyAction.REMOVE, stringResource(R.string.signing_remove), state, onChange)
+    }
+}
+
+@Composable
+private fun KeyChangeSlide(
+    action: KeyAction,
+    named: String,
+    state: SigningKeyUiState,
+    onChange: (KeyAction, KeyChangeKey) -> Unit,
+) {
     SlideToConfirm(
-        action = stringResource(action),
+        action = if (state.verdict == KeyChangeVerdict.CANNOT_TELL) {
+            stringResource(R.string.signing_on_ground, named)
+        } else {
+            named
+        },
         systemId = null,
         confirmKey = state.confirmKey,
-        onConfirm = onMake,
+        onConfirm = { onChange(action, it) },
         disabledReason = when {
             state.verdict == KeyChangeVerdict.VEHICLE_ARMED -> stringResource(R.string.signing_refused_armed)
-            state.making -> stringResource(R.string.signing_making)
+            state.changing != null -> stringResource(R.string.signing_changing)
             else -> null
         },
     )
@@ -189,6 +228,3 @@ private val SigningKeyState.body: Int?
         SigningKeyState.UNREADABLE -> R.string.signing_status_unreadable_body
         SigningKeyState.UNREADABLE_NEW_WAITING -> R.string.signing_status_unreadable_new_waiting_body
     }
-
-private val SigningKeyState.waits: Boolean
-    get() = this == SigningKeyState.WAITING || this == SigningKeyState.UNREADABLE_NEW_WAITING
