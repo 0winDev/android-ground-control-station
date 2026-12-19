@@ -20,11 +20,8 @@
     <string name="signing_make_failed">The key could not be stored on this device. Try again.</string>
     <string name="signing_make">make a new key</string>
     <string name="signing_make_another">make another key</string>
-    <string name="signing_make_on_ground">make a new key, vehicle on the ground</string>
-    <string name="signing_make_another_on_ground">make another key, vehicle on the ground</string>
     <string name="signing_cannot_tell">No live vehicle is heard, or one is lost, so the app cannot tell whether one is armed. Check that every vehicle is on the ground and disarmed.</string>
-    <string name="signing_refused_armed">A live vehicle is armed: disarm it before making a key.</string>
-    <string name="signing_making">Making the key…</string>
+    <string name="signing_refused_armed">A live vehicle is armed: disarm it before changing the key.</string>
     <string name="signing_text_exact">Type it exactly as shown, hyphens and capitals included: %1$d groups of %2$d characters.</string>
     <string name="signing_text_group">Group %1$d of %2$d: %3$s</string>
     <string name="signing_text_once">This text is shown only now and is not kept: once you leave this screen, make another key if it was not entered.</string>
@@ -35,4 +32,15 @@
     <string name="signing_steps_qgc_body">With the vehicle connected by USB, open Application Settings &gt; MAVLink, type the text as the MAVLink 2.0 signing key and press Send to Vehicle.</string>
     <string name="signing_steps_qgc_caution">QGroundControl 5.0.8 may send an all-zero key on a link it does not sign itself, such as direct USB, which turns signing off. If this screen still says waiting, use Mission Planner.</string>
     <string name="signing_steps_after">The key becomes active here when the vehicle signs with it.</string>
+    <string name="signing_change">change the key</string>
+    <string name="signing_cancel">cancel the new key</string>
+    <string name="signing_remove">remove the key</string>
+    <string name="signing_on_ground">%1$s, vehicle on the ground</string>
+    <string name="signing_changing">Storing the change on this device…</string>
+    <string name="signing_change_failed">The change could not be stored on this device: the key stands as shown above. Try again.</string>
+    <string name="signing_cancel_caution">Cancel only a key not yet entered in the vehicle: if the vehicle already signs with it, the app cannot verify its frames, and a new key must be made and entered.</string>
+    <string name="signing_remove_caution">With no key the app signs nothing and accepts unsigned frames from anyone on the network. The vehicle must have signing turned off too, by USB (in Mission Planner, Disable Signing), or it will not obey the app\'s commands.</string>
+    <string name="signing_text_copy">Copy</string>
+    <string name="signing_text_copied">Copied, marked as sensitive. The clipboard is emptied when you press Entered or leave this screen with the app open, if it still holds this text. A keyboard or a sync app may keep its own copy.</string>
+    <string name="signing_text_copied_kept">Copied, marked as sensitive. The app cannot tell its copy apart, so it will not empty the clipboard: copy something else over it once the key is entered. A keyboard or a sync app may keep its own copy.</string>
 </resources>

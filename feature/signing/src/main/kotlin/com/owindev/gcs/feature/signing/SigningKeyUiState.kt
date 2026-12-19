@@ -3,25 +3,45 @@ package com.owindev.gcs.feature.signing
 import com.owindev.gcs.core.domain.signing.KeyChangeVerdict
 import com.owindev.gcs.core.domain.signing.SigningKeyState
 
-/** Where the key stands and whether it may be made now; never the key's text, which is [KeyText] (REQ-065). */
+/** Where the key stands and what may change it now; never the key's text, which is [KeyText] (REQ-065). */
 data class SigningKeyUiState(
     val key: SigningKeyState = SigningKeyState.LOADING,
     val verdict: KeyChangeVerdict = KeyChangeVerdict.CANNOT_TELL,
-    val making: Boolean = false,
-    val makeFailed: Boolean = false,
+    val changing: KeyAction? = null,
+    val failed: KeyAction? = null,
     val readingSlowly: Boolean = false,
+    val copy: KeyCopy = KeyCopy.NONE,
 ) {
 
     /** What drops a slide that started on it (REQ-050): the key's state, or whether a vehicle is armed. */
     val confirmKey: KeyChangeKey get() = KeyChangeKey(key, verdict)
 
-    /** Making a key here never replaces an active one: that is a change. */
-    val offersMake: Boolean get() = key in MAKEABLE
+    fun offers(action: KeyAction): Boolean = action.isOfferedOn(key)
+}
+
+/** Whether the text was copied, and whether the app can tell its copy apart to empty it. */
+enum class KeyCopy { NONE, EMPTIED_LATER, KEPT }
+
+/** Each change has its own slide (REQ-067). A key made over an active one only waits: that is a change. */
+enum class KeyAction(private val offeredOn: Set<SigningKeyState>) {
+    MAKE(SigningKeyState.entries.toSet() - SigningKeyState.LOADING),
+    CANCEL_NEW(NEW_WAITING),
+    REMOVE(
+        setOf(
+            SigningKeyState.ACTIVE,
+            SigningKeyState.ACTIVE_NEW_WAITING,
+            SigningKeyState.UNREADABLE,
+            SigningKeyState.UNREADABLE_NEW_WAITING,
+        ),
+    ),
+    ;
+
+    fun isOfferedOn(key: SigningKeyState): Boolean = key in offeredOn
 }
 
 data class KeyChangeKey(val key: SigningKeyState, val verdict: KeyChangeVerdict) {
 
-    val allowsMake: Boolean get() = key in MAKEABLE && verdict != KeyChangeVerdict.VEHICLE_ARMED
+    fun allows(action: KeyAction): Boolean = action.isOfferedOn(key) && verdict != KeyChangeVerdict.VEHICLE_ARMED
 }
 
 /**
@@ -39,9 +59,11 @@ class KeyText(val text: String) {
     }
 }
 
-private val MAKEABLE = setOf(
-    SigningKeyState.NONE,
+/** The states with a new key that waits for the vehicle. */
+internal val SigningKeyState.hasNew: Boolean get() = this in NEW_WAITING
+
+private val NEW_WAITING = setOf(
     SigningKeyState.WAITING,
-    SigningKeyState.UNREADABLE,
+    SigningKeyState.ACTIVE_NEW_WAITING,
     SigningKeyState.UNREADABLE_NEW_WAITING,
 )

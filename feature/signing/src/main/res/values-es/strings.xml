@@ -20,11 +20,8 @@
     <string name="signing_make_failed">No se pudo guardar la clave en este dispositivo. Inténtalo de nuevo.</string>
     <string name="signing_make">crear una clave nueva</string>
     <string name="signing_make_another">crear otra clave</string>
-    <string name="signing_make_on_ground">crear una clave nueva, vehículo en tierra</string>
-    <string name="signing_make_another_on_ground">crear otra clave, vehículo en tierra</string>
     <string name="signing_cannot_tell">No se oye ningún vehículo vivo, o uno está perdido, así que la app no puede saber si hay uno armado. Comprueba que todos los vehículos están en tierra y desarmados.</string>
-    <string name="signing_refused_armed">Hay un vehículo vivo armado: desármalo antes de crear una clave.</string>
-    <string name="signing_making">Creando la clave…</string>
+    <string name="signing_refused_armed">Hay un vehículo vivo armado: desármalo antes de cambiar la clave.</string>
     <string name="signing_text_exact">Escríbelo exactamente como se ve, con guiones y mayúsculas: %1$d grupos de %2$d caracteres.</string>
     <string name="signing_text_group">Grupo %1$d de %2$d: %3$s</string>
     <string name="signing_text_once">Este texto solo se muestra ahora y no se guarda: al salir de esta pantalla, crea otra clave si no se introdujo.</string>
@@ -35,4 +32,15 @@
     <string name="signing_steps_qgc_body">Con el vehículo conectado por USB, abre Application Settings &gt; MAVLink, escribe el texto como MAVLink 2.0 signing key y pulsa Send to Vehicle.</string>
     <string name="signing_steps_qgc_caution">QGroundControl 5.0.8 puede enviar una clave a cero en un enlace que él mismo no firma, como el USB directo, y eso apaga la firma. Si esta pantalla sigue diciendo que espera, usa Mission Planner.</string>
     <string name="signing_steps_after">La clave se activa aquí cuando el vehículo firma con ella.</string>
+    <string name="signing_change">cambiar la clave</string>
+    <string name="signing_cancel">cancelar la clave nueva</string>
+    <string name="signing_remove">quitar la clave</string>
+    <string name="signing_on_ground">%1$s, vehículo en tierra</string>
+    <string name="signing_changing">Guardando el cambio en este dispositivo…</string>
+    <string name="signing_change_failed">No se pudo guardar el cambio en este dispositivo: la clave está como se indica arriba. Inténtalo de nuevo.</string>
+    <string name="signing_cancel_caution">Cancela solo una clave que aún no se haya introducido en el vehículo: si el vehículo ya firma con ella, la app no puede verificar sus tramas, y hay que crear e introducir una clave nueva.</string>
+    <string name="signing_remove_caution">Sin clave, la app no firma nada y acepta tramas sin firmar de cualquiera en la red. El vehículo también debe tener la firma apagada, por USB (en Mission Planner, Disable Signing), o no obedecerá las órdenes de la app.</string>
+    <string name="signing_text_copy">Copiar</string>
+    <string name="signing_text_copied">Copiado, marcado como sensible. El portapapeles se vacía al pulsar Introducida o al salir de esta pantalla con la app abierta, si aún contiene este texto. Un teclado o una app de sincronización pueden guardar su propia copia.</string>
+    <string name="signing_text_copied_kept">Copiado, marcado como sensible. La app no puede distinguir su copia, así que no vaciará el portapapeles: copia otra cosa encima cuando la clave esté introducida. Un teclado o una app de sincronización pueden guardar su propia copia.</string>
 </resources>
