@@ -26,6 +26,7 @@ import com.owindev.gcs.core.domain.route.RouteValidator
 import com.owindev.gcs.core.domain.route.readback.MissionComparator
 import com.owindev.gcs.core.domain.route.readback.MissionReadRepository
 import com.owindev.gcs.core.domain.route.upload.RouteUploadRepository
+import com.owindev.gcs.core.domain.signing.KeyChangeRule
 import com.owindev.gcs.core.domain.signing.LinkSecurityRepository
 import com.owindev.gcs.core.domain.signing.LinkSecurityRule
 import com.owindev.gcs.core.domain.signing.SigningKeyRepository
@@ -233,6 +234,9 @@ abstract class VehicleDataModule {
         @Provides
         fun provideFlightAttentionRule(linkLossRule: LinkLossRule): FlightAttentionRule =
             FlightAttentionRule(linkLossRule)
+
+        @Provides
+        fun provideKeyChangeRule(linkLossRule: LinkLossRule): KeyChangeRule = KeyChangeRule(linkLossRule)
 
         /** The staleness thresholds decided in #39 (REQ-026); change them here. */
         @Provides
