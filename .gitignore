@@ -16,6 +16,7 @@ local.properties
 *.jks
 *.keystore
 *.mavkey
+*keys*.txt
 .env
 
 # Private source material (Spanish reference document and UI prototype, kept out of the repo)
