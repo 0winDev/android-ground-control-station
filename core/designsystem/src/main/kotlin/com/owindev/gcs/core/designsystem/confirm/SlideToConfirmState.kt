@@ -14,7 +14,7 @@ import androidx.compose.runtime.setValue
 @Stable
 class SlideToConfirmState<K : Any>(
     action: String,
-    systemId: Int,
+    systemId: Int?,
     confirmKey: K,
     enabled: Boolean,
     onConfirm: (K) -> Unit,
@@ -33,7 +33,7 @@ class SlideToConfirmState<K : Any>(
     private var startedOn: SlideKey<K>? = null
 
     /** Takes the caller's latest values; a slide whose action, system ID or key changed, or that is disabled, drops. */
-    fun update(action: String, systemId: Int, confirmKey: K, enabled: Boolean, onConfirm: (K) -> Unit) {
+    fun update(action: String, systemId: Int?, confirmKey: K, enabled: Boolean, onConfirm: (K) -> Unit) {
         key = SlideKey(action, systemId, confirmKey)
         this.enabled = enabled
         this.onConfirm = onConfirm
@@ -86,5 +86,5 @@ class SlideToConfirmState<K : Any>(
         offset = 0f
     }
 
-    private data class SlideKey<K : Any>(val action: String, val systemId: Int, val confirmKey: K)
+    private data class SlideKey<K : Any>(val action: String, val systemId: Int?, val confirmKey: K)
 }
