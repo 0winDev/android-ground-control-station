@@ -387,7 +387,7 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - Never `--no-verify` a split commit: the hooks check the files as staged (#73).
 - A mutant whose pattern ktlint rewrapped never applies: a mutation script reports every pattern it did not find (#151).
 - A Windows `subprocess` timeout waits on grandchildren's pipes: kill a mutant's tree with `taskkill /T` (#165, #152).
-- A mutation script stops when its baseline fails: a Gradle that never started reads as every mutant killed (#154).
+- A mutation script stops when its baseline fails: a Gradle that never started reads as every mutant killed (#154, #213).
 - A commit killed in pre-commit's Gradle hooks leaves the unstaged changes only in `~/.cache/pre-commit/patch*` (#154).
 - Room 3 turns on no SQLite foreign key and pools connections: delete child rows inside the transaction (#154).
 - Room writes its schema without a final newline; `end-of-file-fixer` adds one and Room keeps it (#154).
@@ -395,7 +395,7 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - detekt counts a file's top-level functions too: split a file by what its functions do, not by moving them out (#165).
 - OSM's attribution may fold into a button only after it has shown (5 s or a gesture): never start it folded (#138).
 - A scripted tap that comes after its sheet closed lands on the map and edits the route: find the button by its text (#159).
-- `input motionevent` gives each event its own down time, so no gesture is held: use root `sendevent` on the emulator (#103).
+- `input motionevent` gives each event its own down time, so no gesture is held: use root `sendevent` or `input swipe` (#103, #213).
 - `git worktree remove` fails on a build's long paths and leaves the folder: empty it with `robocopy /MIR` (#152).
 - A receiver holding `goAsync()` delays the app's next broadcast until it finishes: never await a long job in it (#152).
 - A fixup cannot move a hunk into a commit before its file exists: split it by file and check the final tree with `git diff` (#155).
