@@ -29,6 +29,7 @@ internal fun ScreenMenu(
     onOpenLicences: () -> Unit,
     onOpenRecordings: (() -> Unit)?,
     onOpenMission: (() -> Unit)?,
+    onOpenSigningKey: (() -> Unit)?,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Box {
@@ -69,6 +70,7 @@ internal fun ScreenMenu(
             }
             onOpenRecordings?.let { ScreenItem(R.string.hud_recordings_open, onOpen = it) { expanded = false } }
             onOpenMission?.let { ScreenItem(R.string.hud_mission_open, onOpen = it) { expanded = false } }
+            onOpenSigningKey?.let { ScreenItem(R.string.hud_key_screen_open, onOpen = it) { expanded = false } }
         }
     }
 }

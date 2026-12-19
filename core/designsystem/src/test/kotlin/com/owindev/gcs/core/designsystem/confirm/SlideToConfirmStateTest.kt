@@ -116,6 +116,26 @@ class SlideToConfirmStateTest {
     }
 
     @Test
+    fun `GIVEN the thumb at the end WHEN the slide stops naming a vehicle THEN the release does not confirm`() {
+        state.slide(travel)
+        state.updateWith(systemId = null)
+
+        state.onDragEnd()
+
+        confirmedKeys.shouldBeEmpty()
+    }
+
+    @Test
+    fun `GIVEN a slide naming no vehicle WHEN released at the end THEN confirms with its key`() {
+        state.updateWith(systemId = null)
+        state.slide(travel)
+
+        state.onDragEnd()
+
+        confirmedKeys shouldBeEqualTo listOf(route1)
+    }
+
+    @Test
     fun `GIVEN the key changed and came back during a slide WHEN released at the end THEN does not confirm`() {
         state.onDragStart(onThumb, slop)
         state.updateWith(confirmKey = route2)
@@ -376,7 +396,7 @@ class SlideToConfirmStateTest {
 
     private fun SlideToConfirmState<String>.updateWith(
         action: String = rtl,
-        systemId: Int = system1,
+        systemId: Int? = system1,
         confirmKey: String = route1,
         enabled: Boolean = true,
     ) {

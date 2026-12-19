@@ -41,8 +41,8 @@ import com.owindev.gcs.core.domain.signing.LinkSecurity
 /**
  * The HUD in the theme's palette, with the operator's switch between night and day ([onToggleTheme], REQ-030), laid
  * over the [map], which it tells the part of it its content covers. During a replay its banner is above everything
- * (REQ-037). [onOpenRecordings] opens the recordings and [onOpenMission] the route editor, each `null` while the
- * operator must stay here (ADR 0007).
+ * (REQ-037). [onOpenRecordings] opens the recordings, [onOpenMission] the route editor and [onOpenSigningKey] the
+ * link's key, each `null` while the operator must stay here (ADR 0007).
  */
 @Composable
 fun HudScreen(
@@ -50,6 +50,7 @@ fun HudScreen(
     modifier: Modifier = Modifier,
     onOpenRecordings: (() -> Unit)? = null,
     onOpenMission: (() -> Unit)? = null,
+    onOpenSigningKey: (() -> Unit)? = null,
     map: @Composable (insets: PaddingValues) -> Unit = {},
     viewModel: HudViewModel = hiltViewModel(),
     replayViewModel: ReplayViewModel = hiltViewModel(),
@@ -82,6 +83,7 @@ fun HudScreen(
         ),
         onOpenRecordings = onOpenRecordings,
         onOpenMission = onOpenMission,
+        onOpenSigningKey = onOpenSigningKey,
         map = map,
         background = BackgroundWarnings(
             warnings = backgroundWarnings,
@@ -130,6 +132,7 @@ internal fun HudContent(
     replayControls: ReplayControls = ReplayControls(onPause = {}, onResume = {}, onStop = {}),
     onOpenRecordings: (() -> Unit)? = null,
     onOpenMission: (() -> Unit)? = null,
+    onOpenSigningKey: (() -> Unit)? = null,
     map: @Composable (insets: PaddingValues) -> Unit = {},
     background: BackgroundWarnings = BackgroundWarnings(),
     commands: CommandsUiState = CommandsUiState(),
@@ -180,6 +183,7 @@ internal fun HudContent(
                             onOpenLicences = { licencesOpen = true },
                             onOpenRecordings = onOpenRecordings,
                             onOpenMission = onOpenMission,
+                            onOpenSigningKey = onOpenSigningKey,
                             compact = compact,
                         )
                     }

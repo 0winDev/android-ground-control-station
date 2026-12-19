@@ -54,8 +54,9 @@ import com.owindev.gcs.core.designsystem.theme.GcsTheme
 import kotlin.math.roundToInt
 
 /**
- * The confirmation of a dangerous command (REQ-050): "Slide to [action] · SYS [systemId]". [onConfirm] runs once with
- * the [confirmKey] the slide started on, when the thumb, grabbed where it is, is released at the end of a track
+ * The confirmation of a dangerous command (REQ-050): "Slide to [action] · SYS [systemId]", or "Slide to [action]" for
+ * an action on no one vehicle, such as the link's key (REQ-067). [onConfirm] runs once with the [confirmKey] the slide
+ * started on, when the thumb, grabbed where it is, is released at the end of a track
  * allowing at least 160 dp of travel; a slide whose action, system ID or key changes, that is disabled or whose
  * gesture is cancelled meanwhile is dropped. Disabled while [disabledReason] is set, which it shows. TalkBack confirms
  * through a custom action with the same label, on the current key; a double tap does nothing. A second finger may
@@ -69,14 +70,15 @@ import kotlin.math.roundToInt
 @Composable
 fun <K : Any> SlideToConfirm(
     action: String,
-    systemId: Int,
+    systemId: Int?,
     confirmKey: K,
     onConfirm: (K) -> Unit,
     modifier: Modifier = Modifier,
     disabledReason: String? = null,
 ) {
     val enabled = disabledReason == null
-    val label = stringResource(R.string.slide_to_confirm, action, systemId)
+    val label = systemId?.let { stringResource(R.string.slide_to_confirm, action, it) }
+        ?: stringResource(R.string.slide_to_confirm_no_vehicle, action)
     val state = remember { SlideToConfirmState(action, systemId, confirmKey, enabled, onConfirm) }
     SideEffect { state.update(action, systemId, confirmKey, enabled, onConfirm) }
     val thumbSize = GcsTheme.sizes.gloveButton
