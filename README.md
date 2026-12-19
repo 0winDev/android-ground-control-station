@@ -8,7 +8,8 @@ own MAVLink codec (no third-party library), tested against the official ArduPilo
 > **Educational project. Not for real operations.** GCS is developed and tested only against
 > ArduPilot SITL (the official simulator). Never send commands or missions to a real vehicle without
 > a physical transmitter and a pilot ready to take over, and comply with your aviation authority's
-> rules (in Spain, AESA: operator registration and open-category UAS training).
+> rules (in Spain, AESA: operator registration and open-category UAS training). No real vehicle is part of
+> this project: every phase is verified in SITL only.
 
 ## Goal
 
@@ -38,6 +39,10 @@ Each phase ends with a git tag, a GitHub Release and an update of this table.
 | v0.5 Automatic routes | Waypoint editor, Room, validation, mission upload protocol | A route is created, uploaded and flown; a route outside the geofence is rejected before sending | ✅ |
 | v0.6 Link security | MAVLink 2 message signing, key in Android Keystore, MASVS checklist | An unsigned or replayed packet is discarded and logged | ✅ |
 | v0.7 Interoperability | Vehicle position as Cursor on Target, visible in ATAK-CIV | The simulated drone appears in ATAK moving in real time | ⏳ |
+| v0.8 UAS zones | UAS geographical zones as an optional map layer | A route crossing a zone is shown against it before upload | ⏳ |
+| v0.9 Waypoint actions | Photo, video and payload release at waypoints (release in SITL only); return altitude checked | A route with actions is uploaded and read back identical, and the app shows what the drone reported for each action | ⏳ |
+| v0.10 Multiple vehicles: view and command | Every vehicle on the map with its own alerts and link state; commands only to the selected one | Two simulated drones are shown apart, and a command reaches only the selected one | ⏳ |
+| v0.11 Multiple vehicles: routes and keys | A route and a signing key per vehicle | Two simulated drones fly different routes, each on its own key | ⏳ |
 | v1.0 Robustness and release | Offline mode, offline maps, reconnection, full traceability, APK release | Cutting the simulator's network triggers the failsafe, the app shows it and recovers on its own | ⏳ |
 
 ## Known limitations
@@ -71,6 +76,8 @@ Each phase ends with a git tag, a GitHub Release and an update of this table.
   in the vehicle by USB, MAVLink packets are not signed and anyone who can reach the UDP port can forge them;
   signing proves who wrote a frame, never that it is recent, and does not encrypt it (see
   [`docs/security.md`](docs/security.md)).
+- **UDP only, no USB.** The app connects over the network; a telemetry radio or a cable to the flight controller
+  cannot be used, and the signing key is entered in the vehicle with another ground station.
 
 ## UI prototype
 
