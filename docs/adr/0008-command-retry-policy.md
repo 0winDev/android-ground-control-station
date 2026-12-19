@@ -19,8 +19,8 @@ point the user could have walked up to the vehicle" (`src/Vehicle/MavCommandQueu
 
 ArduCopter answers RTL and land at once: each is a mode change, ACCEPTED or FAILED
 (`ArduCopter/GCS_MAVLink_Copter.cpp`). The COMMAND_ACK names the command but carries no sequence number, so a late ACK
-cannot be told from the answer to a newer command with the same ID. Until signing (v0.6) the ACK is not authenticated
-(`docs/security.md`, N-2).
+cannot be told from the answer to a newer command with the same ID. Without an active signing key the ACK is not
+authenticated (`docs/security.md`, N-2).
 
 ## Decision
 
@@ -86,11 +86,10 @@ cannot be told from the answer to a newer command with the same ID. Until signin
 ## Consequences
 
 - Positive: an unanswered RTL or land is retried and ends in a clear result; arm can never arrive late by our doing.
-- Negative / costs we accept: after an arm without answer, the operator cannot arm again for 10 s; an ACK later
-  than the late window, or one for an RTL superseded by another RTL, can be taken as the next same command's answer;
-  a forged unsigned ACK from the pinned address can fake an answer until signing (v0.6); a command sent before the
-  link is lost ends as no answer, never as not sent; a change of the vehicle's address (a router restart, a second
-  route) holds every command until the operator accepts the new one (#105); a
-  take off stopped after an accepted mode change leaves the vehicle in GUIDED, armed on the ground, until it
-  disarms by itself after `DISARM_DELAY`.
-- Follow-ups: signing authenticates the ACK and the route (v0.6).
+- Negative / costs we accept: after an arm without answer, the operator cannot arm again for 10 s; an ACK later than the
+  late window, or one for an RTL superseded by another RTL, can be taken as the next same command's answer; a forged
+  unsigned ACK from the pinned address can fake an answer without an active signing key; a command sent before the link
+  is lost ends as no answer, never as not sent; a change of the vehicle's address (a router restart, a second route)
+  holds every command until the operator accepts the new one (#105); a take off stopped after an accepted mode change
+  leaves the vehicle in GUIDED, armed on the ground, until it disarms by itself after `DISARM_DELAY`.
+- Follow-ups: with an active key, signing authenticates the ACK, never the route (ADR 0012).

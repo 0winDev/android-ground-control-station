@@ -129,7 +129,7 @@ keeping the running wait.
   so 495 s for REQ-055's 160 items. 3 s is three of the vehicle's own requests for an item, which SITL sent 0.98 to
   1.06 s apart: two lost exchanges per item on average, or a round trip 3 s long, as on a slow radio. Past it, the
   upload ends as no answer with what the vehicle may hold, so requests or `INVALID_SEQUENCE` that keep coming,
-  unsigned until v0.6, never hold it open.
+  unsigned without an active key, never hold it open.
 - **Whatever ends while the vehicle may still receive is outwaited.** A refused send or a stop by the sender (#152)
   ends as no answer with its reason, the upload limit as no answer, a bad request as failed, and an error to a later
   count (the count before it may have reached the vehicle) as rejected; each comes 9 s later, with nothing more sent
@@ -425,27 +425,27 @@ The start is a command (ADR 0008) with gates of its own:
 
 - Positive: every upload ends in one result the operator can read, with what the vehicle may hold; the GCS never
   gives up before the vehicle's own timeout, and by 1 s at most after it.
-- Negative / costs we accept: an upload cut by a lost uplink takes 9 s to end, 12 s when no count was answered; a
-  lost final `ACCEPTED` ends as no answer while the vehicle holds the whole route, so the mission is read back
-  (#153); a stale error ACK from another upload of this GCS can reject a new one; the ACK is unsigned until v0.6
-  (`docs/security.md`, N-2), so a forged one from the pinned route can fake a result; a failed upload also removes the
-  previous mission, and the operator is told; a cleared failure takes up to 4.5 s more. The clear's ACK names no
-  request either: one answering after the clear's last attempt could reach the next upload, as an `ERROR` that
-  rejects it or as an `ACCEPTED` of `mission_type` 0 that, arriving after its last item, reads as its success. No
-  upload starts for 1.5 s after a clear without answer, and an `ACCEPTED` before the last item is sent is never taken;
-  a later one is covered only because the mission is read back before a flight (#153, #155).
+- Negative / costs we accept: an upload cut by a lost uplink takes 9 s to end, 12 s when no count was answered; a lost
+  final `ACCEPTED` ends as no answer while the vehicle holds the whole route, so the mission is read back (#153); a
+  stale error ACK from another upload of this GCS can reject a new one; without an active signing key the ACK is
+  unsigned (`docs/security.md`, N-2), so a forged one from the pinned route can fake a result; a failed upload also
+  removes the previous mission, and the operator is told; a cleared failure takes up to 4.5 s more. The clear's ACK
+  names no request either: one answering after the clear's last attempt could reach the next upload, as an `ERROR` that
+  rejects it or as an `ACCEPTED` of `mission_type` 0 that, arriving after its last item, reads as its success. No upload
+  starts for 1.5 s after a clear without answer, and an `ACCEPTED` before the last item is sent is never taken; a later
+  one is covered only because the mission is read back before a flight (#153, #155).
 - Costs of the read-back: another GCS's change is not seen until the next read; one made between two requests, by a
   whole upload or a partial write, that leaves at least the items still to be asked for is not seen either and leaves a
   read mixed from both missions, since the vehicle sends a new count only for a seq past its end. Asking for the count
   again after the last item would only see a growth, and was left out because the mission is read again at most 10 s
   before a start (#155, #159). An altitude under 2 cm from the route's can read as equal (the cut, then ±1 cm); MISSION_COUNT and
-  MISSION_ITEM_INT are unsigned until v0.6, so forged ones can fake a match.
+  MISSION_ITEM_INT are unsigned without an active key, so forged ones can fake a match.
 - Costs of the start: **a mission another GCS changes between the read and the start, up to 10 s, is started and shown
   as the route** (#159, SITL: QGroundControl 5.0.8 changed an altitude from 20 to 25 m after the arm, and the vehicle
   flew it). MISSION_CURRENT has a `mission_id` for this, but ArduPilot does not fill it (`send_mission_current`;
   absent from all 1 660 captured from 4.8.0-dev), and its `total` only shows a change of length. The gates hold when
   the command leaves, so another GCS can also change the mission or the current item during its round trip; a start
   without answer may have worked, and the HEARTBEAT's mode says so (ADR 0008); a route of 160 items over a link much
-  slower than SITL's cannot be read within 10 s and is not started; MISSION_CURRENT is unsigned until v0.6, so a
-  forged one can fake item 1.
-- Follow-ups: signing authenticates the mission messages and the start's answer (v0.6).
+  slower than SITL's cannot be read within 10 s and is not started; MISSION_CURRENT is unsigned without an active
+  key, so a forged one can fake item 1.
+- Follow-ups: with an active key, signing authenticates the mission messages and the start's answer (ADR 0012).
