@@ -136,6 +136,7 @@
     <string name="mission_not_sent_vehicle_state_stale">no recent data from the vehicle: its state is unknown</string>
     <string name="mission_not_sent_home_moved">the vehicle\'s home moved</string>
     <string name="mission_not_sent_stopped_by_operator">stopped by the operator</string>
+    <string name="mission_not_sent_key_changing">the link\'s key is being changed on this device; try again when it ends</string>
     <string name="mission_not_sent_busy">another exchange with the vehicle is running; wait until it ends</string>
     <string name="mission_not_sent_send_failed">this device could not send it</string>
     <string name="mission_not_sent_signing_key">the signing key is not available</string>

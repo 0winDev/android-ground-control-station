@@ -8,6 +8,7 @@ import com.owindev.gcs.core.domain.signing.KeyChangeResult
 import com.owindev.gcs.core.domain.signing.KeyChangeRule
 import com.owindev.gcs.core.domain.signing.KeyChangeVerdict
 import com.owindev.gcs.core.domain.signing.MakeKeyResult
+import com.owindev.gcs.core.domain.signing.MissionTransferRepository
 import com.owindev.gcs.core.domain.signing.SigningKeyRepository
 import com.owindev.gcs.core.domain.signing.SigningKeyState
 import com.owindev.gcs.core.domain.vehicle.FlightMode
@@ -61,6 +62,8 @@ class SigningKeyViewModelTest {
     private val vehicles = MutableStateFlow(mapOf(SYSTEM_1 to vehicle(armed = false)))
     private val repository: SigningKeyRepository = mockk()
     private val vehicleRepository: VehicleRepository = mockk()
+    private val transferRunning = MutableStateFlow(false)
+    private val transfers: MissionTransferRepository = mockk()
     private val clipboard: KeyClipboard = mockk()
     private val allowedOnNoKey = KeyChangeKey(SigningKeyState.NONE, KeyChangeVerdict.ALLOWED)
 
@@ -70,7 +73,14 @@ class SigningKeyViewModelTest {
     fun setUp() {
         every { repository.state } returns keyState
         every { vehicleRepository.vehicles } returns vehicles
-        viewModel = SigningKeyViewModel(repository, vehicleRepository, KeyChangeRule(LinkLossRule()), clipboard)
+        every { transfers.running } returns transferRunning
+        viewModel = SigningKeyViewModel(
+            repository,
+            vehicleRepository,
+            transfers,
+            KeyChangeRule(LinkLossRule()),
+            clipboard,
+        )
     }
 
     @Test
@@ -232,6 +242,82 @@ class SigningKeyViewModelTest {
             repository.make()
         }
     }
+
+    @Test
+    fun `GIVEN a mission transfer running WHEN observing THEN no key change is allowed, and the transfer is why`() =
+        runTest {
+            turbineScope {
+                transferRunning.value = true
+
+                val result = viewModel.state.testIn(backgroundScope)
+
+                result.expectMostRecentItem().verdict shouldBeEqualTo KeyChangeVerdict.TRANSFER_RUNNING
+            }
+        }
+
+    @Tag("REQ-050")
+    @ParameterizedTest
+    @EnumSource(KeyAction::class)
+    fun `GIVEN a mission transfer started after the slide started WHEN it is confirmed THEN nothing changes`(
+        action: KeyAction,
+    ) = runTest {
+        keyState.value = SigningKeyState.ACTIVE_NEW_WAITING
+        transferRunning.value = true
+
+        viewModel.onChange(action, KeyChangeKey(SigningKeyState.ACTIVE_NEW_WAITING, KeyChangeVerdict.ALLOWED))
+
+        coVerifyNever {
+            repository.make()
+            repository.cancelNew()
+            repository.remove()
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(KeyAction::class)
+    fun `GIVEN a slide confirmed while a mission transfer runs WHEN nothing changed THEN nothing changes`(
+        action: KeyAction,
+    ) = runTest {
+        keyState.value = SigningKeyState.ACTIVE_NEW_WAITING
+        transferRunning.value = true
+        val confirmed = KeyChangeKey(SigningKeyState.ACTIVE_NEW_WAITING, KeyChangeVerdict.TRANSFER_RUNNING)
+
+        viewModel.onChange(action, confirmed)
+
+        coVerifyNever {
+            repository.make()
+            repository.cancelNew()
+            repository.remove()
+        }
+    }
+
+    @Test
+    fun `GIVEN a transfer the repository saw first WHEN a removal is refused for it THEN no failure is shown`() =
+        runTest {
+            turbineScope {
+                coEvery { repository.remove() } returns KeyChangeResult.TRANSFER_RUNNING
+                keyState.value = SigningKeyState.ACTIVE
+                val state = viewModel.state.testIn(backgroundScope)
+
+                viewModel.onChange(KeyAction.REMOVE, KeyChangeKey(SigningKeyState.ACTIVE, KeyChangeVerdict.ALLOWED))
+
+                state.expectMostRecentItem().failed.shouldBeNull()
+            }
+        }
+
+    @Test
+    fun `GIVEN a transfer the repository saw first WHEN a make is refused for it THEN no failure and no text`() =
+        runTest {
+            turbineScope {
+                coEvery { repository.make() } returns MakeKeyResult.TransferRunning
+                val state = viewModel.state.testIn(backgroundScope)
+
+                viewModel.onChange(KeyAction.MAKE, allowedOnNoKey)
+
+                state.expectMostRecentItem().failed.shouldBeNull()
+                viewModel.keyText.value.shouldBeNull()
+            }
+        }
 
     @Test
     fun `GIVEN a slide confirmed while armed WHEN nothing changed THEN no key is made`() = runTest {

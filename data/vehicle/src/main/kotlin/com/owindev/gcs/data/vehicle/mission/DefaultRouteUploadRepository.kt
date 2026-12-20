@@ -82,12 +82,9 @@ internal class DefaultRouteUploadRepository @Inject constructor(
             is PreparedUpload.Refused -> prepared.reason
 
             is PreparedUpload.Ready ->
-                if (admission.admitsUpload()) {
-                    (gates.countRoute(prepared.upload) as? CommandRoute.Closed)
+                admission.refusalToUpload()?.let(UploadNotSentReason::Refused)
+                    ?: (gates.countRoute(prepared.upload) as? CommandRoute.Closed)
                         ?.let { UploadNotSentReason.Refused(it.reason) }
-                } else {
-                    UploadNotSentReason.Refused(NotSentReason.Busy)
-                }
         }
 
     override suspend fun upload(key: CommandKey, route: Route): UploadResult = when (val start = admit(key, route)) {
@@ -120,7 +117,7 @@ internal class DefaultRouteUploadRepository @Inject constructor(
             synchronized(lock) { running = upload }
             mutableState.value = UploadState.Running(key, route, UploadProgress.Starting, unresolved)
             Start.Admitted(upload)
-        } ?: Start.Refused(UploadNotSentReason.Refused(NotSentReason.Busy))
+        } ?: Start.Refused(UploadNotSentReason.Refused(admission.refusalToUpload() ?: NotSentReason.Busy))
     }
 
     private suspend fun runAdmitted(upload: Running): UploadResult {

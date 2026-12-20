@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.owindev.gcs.core.domain.signing.KeyChangeResult
 import com.owindev.gcs.core.domain.signing.KeyChangeRule
 import com.owindev.gcs.core.domain.signing.MakeKeyResult
+import com.owindev.gcs.core.domain.signing.MissionTransferRepository
 import com.owindev.gcs.core.domain.signing.SigningKeyRepository
 import com.owindev.gcs.core.domain.signing.SigningKeyState
 import com.owindev.gcs.core.domain.vehicle.VehicleRepository
@@ -36,6 +37,7 @@ import kotlinx.coroutines.launch
 class SigningKeyViewModel @Inject constructor(
     private val repository: SigningKeyRepository,
     private val vehicleRepository: VehicleRepository,
+    private val transfers: MissionTransferRepository,
     private val rule: KeyChangeRule,
     private val clipboard: KeyClipboard,
 ) : ViewModel() {
@@ -58,14 +60,16 @@ class SigningKeyViewModel @Inject constructor(
 
     val state: StateFlow<SigningKeyUiState> = combine(
         repository.state,
-        vehicleRepository.vehicles,
+        combine(vehicleRepository.vehicles, transfers.running) { vehicles, transfer ->
+            rule.verdictOf(vehicles.values, transfer)
+        },
         local,
         readingSlowly,
         copied,
-    ) { key, vehicles, changing, slow, copy ->
+    ) { key, verdict, changing, slow, copy ->
         SigningKeyUiState(
             key = key,
-            verdict = rule.verdictOf(vehicles.values),
+            verdict = verdict,
             changing = changing.running,
             failed = changing.failed,
             readingSlowly = slow,
@@ -82,18 +86,20 @@ class SigningKeyViewModel @Inject constructor(
 
     /** Judged again from the sources, not the published state: a slide drawn a frame earlier may be out of date. */
     fun onChange(action: KeyAction, confirmed: KeyChangeKey) {
-        val now = KeyChangeKey(repository.state.value, rule.verdictOf(vehicleRepository.vehicles.value.values))
+        val verdict = rule.verdictOf(vehicleRepository.vehicles.value.values, transfers.running.value)
+        val now = KeyChangeKey(repository.state.value, verdict)
         if (confirmed != now || !now.allows(action) || local.value.running != null) return
         local.value = Changing(running = action)
         if (action == KeyAction.MAKE) dropText()
         viewModelScope.launch {
-            val done = when (action) {
+            val result = when (action) {
                 KeyAction.MAKE -> make()
-                KeyAction.CANCEL_NEW -> repository.cancelNew() == KeyChangeResult.DONE
-                KeyAction.REMOVE -> repository.remove() == KeyChangeResult.DONE
+                KeyAction.CANCEL_NEW -> repository.cancelNew()
+                KeyAction.REMOVE -> repository.remove()
             }
-            if (done && action != KeyAction.MAKE) dropText()
-            local.value = Changing(failed = action.takeUnless { done })
+            if (result == KeyChangeResult.DONE && action != KeyAction.MAKE) dropText()
+            // A transfer that started first refused it: the verdict says so, nothing failed.
+            local.value = Changing(failed = action.takeIf { result == KeyChangeResult.STORAGE_FAILED })
         }
     }
 
@@ -109,10 +115,10 @@ class SigningKeyViewModel @Inject constructor(
         dropText()
     }
 
-    private suspend fun make(): Boolean {
-        val made = repository.make() as? MakeKeyResult.Made ?: return false
-        madeText.value = KeyText(made.text)
-        return true
+    private suspend fun make(): KeyChangeResult = when (val made = repository.make()) {
+        is MakeKeyResult.Made -> KeyChangeResult.DONE.also { madeText.value = KeyText(made.text) }
+        MakeKeyResult.StorageFailed -> KeyChangeResult.STORAGE_FAILED
+        MakeKeyResult.TransferRunning -> KeyChangeResult.TRANSFER_RUNNING
     }
 
     private fun dropText() {

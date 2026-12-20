@@ -16,6 +16,8 @@ import com.owindev.gcs.core.domain.vehicle.command.VehicleCommand
 import com.owindev.gcs.data.vehicle.di.ApplicationScope
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -30,8 +32,9 @@ import kotlinx.coroutines.launch
  * Each command runs in the application [scope], so cancelling its caller never stops it or its retries. Results are
  * logged with the system ID, never the vehicle's address (MASVS-PRIVACY).
  */
-// One function per command, plus the upload admission: it decides under the same lock, so it cannot move out. One
-// collaborator per command that is a sequence of its own (take off, the route's start); grouping them would rename them.
+// One function per command, plus the upload and key admissions: they decide under the same lock, so they cannot move
+// out. One collaborator per command that is a sequence of its own (take off, the route's start); grouping them would
+// rename them.
 @Suppress("TooManyFunctions", "LongParameterList")
 @Singleton
 internal class DefaultCommandRepository @Inject constructor(
@@ -43,7 +46,8 @@ internal class DefaultCommandRepository @Inject constructor(
     private val preflight: PreflightVeto,
     @param:ApplicationScope private val scope: CoroutineScope,
 ) : CommandRepository,
-    UploadAdmission {
+    UploadAdmission,
+    KeyActionAdmission {
 
     private val lock = Any()
 
@@ -61,6 +65,16 @@ internal class DefaultCommandRepository @Inject constructor(
 
     /** The upload whose clear left without answer moments ago; guarded by [lock]. */
     private var clearWindow: Any? = null
+
+    /** The key action running; guarded by [lock]. */
+    private var keyAction: Any? = null
+
+    /** The upload whose clear left without answer, while the vehicle may still be receiving; guarded by [lock]. */
+    private var receivingWindow: Any? = null
+
+    /** Moved under [lock] with [upload] and [receivingWindow]. */
+    private val mutableUploading = MutableStateFlow(false)
+    override val uploading: StateFlow<Boolean> = mutableUploading.asStateFlow()
 
     override val commandKey: StateFlow<CommandKey?> = routes.commandKey
 
@@ -196,25 +210,51 @@ internal class DefaultCommandRepository @Inject constructor(
         }
     }
 
-    override fun admitsUpload(): Boolean = synchronized(lock) {
-        active == null && lateWindows.isEmpty() && upload == null && clearWindow == null
+    override fun refusalToUpload(): NotSentReason? = synchronized(lock) {
+        when {
+            keyAction != null -> NotSentReason.KeyChanging
+            active == null && lateWindows.isEmpty() && upload == null && clearWindow == null -> null
+            else -> NotSentReason.Busy
+        }
     }
 
     override fun admitUpload(): Any? = synchronized(lock) {
-        if (admitsUpload()) Any().also { upload = it } else null
+        if (refusalToUpload() == null) Any().also { upload = it }.also { publishUploading() } else null
     }
 
     override fun uploadEnded(token: Any, clearUnanswered: Boolean) {
         synchronized(lock) {
             if (upload === token) upload = null
-            if (clearUnanswered) clearWindow = token
+            if (clearUnanswered) {
+                clearWindow = token
+                receivingWindow = token
+            }
+            publishUploading()
         }
         if (clearUnanswered) {
             scope.launch {
                 delay(CommandExchange.LATE_WINDOW)
                 synchronized(lock) { if (clearWindow === token) clearWindow = null }
+                delay(VEHICLE_RECEIVING - CommandExchange.LATE_WINDOW)
+                synchronized(lock) {
+                    if (receivingWindow === token) receivingWindow = null
+                    publishUploading()
+                }
             }
         }
+    }
+
+    override fun admitKeyAction(): Any? = synchronized(lock) {
+        if (upload == null && receivingWindow == null && keyAction == null) Any().also { keyAction = it } else null
+    }
+
+    override fun keyActionEnded(token: Any) {
+        synchronized(lock) { if (keyAction === token) keyAction = null }
+    }
+
+    /** Called holding [lock]. */
+    private fun publishUploading() {
+        mutableUploading.value = upload != null || receivingWindow != null
     }
 
     private fun finish(request: Request, result: CommandResult) {
@@ -254,6 +294,12 @@ internal class DefaultCommandRepository @Inject constructor(
          */
         val INTERRUPTERS = setOf(VehicleCommand.RETURN_TO_LAUNCH, VehicleCommand.LAND)
         val INTERRUPTIBLE = INTERRUPTERS + VehicleCommand.TAKE_OFF + VehicleCommand.START_ROUTE
+
+        /**
+         * After a clear without answer, ArduPilot may still be receiving for its 8 s (`upload_timeout_ms`,
+         * `MissionItemProtocol.h`), and the read-back asks at once: no key action until then (#228).
+         */
+        val VEHICLE_RECEIVING: Duration = 8.seconds
 
         /** Superseded once an attempt left, they keep their 10 s late window (ADR 0008). */
         val HELD_WINDOWS = setOf(VehicleCommand.TAKE_OFF, VehicleCommand.START_ROUTE)

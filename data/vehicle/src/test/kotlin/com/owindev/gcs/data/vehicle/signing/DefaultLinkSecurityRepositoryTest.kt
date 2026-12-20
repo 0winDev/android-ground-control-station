@@ -6,7 +6,6 @@ import com.owindev.gcs.core.domain.signing.FrameRejection
 import com.owindev.gcs.core.domain.signing.LinkSecurity
 import com.owindev.gcs.core.domain.signing.LinkSecurityRule
 import com.owindev.gcs.core.domain.signing.LinkSecurityStatus
-import com.owindev.gcs.core.domain.signing.SigningKeyRepository
 import com.owindev.gcs.core.domain.signing.SigningKeyState
 import com.owindev.gcs.core.domain.time.DeviceClock
 import com.owindev.gcs.core.domain.vehicle.SystemId
@@ -37,7 +36,7 @@ class DefaultLinkSecurityRepositoryTest {
     private val sessionId = MutableStateFlow(FIRST_SESSION)
     private val activeVehicle = ActiveVehicle()
     private val times = FrameTimes(DeviceClock(testScope.testScheduler.timeSource), LinkSecurityRule())
-    private val keys: SigningKeyRepository = mockk()
+    private val keys: DefaultSigningKeyRepository = mockk()
     private val session: LinkSession = mockk()
 
     private lateinit var repository: DefaultLinkSecurityRepository

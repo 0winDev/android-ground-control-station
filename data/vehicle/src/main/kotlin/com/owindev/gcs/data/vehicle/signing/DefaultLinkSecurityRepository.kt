@@ -4,7 +4,6 @@ import com.owindev.gcs.core.domain.link.DataOrigin
 import com.owindev.gcs.core.domain.signing.LinkSecurity
 import com.owindev.gcs.core.domain.signing.LinkSecurityRepository
 import com.owindev.gcs.core.domain.signing.LinkSecurityRule
-import com.owindev.gcs.core.domain.signing.SigningKeyRepository
 import com.owindev.gcs.data.vehicle.link.LinkSession
 import com.owindev.gcs.data.vehicle.state.ActiveVehicle
 import javax.inject.Inject
@@ -19,7 +18,7 @@ import kotlinx.coroutines.flow.flow
 /** Looks at [times] every [PERIOD] instead of at each frame: a flood of them costs the screen nothing (REQ-068). */
 @Singleton
 internal class DefaultLinkSecurityRepository @Inject constructor(
-    private val keys: SigningKeyRepository,
+    private val keys: DefaultSigningKeyRepository,
     private val times: FrameTimes,
     private val activeVehicle: ActiveVehicle,
     private val session: LinkSession,
