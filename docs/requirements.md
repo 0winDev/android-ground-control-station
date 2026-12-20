@@ -123,7 +123,7 @@ Verification methods: **T** = automated test, **A** = automated check in the bui
 | REQ-002 | `verifyModuleGraph` (allowlist in `build-logic/.../ModuleGraph.kt`, Room declared by `:data:route` only, #154); `ModulePurityTest` of `:core:domain` and `:core:transport` | Verified |
 | REQ-003 | `.github/workflows/android-ci.yml` + branch protection on `main` (required check "Build and verify") | Verified |
 | REQ-004 | gitleaks hook in `.pre-commit-config.yaml`; `.gitignore` excludes keystores and `*.mavkey` | Verified (I) |
-| REQ-005 | `UdpTransportTest`, `DefaultLinkRepositoryTest`, `HudViewModelTest`. **S:** PR #18 | Verified |
+| REQ-005 | `UdpTransportTest`, `DefaultLinkRepositoryTest`, `HudViewModelTest`; Android 17's local network permission (#232): `AndroidLocalNetworkAccessTest`, `LinkSessionTest`, `LocalNetworkViewModelTest`, `LinkChipStateTest`. **S:** PR #18; #232 on an Android 17 emulator | Verified |
 | REQ-006 | Android Lint `MissingTranslation` (error by default) on `lintDebug`; `values/` + `values-es/` | Verified |
 | REQ-007 | `GcsSizesTest` | Verified |
 | REQ-010 | `MavlinkParserTest`, `MavlinkParserRawTest` (real SITL frames) | Verified |

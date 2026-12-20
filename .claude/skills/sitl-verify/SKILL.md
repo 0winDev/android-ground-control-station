@@ -48,6 +48,10 @@ Mission Planner pitfalls:
   udp:14550:14550` silently fails (`adb emu redir list` shows nothing). Instead of fighting it,
   redirect a free host port to the app's port, e.g. `adb emu redir add udp:14560:14550`, and point
   the mirror at `127.0.0.1:14560`. With two emulators, pick the target with `adb -s <serial>`.
+- Android 17 (API 37) blocks the redirect too: 10.0.2.2 is local network. Without `ACCESS_LOCAL_NETWORK` the
+  app's socket binds but hears nothing (`/proc/net/udp6` shows its `drops` growing), with no error; allow it in the
+  app or with `adb shell pm grant com.owindev.gcs android.permission.ACCESS_LOCAL_NETWORK`, then leave and reopen
+  the app. Revoking it kills the app (#232).
 - Check the result from the host: `netstat -ano` shows who holds 14550, and the HUD count can be
   read with `adb shell uiautomator dump` (set `MSYS_NO_PATHCONV=1` in Git Bash so device paths are
   not rewritten).
