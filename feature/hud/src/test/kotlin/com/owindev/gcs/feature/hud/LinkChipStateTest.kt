@@ -29,6 +29,16 @@ class LinkChipStateTest {
     }
 
     @Test
+    @Tag("REQ-005")
+    fun `GIVEN the local network not allowed WHEN choosing the link chip THEN says FAILED`() {
+        val state = HudUiState.LocalNetworkDenied(port = PORT)
+
+        val result = linkChipStateOf(state)
+
+        result shouldBeEqualTo LinkChipState.FAILED
+    }
+
+    @Test
     fun `GIVEN a live vehicle heard WHEN choosing the link chip THEN says CONNECTED`() {
         val state = connected(port = PORT)
 

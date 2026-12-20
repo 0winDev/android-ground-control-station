@@ -9,6 +9,7 @@ import com.owindev.gcs.core.mavlink.MavlinkMessages
 import com.owindev.gcs.core.mavlink.MavlinkParser
 import com.owindev.gcs.core.mavlink.RawFrame
 import com.owindev.gcs.core.testing.readFixture
+import com.owindev.gcs.core.testing.verifyNever
 import com.owindev.gcs.core.testing.verifyOnce
 import com.owindev.gcs.core.transport.Datagram
 import com.owindev.gcs.core.transport.UdpTransport
@@ -37,6 +38,7 @@ import java.time.Instant
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -549,6 +551,7 @@ class LinkSessionTest {
                 recorder = ignoringRecorder(),
                 activeVehicle = ActiveVehicle(),
                 gate = linkGate(),
+                localNetwork = localNetworkAccess(),
             ).messages.launchIn(backgroundScope)
 
             delay(LONG_WAIT)
@@ -679,6 +682,7 @@ class LinkSessionTest {
         recorder = recorder,
         activeVehicle = activeVehicle,
         gate = gate,
+        localNetwork = localNetworkAccess(),
     )
 }
 

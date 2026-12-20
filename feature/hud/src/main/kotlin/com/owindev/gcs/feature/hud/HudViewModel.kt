@@ -236,6 +236,8 @@ class HudViewModel @Inject constructor(
 
             LinkTraffic.Failed -> HudUiState.LinkError
 
+            is LinkTraffic.LocalNetworkDenied -> HudUiState.LocalNetworkDenied(port = traffic.port)
+
             LinkTraffic.ReplayFailed -> HudUiState.ReplayUnreadable
 
             is LinkTraffic.Receiving -> receiving(traffic.port, traffic.datagrams, active, otherVehicles)
@@ -329,4 +331,5 @@ private fun LinkTraffic.toLocalFault(): LocalLinkFault? = when (this) {
     is LinkTraffic.Unavailable -> LocalLinkFault.PortUnavailable(port = port)
     is LinkTraffic.UnavailableRetrying -> LocalLinkFault.PortUnavailableRetrying(port = port)
     LinkTraffic.Failed -> LocalLinkFault.Failed
+    is LinkTraffic.LocalNetworkDenied -> LocalLinkFault.LocalNetworkDenied
 }

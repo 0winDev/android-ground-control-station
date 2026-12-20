@@ -5,6 +5,12 @@
     <string name="hud_listening_on_port">Listening on UDP port %1$d</string>
     <string name="hud_port_unavailable">Cannot listen on UDP port %1$d: another app is using it.</string>
     <string name="hud_port_unavailable_retrying">UDP port %1$d was taken while reconnecting. Retrying until it is free.</string>
+    <string name="hud_local_network_denied">Android does not let this app reach your local network, so it cannot hear the vehicle on UDP port %1$d. Allow access to devices on the local network to start the link.</string>
+    <string name="hud_local_network_allow">Allow local network access</string>
+    <string name="hud_local_network_explain_title">Local network access</string>
+    <string name="hud_local_network_explain">The vehicle talks to this app over UDP on your local network. Android asks you to allow that; without it the link cannot start.</string>
+    <string name="hud_local_network_continue">Continue</string>
+    <string name="hud_local_network_not_now">Not now</string>
     <string name="hud_link_error">Link error on this device. Reopening the link and waiting for the vehicle.</string>
     <string name="hud_disclaimer">Educational project. Not for real operations.</string>
     <string name="hud_waiting_for_vehicle">Waiting for a vehicle HEARTBEAT</string>
@@ -26,6 +32,7 @@
     <string name="hud_link_failed">Error</string>
     <string name="hud_local_fault_port">This device cannot listen on UDP port %1$d.</string>
     <string name="hud_local_fault_port_retrying">UDP port %1$d was taken on this device while reconnecting. Retrying.</string>
+    <string name="hud_local_fault_local_network">Android blocks this device\'s local network access.</string>
     <string name="hud_local_fault_failed">The link failed on this device. Reopening it and waiting for the vehicle.</string>
     <string name="hud_link_unstable">Link unstable on this device: receiving again, but it may fail again.</string>
     <string name="hud_uplink_sends_failing">The vehicle may not be hearing this GCS: this device fails to send to it.</string>

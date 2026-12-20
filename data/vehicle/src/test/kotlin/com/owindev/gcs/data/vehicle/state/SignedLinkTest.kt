@@ -16,6 +16,7 @@ import com.owindev.gcs.data.vehicle.command.CommandRoute
 import com.owindev.gcs.data.vehicle.link.GcsHeartbeatSender
 import com.owindev.gcs.data.vehicle.link.GcsMessageSender
 import com.owindev.gcs.data.vehicle.link.LinkSession
+import com.owindev.gcs.data.vehicle.link.localNetworkAccess
 import com.owindev.gcs.data.vehicle.link.uplinkOnTestClock
 import com.owindev.gcs.data.vehicle.recording.ignoringRecorder
 import com.owindev.gcs.data.vehicle.replay.PipelineClock
@@ -91,6 +92,7 @@ class SignedLinkTest {
             recorder = ignoringRecorder(),
             activeVehicle = activeVehicle,
             gate = gate,
+            localNetwork = localNetworkAccess(),
         )
         val sender = GcsMessageSender(transport, ignoringRecorder(), session, LinkSigning(keys, clock))
         repository = testScope.repositoryOn(

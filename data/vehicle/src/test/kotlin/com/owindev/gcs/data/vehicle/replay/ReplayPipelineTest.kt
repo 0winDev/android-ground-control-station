@@ -22,6 +22,7 @@ import com.owindev.gcs.core.transport.UdpTransport
 import com.owindev.gcs.data.vehicle.link.GcsHeartbeatSender
 import com.owindev.gcs.data.vehicle.link.GcsMessageSender
 import com.owindev.gcs.data.vehicle.link.LinkSession
+import com.owindev.gcs.data.vehicle.link.localNetworkAccess
 import com.owindev.gcs.data.vehicle.link.uplinkOnTestClock
 import com.owindev.gcs.data.vehicle.message.MessageStore
 import com.owindev.gcs.data.vehicle.parameter.BatteryParameterRequester
@@ -112,6 +113,7 @@ class ReplayPipelineTest {
             recorder = recorder,
             activeVehicle = activeVehicle,
             gate = linkGate(),
+            localNetwork = localNetworkAccess(),
         )
         val sender = GcsMessageSender(transport, recorder, session, linkSigning())
         val parameterStore = ParameterStore(activeVehicle)

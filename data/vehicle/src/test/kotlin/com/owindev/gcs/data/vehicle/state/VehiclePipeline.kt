@@ -11,6 +11,7 @@ import com.owindev.gcs.data.vehicle.link.DefaultUplinkRepository
 import com.owindev.gcs.data.vehicle.link.GcsHeartbeatSender
 import com.owindev.gcs.data.vehicle.link.GcsMessageSender
 import com.owindev.gcs.data.vehicle.link.LinkSession
+import com.owindev.gcs.data.vehicle.link.localNetworkAccess
 import com.owindev.gcs.data.vehicle.link.uplinkOnTestClock
 import com.owindev.gcs.data.vehicle.message.MessageStore
 import com.owindev.gcs.data.vehicle.parameter.BatteryParameterRequester
@@ -94,6 +95,7 @@ internal fun TestScope.sessionOn(transport: UdpTransport, activeVehicle: ActiveV
     recorder = ignoringRecorder(),
     activeVehicle = activeVehicle,
     gate = linkGate(),
+    localNetwork = localNetworkAccess(),
 )
 
 internal const val DISARMED_STABILIZE = "heartbeat/disarmed-stabilize.bin"

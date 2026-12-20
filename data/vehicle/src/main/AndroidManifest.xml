@@ -4,4 +4,7 @@
     <!-- The vehicle link is UDP; Android requires this permission even for local traffic. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- From Android 17 a UDP socket hears nothing on the local network without it (#232). -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+
 </manifest>

@@ -76,6 +76,10 @@ Each phase ends with a git tag, a GitHub Release and an update of this table.
   in the vehicle by USB, MAVLink packets are not signed and anyone who can reach the UDP port can forge them;
   signing proves who wrote a frame, never that it is recent, and does not encrypt it (see
   [`docs/security.md`](docs/security.md)).
+- **Android 17 needs the local network permission.** Without it the app opens no vehicle link, even to a vehicle
+  outside the local network, and the HUD says so. Revoking it in the system settings kills the app at once: the GCS
+  HEARTBEAT stops, which ArduPilot's GCS failsafe (if enabled) acts on only when no other ground station is heard
+  (#232).
 - **UDP only, no USB.** The app connects over the network; a telemetry radio or a cable to the flight controller
   cannot be used, and the signing key is entered in the vehicle with another ground station.
 

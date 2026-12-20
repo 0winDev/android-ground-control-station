@@ -8,6 +8,7 @@ import com.owindev.gcs.core.domain.attention.FlightAttentionRule
 import com.owindev.gcs.core.domain.background.BackgroundLinkRule
 import com.owindev.gcs.core.domain.battery.BatteryThresholdRepository
 import com.owindev.gcs.core.domain.link.LinkRepository
+import com.owindev.gcs.core.domain.link.LocalNetworkAccess
 import com.owindev.gcs.core.domain.link.UplinkRepository
 import com.owindev.gcs.core.domain.link.UplinkRule
 import com.owindev.gcs.core.domain.message.MessageRepository
@@ -50,6 +51,7 @@ import com.owindev.gcs.data.vehicle.command.DefaultCommandRepository
 import com.owindev.gcs.data.vehicle.command.PreflightGate
 import com.owindev.gcs.data.vehicle.command.PreflightVeto
 import com.owindev.gcs.data.vehicle.command.UploadAdmission
+import com.owindev.gcs.data.vehicle.link.AndroidLocalNetworkAccess
 import com.owindev.gcs.data.vehicle.link.DefaultLinkRepository
 import com.owindev.gcs.data.vehicle.link.DefaultUplinkRepository
 import com.owindev.gcs.data.vehicle.link.LinkSession
@@ -146,6 +148,9 @@ abstract class VehicleDataModule {
 
     @Binds
     internal abstract fun bindLiveSource(transport: UdpTransport): DatagramSource
+
+    @Binds
+    internal abstract fun bindLocalNetworkAccess(impl: AndroidLocalNetworkAccess): LocalNetworkAccess
 
     @Binds
     internal abstract fun bindRouteUploadRepository(impl: DefaultRouteUploadRepository): RouteUploadRepository

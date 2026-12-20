@@ -358,6 +358,8 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 
 **Emulator, Windows and tooling**
 - `adb emu redir` rules die with the emulator and stale ones keep feeding it: run `adb emu redir list` first (#13, #14).
+- Android 17 drops a UDP socket's datagrams without `ACCESS_LOCAL_NETWORK`, 10.0.2.2 included, with no error: read the permission, never wait for EPERM (#232).
+- Revoking `ACCESS_LOCAL_NETWORK` kills the app: a live link never sees the denial, only the next start does (#232).
 - Name the emulator before changing it (`adb -s <serial> emu avd name`): an install failing for space may be the wrong one (#101).
 - QGroundControl's UDP AutoConnect holds host port 14550: redirect a free port; find holders with `netstat -ano` (#6).
 - The emulator's clock can run seconds behind the host: match logcat to the relay log by events (#39).
@@ -391,11 +393,11 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - Never `--no-verify` a split commit: the hooks check the files as staged (#73).
 - A mutant whose pattern ktlint rewrapped never applies: a mutation script reports every pattern it did not find (#151).
 - A Windows `subprocess` timeout waits on grandchildren's pipes: kill a mutant's tree with `taskkill /T` (#165, #152).
-- A mutation script stops when its baseline fails: a Gradle that never started reads as every mutant killed (#154, #213).
+- A mutation script stops when its baseline fails: a Gradle that never started reads as every mutant killed (#154, #213, #232).
 - A commit killed in pre-commit's Gradle hooks leaves the unstaged changes only in `~/.cache/pre-commit/patch*` (#154).
 - Room 3 turns on no SQLite foreign key and pools connections: delete child rows inside the transaction (#154).
 - Room writes its schema without a final newline; `end-of-file-fixer` adds one and Room keeps it (#154).
-- No coroutine timeout stops a loop that never suspends: guard a test that could hang with `@Timeout(SEPARATE_THREAD)` (#165).
+- No coroutine timeout stops a loop that never suspends: guard a test that could hang with `@Timeout(SEPARATE_THREAD)` (#165, #232).
 - detekt counts a file's top-level functions too: split a file by what its functions do, not by moving them out (#165).
 - OSM's attribution may fold into a button only after it has shown (5 s or a gesture): never start it folded (#138).
 - A scripted tap that comes after its sheet closed lands on the map and edits the route: find the button by its text (#159).

@@ -119,6 +119,18 @@ class HudViewModelTest {
         }
     }
 
+    @Tag("REQ-005")
+    @Test
+    fun `GIVEN the local network not allowed WHEN observing the state THEN shows the link is denied`() = runTest {
+        turbineScope {
+            traffic.value = LinkTraffic.LocalNetworkDenied(port = PORT)
+
+            val result = viewModel.state.testIn(backgroundScope)
+
+            result.expectMostRecentItem() shouldBeEqualTo HudUiState.LocalNetworkDenied(port = PORT)
+        }
+    }
+
     @Tag("REQ-019")
     @Test
     fun `GIVEN the port was taken while reopening WHEN observing the state THEN shows it is retrying`() = runTest {

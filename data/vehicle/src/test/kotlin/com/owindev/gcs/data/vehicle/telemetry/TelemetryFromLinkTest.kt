@@ -14,6 +14,7 @@ import com.owindev.gcs.data.vehicle.link.GcsHeartbeatSender
 import com.owindev.gcs.data.vehicle.link.GcsMessageSender
 import com.owindev.gcs.data.vehicle.link.LinkSession
 import com.owindev.gcs.data.vehicle.link.liveSession
+import com.owindev.gcs.data.vehicle.link.localNetworkAccess
 import com.owindev.gcs.data.vehicle.link.uplinkOnTestClock
 import com.owindev.gcs.data.vehicle.message.MessageStore
 import com.owindev.gcs.data.vehicle.parameter.ParameterStore
@@ -78,6 +79,7 @@ class TelemetryFromLinkTest {
                 recorder = ignoringRecorder(),
                 activeVehicle = activeVehicle,
                 gate = linkGate(),
+                localNetwork = localNetworkAccess(),
             ),
             timeSource = testScope.testScheduler.timeSource,
             rule = LinkLossRule(),
@@ -179,6 +181,7 @@ class TelemetryFromLinkTest {
                     recorder = ignoringRecorder(),
                     activeVehicle = activeVehicle,
                     gate = linkGate(),
+                    localNetwork = localNetworkAccess(),
                 ),
                 timeSource = deviceClock,
                 rule = LinkLossRule(),

@@ -24,6 +24,9 @@ internal sealed interface LinkStatus {
     /** The port was taken while the link was being reopened after a failure: retried with the backoff. */
     data object UnavailableRetrying : LinkStatus
 
+    /** Android does not let the app reach the local network: no socket is opened until it does. */
+    data object LocalNetworkDenied : LinkStatus
+
     /** Receiving stopped because of an unexpected I/O error. */
     data class Failed(val cause: IOException) : LinkStatus
 

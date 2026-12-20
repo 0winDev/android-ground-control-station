@@ -84,8 +84,9 @@ internal val LINK_STABLE_AFTER: Duration = LINK_RETRY_MAX * 2
  * While observed, a failed transport is reopened by itself after a bounded backoff ([LINK_RETRY_FIRST] to
  * [LINK_RETRY_MAX]), so HEARTBEATs that resume are read again without restarting the app (REQ-019). A
  * transport that ends without an error is treated the same way. The only failure never retried is the
- * session's first bind failing ([LinkStatus.Unavailable]): another app holds the port. A bind failure
- * while reopening is retried like any other failure, and told apart as [LinkStatus.UnavailableRetrying].
+ * session's first bind failing ([LinkStatus.Unavailable]): another app holds the port. Without the local network
+ * permission ([localNetwork]) no socket is opened: the link is [LinkStatus.LocalNetworkDenied] until it is granted.
+ * A bind failure while reopening is retried like any other failure, and told apart as [LinkStatus.UnavailableRetrying].
  *
  * After a failure the link is [LinkStatus.Failed] until datagrams arrive again, then
  * [LinkStatus.Recovering] until a socket has worked for [LINK_STABLE_AFTER], measured on [timeSource], and
@@ -129,6 +130,7 @@ internal class LinkSession @Inject constructor(
     private val recorder: FlightRecorder,
     private val activeVehicle: ActiveVehicle,
     private val gate: LinkGate,
+    private val localNetwork: AndroidLocalNetworkAccess,
 ) {
 
     private val mutableStatus = MutableStateFlow<LinkStatus>(LinkStatus.Running(datagrams = 0))
@@ -200,6 +202,11 @@ internal class LinkSession @Inject constructor(
             // A key that changed while nobody observed is seen before the first datagram.
             launch(start = CoroutineStart.UNDISPATCHED) { gate.activeKey.collect { key -> keyChanged(key, link) } }
             while (true) {
+                localNetwork.awaitGranted(holdLimit, whileDenied = {
+                    mutableStatus.value = LinkStatus.LocalNetworkDenied
+                }) {
+                    mutableStatus.value = LinkStatus.Running(datagrams)
+                }
                 // A new parser per socket: a frame split across two sockets is not one frame.
                 val parser = MavlinkParser(MavlinkMessages)
                 var failure: IOException = EOFException("The transport stopped delivering datagrams")
@@ -208,7 +215,7 @@ internal class LinkSession @Inject constructor(
                     // Only the transport's own failures, never the downstream's: only I/O failures are link
                     // states; anything else is a bug and must crash, not be shared. CancellationException is
                     // not an IOException, so it always goes through.
-                    .catch { e -> failure = e as? IOException ?: throw e }
+                    .catch { e -> failure = (e as? IOException ?: throw e).also(localNetwork::recheckAfter) }
                     .collect { datagram ->
                         holdLimit?.cancel()
                         datagrams++
@@ -217,11 +224,8 @@ internal class LinkSession @Inject constructor(
                             recovering = false
                             retryDelay = LINK_RETRY_FIRST
                         }
-                        mutableStatus.value = if (recovering) {
-                            LinkStatus.Recovering(datagrams)
-                        } else {
-                            LinkStatus.Running(datagrams)
-                        }
+                        mutableStatus.value =
+                            if (recovering) LinkStatus.Recovering(datagrams) else LinkStatus.Running(datagrams)
                         parser.parseRaw(datagram.payload).forEach { raw ->
                             taken(raw, datagram.sender, link)?.let { emit(it) }
                         }
