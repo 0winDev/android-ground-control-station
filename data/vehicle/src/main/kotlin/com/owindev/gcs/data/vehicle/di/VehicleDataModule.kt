@@ -30,6 +30,7 @@ import com.owindev.gcs.core.domain.route.upload.RouteUploadRepository
 import com.owindev.gcs.core.domain.signing.KeyChangeRule
 import com.owindev.gcs.core.domain.signing.LinkSecurityRepository
 import com.owindev.gcs.core.domain.signing.LinkSecurityRule
+import com.owindev.gcs.core.domain.signing.MissionTransferRepository
 import com.owindev.gcs.core.domain.signing.SigningKeyRepository
 import com.owindev.gcs.core.domain.telemetry.GroundPositionRule
 import com.owindev.gcs.core.domain.telemetry.LandedRule
@@ -48,6 +49,7 @@ import com.owindev.gcs.data.vehicle.alert.DefaultAlertRepository
 import com.owindev.gcs.data.vehicle.command.CommandKeys
 import com.owindev.gcs.data.vehicle.command.CommandRoutes
 import com.owindev.gcs.data.vehicle.command.DefaultCommandRepository
+import com.owindev.gcs.data.vehicle.command.KeyActionAdmission
 import com.owindev.gcs.data.vehicle.command.PreflightGate
 import com.owindev.gcs.data.vehicle.command.PreflightVeto
 import com.owindev.gcs.data.vehicle.command.UploadAdmission
@@ -58,6 +60,7 @@ import com.owindev.gcs.data.vehicle.link.LinkSession
 import com.owindev.gcs.data.vehicle.message.DefaultMessageRepository
 import com.owindev.gcs.data.vehicle.message.MessageStore
 import com.owindev.gcs.data.vehicle.mission.DefaultMissionReadRepository
+import com.owindev.gcs.data.vehicle.mission.DefaultMissionTransferRepository
 import com.owindev.gcs.data.vehicle.mission.DefaultRouteUploadRepository
 import com.owindev.gcs.data.vehicle.mission.MissionReadRunner
 import com.owindev.gcs.data.vehicle.mission.MissionReads
@@ -80,6 +83,7 @@ import com.owindev.gcs.data.vehicle.signing.LinkSigning
 import com.owindev.gcs.data.vehicle.signing.SIGNING_FOLDER
 import com.owindev.gcs.data.vehicle.signing.SigningClock
 import com.owindev.gcs.data.vehicle.signing.SigningKeyFile
+import com.owindev.gcs.data.vehicle.signing.TransferGatedSigningKeyRepository
 import com.owindev.gcs.data.vehicle.state.ActiveVehicle
 import com.owindev.gcs.data.vehicle.state.DefaultVehicleRepository
 import com.owindev.gcs.data.vehicle.telemetry.DefaultTelemetryRepository
@@ -159,13 +163,21 @@ abstract class VehicleDataModule {
     internal abstract fun bindUploadAdmission(impl: DefaultCommandRepository): UploadAdmission
 
     @Binds
+    internal abstract fun bindKeyActionAdmission(impl: DefaultCommandRepository): KeyActionAdmission
+
+    @Binds
+    internal abstract fun bindMissionTransferRepository(
+        impl: DefaultMissionTransferRepository,
+    ): MissionTransferRepository
+
+    @Binds
     internal abstract fun bindMissionReadRepository(impl: DefaultMissionReadRepository): MissionReadRepository
 
     @Binds
     internal abstract fun bindMissionReads(impl: DefaultMissionReadRepository): MissionReads
 
     @Binds
-    internal abstract fun bindSigningKeyRepository(impl: DefaultSigningKeyRepository): SigningKeyRepository
+    internal abstract fun bindSigningKeyRepository(impl: TransferGatedSigningKeyRepository): SigningKeyRepository
 
     @Binds
     internal abstract fun bindLinkSecurityRepository(impl: DefaultLinkSecurityRepository): LinkSecurityRepository

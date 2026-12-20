@@ -66,6 +66,8 @@ internal fun NotSentReason.text(): Int = when (this) {
 
     NotSentReason.Busy -> R.string.mission_not_sent_busy
 
+    NotSentReason.KeyChanging -> R.string.mission_not_sent_key_changing
+
     NotSentReason.SendFailed -> R.string.mission_not_sent_send_failed
 
     NotSentReason.SigningKeyUnavailable -> R.string.mission_not_sent_signing_key

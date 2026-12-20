@@ -22,6 +22,7 @@
     <string name="signing_make_another">crear otra clave</string>
     <string name="signing_cannot_tell">No se oye ningún vehículo vivo, o uno está perdido, así que la app no puede saber si hay uno armado. Comprueba que todos los vehículos están en tierra y desarmados.</string>
     <string name="signing_refused_armed">Hay un vehículo vivo armado: desármalo antes de cambiar la clave.</string>
+    <string name="signing_refused_transfer">Se está enviando o leyendo una ruta del vehículo: espera a que termine.</string>
     <string name="signing_text_exact">Escríbelo exactamente como se ve, con guiones y mayúsculas: %1$d grupos de %2$d caracteres.</string>
     <string name="signing_text_group">Grupo %1$d de %2$d: %3$s</string>
     <string name="signing_text_once">Este texto solo se muestra ahora y no se guarda: al salir de esta pantalla, crea otra clave si no se introdujo.</string>

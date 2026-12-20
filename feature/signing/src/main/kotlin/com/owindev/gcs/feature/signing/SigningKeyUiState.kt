@@ -13,7 +13,7 @@ data class SigningKeyUiState(
     val copy: KeyCopy = KeyCopy.NONE,
 ) {
 
-    /** What drops a slide that started on it (REQ-050): the key's state, or whether a vehicle is armed. */
+    /** What drops a slide that started on it (REQ-050): the key's state, or why a change may not start. */
     val confirmKey: KeyChangeKey get() = KeyChangeKey(key, verdict)
 
     fun offers(action: KeyAction): Boolean = action.isOfferedOn(key)
@@ -41,7 +41,11 @@ enum class KeyAction(private val offeredOn: Set<SigningKeyState>) {
 
 data class KeyChangeKey(val key: SigningKeyState, val verdict: KeyChangeVerdict) {
 
-    fun allows(action: KeyAction): Boolean = action.isOfferedOn(key) && verdict != KeyChangeVerdict.VEHICLE_ARMED
+    fun allows(action: KeyAction): Boolean = action.isOfferedOn(key) && verdict !in REFUSING
+
+    private companion object {
+        val REFUSING = setOf(KeyChangeVerdict.VEHICLE_ARMED, KeyChangeVerdict.TRANSFER_RUNNING)
+    }
 }
 
 /**

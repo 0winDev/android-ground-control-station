@@ -66,6 +66,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -129,12 +130,13 @@ internal class DefaultRouteUploadRepositoryTest {
     private var answerDelay = ANSWER_DELAY
     private var answer: (MavlinkMessage) -> MavlinkMessage? = ::vehicleUploads
     private var admitted = true
+    private var refusedFor: NotSentReason = NotSentReason.Busy
     private var stranger: ReceivedMessage? = null
     private val ended = mutableListOf<Boolean>()
     private var admissions = 0
     private var stateAtRelease: UploadState? = null
     private val admission = object : UploadAdmission {
-        override fun admitsUpload(): Boolean = admitted
+        override fun refusalToUpload(): NotSentReason? = refusedFor.takeUnless { admitted }
 
         override fun admitUpload(): Any? = if (admitted) TOKEN.also { admissions++ } else null
 
@@ -151,6 +153,8 @@ internal class DefaultRouteUploadRepositoryTest {
         override fun uploadEnded() {
             readNotices += "ended"
         }
+
+        override val downloading: StateFlow<Boolean> = MutableStateFlow(false)
     }
 
     private lateinit var repository: DefaultRouteUploadRepository
@@ -753,6 +757,22 @@ internal class DefaultRouteUploadRepositoryTest {
 
             result shouldBeEqualTo UploadNotSentReason.Refused(NotSentReason.Busy)
             uploaded shouldBeEqualTo UploadResult.NotSent(UploadNotSentReason.Refused(NotSentReason.Busy))
+        }
+
+    @Tag("REQ-067")
+    @Test
+    fun `GIVEN a key action running WHEN asked for a refusal and uploading THEN the key change is the reason`() =
+        testScope.runTest {
+            admitted = false
+            refusedFor = NotSentReason.KeyChanging
+            delay(STREAM_PERIOD)
+            val uploaded = repository.upload(KEY, ROUTE)
+
+            val result = repository.refusalNow(KEY, ROUTE)
+
+            result shouldBeEqualTo UploadNotSentReason.Refused(NotSentReason.KeyChanging)
+            uploaded shouldBeEqualTo UploadResult.NotSent(UploadNotSentReason.Refused(NotSentReason.KeyChanging))
+            sent.shouldBeEmpty()
         }
 
     @Test

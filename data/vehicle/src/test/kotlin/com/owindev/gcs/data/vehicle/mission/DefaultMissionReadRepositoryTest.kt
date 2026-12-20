@@ -48,6 +48,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.amshove.kluent.shouldBeEmpty
 import org.amshove.kluent.shouldBeEqualTo
+import org.amshove.kluent.shouldBeInstanceOf
 import org.amshove.kluent.shouldNotBeEqualTo
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -442,6 +443,35 @@ internal class DefaultMissionReadRepositoryTest {
 
         result shouldBeEqualTo MissionRead.Read(KEY, MISSION, startedAt)
         sent.count { it == LIST } shouldBeEqualTo 2
+    }
+
+    @Tag("REQ-067")
+    @Test
+    fun `GIVEN an upload running WHEN it ends THEN the vehicle is asked at once, within a clear's late window`() =
+        testScope.runTest {
+            readAfter(ONE_READ)
+            repository.uploadStarted()
+            runCurrent()
+            repository.uploadEnded()
+
+            val result = readAfter(millis = 0)
+
+            result shouldBeEqualTo MissionRead.Unknown(UnknownReason.Reading)
+            sent.count { it == LIST } shouldBeEqualTo 2
+            repository.downloading.value shouldBeEqualTo true
+        }
+
+    @Tag("REQ-067")
+    @Test
+    fun `GIVEN a read asking WHEN it returns THEN it no longer downloads`() = testScope.runTest {
+        readAfter(millis = 0)
+        val asking = repository.downloading.value
+
+        val result = readAfter(ONE_READ)
+
+        asking shouldBeEqualTo true
+        result.shouldBeInstanceOf<MissionRead.Read>()
+        repository.downloading.value shouldBeEqualTo false
     }
 
     @Test

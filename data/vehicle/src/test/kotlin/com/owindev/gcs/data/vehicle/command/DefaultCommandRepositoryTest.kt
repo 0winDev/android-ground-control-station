@@ -51,6 +51,7 @@ import io.mockk.unmockkStatic
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -1573,11 +1574,11 @@ class DefaultCommandRepositoryTest {
     @Test
     fun `GIVEN a free link WHEN asked twice whether it admits an upload THEN it does, and asking takes nothing`() =
         testScope.runTest {
-            val first = repository.admitsUpload()
+            val first = repository.refusalToUpload()
 
-            val result = first to repository.admitsUpload()
+            val result = first to repository.refusalToUpload()
 
-            result shouldBeEqualTo (true to true)
+            result shouldBeEqualTo (null to null)
         }
 
     @Tag("REQ-057")
@@ -1585,12 +1586,95 @@ class DefaultCommandRepositoryTest {
     fun `GIVEN an upload running, then ended WHEN asked whether it admits another THEN only once it ended`() =
         testScope.runTest {
             val token = checkNotNull(repository.admitUpload())
-            val running = repository.admitsUpload()
+            val running = repository.refusalToUpload()
             repository.uploadEnded(token, clearUnanswered = false)
 
-            val result = running to repository.admitsUpload()
+            val result = running to repository.refusalToUpload()
 
-            result shouldBeEqualTo (false to true)
+            result shouldBeEqualTo (NotSentReason.Busy to null)
+        }
+
+    @Tag("REQ-067")
+    @Test
+    fun `GIVEN a free link WHEN a key action asks THEN it is admitted and no upload starts until it ends`() =
+        testScope.runTest {
+            val token = repository.admitKeyAction()
+
+            val result = Triple(token, repository.admitUpload(), repository.refusalToUpload())
+
+            result.first.shouldNotBeNull()
+            result.second shouldBeEqualTo null
+            result.third shouldBeEqualTo NotSentReason.KeyChanging
+        }
+
+    @Tag("REQ-067")
+    @Test
+    fun `GIVEN a key action ended WHEN an upload asks to start THEN it is admitted`() = testScope.runTest {
+        repository.keyActionEnded(checkNotNull(repository.admitKeyAction()))
+
+        val result = repository.admitUpload()
+
+        result.shouldNotBeNull()
+    }
+
+    @Tag("REQ-067")
+    @Test
+    fun `GIVEN a key action running WHEN another asks THEN it is not admitted`() = testScope.runTest {
+        repository.admitKeyAction()
+
+        val result = repository.admitKeyAction()
+
+        result shouldBeEqualTo null
+    }
+
+    @Tag("REQ-067")
+    @Test
+    fun `GIVEN an upload running WHEN a key action asks THEN it is not admitted, and the upload is running`() =
+        testScope.runTest {
+            repository.admitUpload()
+
+            val result = repository.admitKeyAction() to repository.uploading.value
+
+            result shouldBeEqualTo (null to true)
+        }
+
+    @Tag("REQ-067")
+    @Test
+    fun `GIVEN an RTL waiting for its answer WHEN a key action asks THEN it is admitted`() = testScope.runTest {
+        vehicleAnswers { null }
+        async(start = CoroutineStart.UNDISPATCHED) { repository.returnToLaunch(KEY) }
+
+        val result = repository.admitKeyAction()
+
+        result.shouldNotBeNull()
+    }
+
+    @Tag("REQ-067")
+    @Test
+    fun `GIVEN an upload whose clear had no answer WHEN a key action asks within 8 s and after THEN only after`() =
+        testScope.runTest {
+            repository.uploadEnded(checkNotNull(repository.admitUpload()), clearUnanswered = true)
+            delay(VEHICLE_RECEIVING - ONE_MILLISECOND)
+            val within = repository.admitKeyAction() to repository.uploading.value
+            delay(ONE_MILLISECOND)
+
+            val result = within to (repository.admitKeyAction() to repository.uploading.value)
+
+            result.first shouldBeEqualTo (null to true)
+            result.second.first.shouldNotBeNull()
+            result.second.second shouldBeEqualTo false
+        }
+
+    @Tag("REQ-067")
+    @Test
+    fun `GIVEN an upload ended with its clear answered WHEN a key action asks THEN it is admitted at once`() =
+        testScope.runTest {
+            repository.uploadEnded(checkNotNull(repository.admitUpload()), clearUnanswered = false)
+
+            val result = repository.admitKeyAction() to repository.uploading.value
+
+            result.first.shouldNotBeNull()
+            result.second shouldBeEqualTo false
         }
 
     private fun vehicle(mode: FlightMode, armed: Boolean) = Vehicle(
@@ -1736,6 +1820,7 @@ class DefaultCommandRepositoryTest {
         const val PAST_ARM_LATE_WINDOW = 10_500L
         const val LONG_AFTER = 20_000L
         val ONE_MILLISECOND = 1.milliseconds
+        val VEHICLE_RECEIVING = 8.seconds
         const val HEARTBEAT_DELAY = 1_000L
         const val TELEMETRY_PERIOD = 100L
         const val GUIDED_CONFIRM_TIMEOUT = 2_500L

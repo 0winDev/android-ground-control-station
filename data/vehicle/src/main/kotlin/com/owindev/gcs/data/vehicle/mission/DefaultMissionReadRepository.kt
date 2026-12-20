@@ -63,8 +63,9 @@ internal class DefaultMissionReadRepository @Inject constructor(
     /** Guarded by [lock]. */
     private var uploading = false
 
-    /** A download has started asking and not returned; guarded by [lock]. */
-    private var downloading = false
+    /** Moved under [lock]. */
+    private val mutableDownloading = MutableStateFlow(false)
+    override val downloading: StateFlow<Boolean> = mutableDownloading.asStateFlow()
 
     /** When the last read request left; guarded by [lock]. */
     private var lastRequestAt: ComparableTimeMark? = null
@@ -91,7 +92,7 @@ internal class DefaultMissionReadRepository @Inject constructor(
         mutableRead.value = MissionRead.Unknown(UnknownReason.Uploading)
         val sinceLast = lastRequestAt?.elapsedNow()
         when {
-            downloading -> MissionReadMachine.ANSWER_TIMEOUT
+            mutableDownloading.value -> MissionReadMachine.ANSWER_TIMEOUT
             sinceLast == null -> Duration.ZERO
             else -> (MissionReadMachine.ANSWER_TIMEOUT - sinceLast).coerceAtLeast(Duration.ZERO)
         }
@@ -145,7 +146,7 @@ internal class DefaultMissionReadRepository @Inject constructor(
             is CommandRoute.Open -> route.address
         }
         val current = session.session.value
-        synchronized(lock) { downloading = true }
+        synchronized(lock) { mutableDownloading.value = true }
         try {
             return coroutineScope {
                 val messages = Channel<MavlinkMessage>(Channel.UNLIMITED)
@@ -161,7 +162,7 @@ internal class DefaultMissionReadRepository @Inject constructor(
                 result
             }
         } finally {
-            synchronized(lock) { downloading = false }
+            synchronized(lock) { mutableDownloading.value = false }
         }
     }
 
