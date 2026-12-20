@@ -16,6 +16,7 @@ import com.owindev.gcs.data.vehicle.link.GcsHeartbeatSender
 import com.owindev.gcs.data.vehicle.link.GcsMessageSender
 import com.owindev.gcs.data.vehicle.link.LinkSession
 import com.owindev.gcs.data.vehicle.link.VehicleTarget
+import com.owindev.gcs.data.vehicle.link.localNetworkAccess
 import com.owindev.gcs.data.vehicle.link.uplinkOnTestClock
 import com.owindev.gcs.data.vehicle.message.MessageStore
 import com.owindev.gcs.data.vehicle.parameter.ParameterStore
@@ -69,6 +70,7 @@ class SessionChangeTest {
         recorder = ignoringRecorder(),
         activeVehicle = activeVehicle,
         gate = linkGate(),
+        localNetwork = localNetworkAccess(),
     )
 
     private lateinit var repository: DefaultVehicleRepository

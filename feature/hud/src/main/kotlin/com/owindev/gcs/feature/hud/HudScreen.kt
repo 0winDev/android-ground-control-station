@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,8 +62,13 @@ fun HudScreen(
     flightRouteViewModel: HudFlightRouteViewModel = hiltViewModel(),
     uploadViewModel: HudUploadViewModel = hiltViewModel(),
     securityViewModel: LinkSecurityViewModel = hiltViewModel(),
+    localNetworkViewModel: LocalNetworkViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val onAllowLocalNetwork = rememberLocalNetworkRequest(
+        denied = state is HudUiState.LocalNetworkDenied,
+        viewModel = localNetworkViewModel,
+    )
     val commands by commandsViewModel.state.collectAsStateWithLifecycle()
     val route by routeViewModel.state.collectAsStateWithLifecycle()
     val flightRoute by flightRouteViewModel.state.collectAsStateWithLifecycle()
@@ -75,6 +82,7 @@ fun HudScreen(
         onAcknowledgeAlert = viewModel::onAlertAcknowledged,
         modifier = modifier,
         onToggleTheme = onToggleTheme,
+        onAllowLocalNetwork = onAllowLocalNetwork,
         replay = replay,
         replayControls = ReplayControls(
             onPause = replayViewModel::onPause,
@@ -128,6 +136,7 @@ internal fun HudContent(
     onAcknowledgeAlert: (occurrence: Long) -> Unit,
     modifier: Modifier = Modifier,
     onToggleTheme: () -> Unit = {},
+    onAllowLocalNetwork: () -> Unit = {},
     replay: ReplayBanner? = null,
     replayControls: ReplayControls = ReplayControls(onPause = {}, onResume = {}, onStop = {}),
     onOpenRecordings: (() -> Unit)? = null,
@@ -208,6 +217,7 @@ internal fun HudContent(
                             security = securityLines,
                             replaying = replay != null,
                             messages = sideMessages,
+                            onAllowLocalNetwork = onAllowLocalNetwork,
                         )
                     },
                 )
@@ -277,6 +287,7 @@ private fun SideColumn(
     security: List<SecurityLine>,
     replaying: Boolean,
     messages: SideMessages,
+    onAllowLocalNetwork: () -> Unit,
 ) {
     // In every state, with no vehicle heard as well: the mission one was left with does not go away (REQ-057).
     val uploadLines = @Composable {
@@ -302,7 +313,7 @@ private fun SideColumn(
 
         is HudUiState.WaitingForVehicle -> {
             UnstableLinkBanner(linkUnstable = state.linkUnstable)
-            MessageCard(state = state)
+            MessageCard(state = state, onAllowLocalNetwork = onAllowLocalNetwork)
             uploadLines()
             SecurityLines(lines = security)
         }
@@ -321,7 +332,7 @@ private fun SideColumn(
 
         // Above the map with the banners, never in its middle, where a vehicle still heard is drawn.
         else -> {
-            MessageCard(state = state)
+            MessageCard(state = state, onAllowLocalNetwork = onAllowLocalNetwork)
             uploadLines()
             SecurityLines(lines = security)
         }
@@ -347,9 +358,13 @@ private fun HudUiState.messages(): VehicleMessages = when (this) {
 }
 
 @Composable
-private fun MessageCard(state: HudUiState) {
+private fun MessageCard(state: HudUiState, onAllowLocalNetwork: () -> Unit) {
     Surface(shape = ChipShape, color = MaterialTheme.colorScheme.surfaceContainer) {
-        MainContent(state = state, modifier = Modifier.padding(all = GcsTheme.spacing.screen))
+        MainContent(
+            state = state,
+            onAllowLocalNetwork = onAllowLocalNetwork,
+            modifier = Modifier.padding(all = GcsTheme.spacing.screen),
+        )
     }
 }
 
@@ -370,7 +385,7 @@ private fun DatagramLine(port: Int?, datagramCount: Long) {
 }
 
 @Composable
-private fun MainContent(state: HudUiState, modifier: Modifier = Modifier) {
+private fun MainContent(state: HudUiState, onAllowLocalNetwork: () -> Unit, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(
@@ -402,6 +417,21 @@ private fun MainContent(state: HudUiState, modifier: Modifier = Modifier) {
                 color = GcsTheme.colors.caution,
                 textAlign = TextAlign.Center,
             )
+
+            is HudUiState.LocalNetworkDenied -> {
+                Text(
+                    text = stringResource(id = R.string.hud_local_network_denied, state.port),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = GcsTheme.colors.caution,
+                    textAlign = TextAlign.Center,
+                )
+                OutlinedButton(
+                    onClick = onAllowLocalNetwork,
+                    modifier = Modifier.heightIn(min = GcsTheme.sizes.button),
+                ) {
+                    Text(text = stringResource(id = R.string.hud_local_network_allow).uppercase())
+                }
+            }
 
             HudUiState.LinkError -> Text(
                 text = stringResource(id = R.string.hud_link_error),

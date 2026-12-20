@@ -52,6 +52,8 @@ internal class DefaultLinkRepository @Inject constructor(
 
         LinkStatus.UnavailableRetrying -> LinkTraffic.UnavailableRetrying(port = transport.port)
 
+        LinkStatus.LocalNetworkDenied -> LinkTraffic.LocalNetworkDenied(port = transport.port)
+
         is LinkStatus.Failed -> LinkTraffic.Failed
 
         is LinkStatus.Replaying -> LinkTraffic.Replaying(datagrams = datagrams)

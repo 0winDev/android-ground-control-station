@@ -5,6 +5,12 @@
     <string name="hud_listening_on_port">Escuchando en el puerto UDP %1$d</string>
     <string name="hud_port_unavailable">No se puede escuchar en el puerto UDP %1$d: otra app lo está usando.</string>
     <string name="hud_port_unavailable_retrying">El puerto UDP %1$d se ocupó al reconectar. Reintentando hasta que quede libre.</string>
+    <string name="hud_local_network_denied">Android no deja a esta app acceder a tu red local, así que no puede oír al vehículo en el puerto UDP %1$d. Permite el acceso a dispositivos de la red local para iniciar el enlace.</string>
+    <string name="hud_local_network_allow">Permitir acceso a la red local</string>
+    <string name="hud_local_network_explain_title">Acceso a la red local</string>
+    <string name="hud_local_network_explain">El vehículo se comunica con esta app por UDP en tu red local. Android te pide que lo permitas; sin ello el enlace no puede iniciarse.</string>
+    <string name="hud_local_network_continue">Continuar</string>
+    <string name="hud_local_network_not_now">Ahora no</string>
     <string name="hud_link_error">Error de enlace en este dispositivo. Reabriendo el enlace y esperando al vehículo.</string>
     <string name="hud_disclaimer">Proyecto educativo. No apto para operaciones reales.</string>
     <string name="hud_waiting_for_vehicle">Esperando el HEARTBEAT de un vehículo</string>
@@ -25,6 +31,7 @@
     <string name="hud_link_failed">Error</string>
     <string name="hud_local_fault_port">Este dispositivo no puede escuchar en el puerto UDP %1$d.</string>
     <string name="hud_local_fault_port_retrying">El puerto UDP %1$d se ocupó en este dispositivo al reconectar. Reintentando.</string>
+    <string name="hud_local_fault_local_network">Android bloquea el acceso de este dispositivo a la red local.</string>
     <string name="hud_local_fault_failed">El enlace ha fallado en este dispositivo. Reabriéndolo y esperando al vehículo.</string>
     <string name="hud_link_unstable">Enlace inestable en este dispositivo: vuelve a recibir, pero puede fallar de nuevo.</string>
     <string name="hud_uplink_sends_failing">Puede que el vehículo no esté oyendo esta GCS: este dispositivo no logra enviarle nada.</string>

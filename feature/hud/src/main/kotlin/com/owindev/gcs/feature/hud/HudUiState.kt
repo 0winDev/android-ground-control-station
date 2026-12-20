@@ -63,6 +63,9 @@ sealed interface HudUiState {
 
     data object LinkError : HudUiState
 
+    /** Android does not let the app reach the local network (#232): [port] hears nothing until it is allowed. */
+    data class LocalNetworkDenied(val port: Int) : HudUiState
+
     /** The recording being replayed could not be read any further (REQ-037): no live link is open meanwhile. */
     data object ReplayUnreadable : HudUiState
 }
@@ -88,6 +91,8 @@ sealed interface LocalLinkFault {
     data class PortUnavailableRetrying(val port: Int) : LocalLinkFault
 
     data object Failed : LocalLinkFault
+
+    data object LocalNetworkDenied : LocalLinkFault
 
     /** The link failed and is receiving again, but has not stayed up long enough to call it recovered. */
     data object Unstable : LocalLinkFault

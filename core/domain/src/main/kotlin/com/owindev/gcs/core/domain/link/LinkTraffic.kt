@@ -21,6 +21,9 @@ sealed interface LinkTraffic {
     /** [port] was taken while the link was being reopened after a failure; the link keeps retrying. */
     data class UnavailableRetrying(val port: Int) : LinkTraffic
 
+    /** Android does not let the app reach the local network ([LocalNetworkAccess]): no socket listens on [port]. */
+    data class LocalNetworkDenied(val port: Int) : LinkTraffic
+
     /** A recording is being played back instead of the live link (REQ-037); [datagrams] have been played so far. */
     data class Replaying(val datagrams: Long) : LinkTraffic
 

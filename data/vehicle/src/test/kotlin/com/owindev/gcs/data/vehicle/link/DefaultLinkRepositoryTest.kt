@@ -42,6 +42,8 @@ class DefaultLinkRepositoryTest {
 
     private val testScope = TestScope()
     private val transport: UdpTransport = mockk()
+    private var localNetworkAllowed = true
+    private val localNetwork = localNetworkAccess(permitted = { localNetworkAllowed })
     private val session = LinkSession(
         live = transport,
         scope = testScope.backgroundScope,
@@ -50,6 +52,7 @@ class DefaultLinkRepositoryTest {
         recorder = ignoringRecorder(),
         activeVehicle = ActiveVehicle(),
         gate = linkGate(),
+        localNetwork = localNetwork,
     )
 
     private lateinit var repository: DefaultLinkRepository
@@ -104,6 +107,18 @@ class DefaultLinkRepositoryTest {
 
         result shouldBeEqualTo listOf(receiving(0), LinkTraffic.Unavailable(port = PORT))
     }
+
+    @Test
+    fun `GIVEN the local network not allowed WHEN observing the traffic THEN says it is denied on the port`() =
+        testScope.runTest {
+            every { transport.port } returns PORT
+            localNetworkAllowed = false
+            localNetwork.refresh()
+
+            val result = repository.traffic.take(2).toList()
+
+            result shouldBeEqualTo listOf(receiving(0), LinkTraffic.LocalNetworkDenied(port = PORT))
+        }
 
     @Tag("REQ-019")
     @Test

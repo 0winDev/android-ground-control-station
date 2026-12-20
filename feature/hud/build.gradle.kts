@@ -6,6 +6,10 @@ android {
     namespace = "com.owindev.gcs.feature.hud"
 }
 
+dependencies {
+    implementation(libs.androidx.activity.compose)
+}
+
 // SpanishLevelWordsTest and SigningWordsTest read these files directly: without them as inputs, a cached result hides a
 // changed word.
 tasks.withType<Test>().configureEach {

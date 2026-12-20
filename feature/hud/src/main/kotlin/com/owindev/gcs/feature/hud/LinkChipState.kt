@@ -16,6 +16,7 @@ internal fun linkChipStateOf(state: HudUiState): LinkChipState = when (state) {
     is HudUiState.PortUnavailable,
     is HudUiState.PortUnavailableRetrying,
     HudUiState.LinkError,
+    is HudUiState.LocalNetworkDenied,
     HudUiState.ReplayUnreadable,
     -> LinkChipState.FAILED
 

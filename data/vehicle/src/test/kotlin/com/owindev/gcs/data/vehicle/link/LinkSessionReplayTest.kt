@@ -73,6 +73,7 @@ class LinkSessionReplayTest {
             recorder = recorder,
             activeVehicle = activeVehicle,
             gate = gate,
+            localNetwork = localNetworkAccess(),
         )
     }
 

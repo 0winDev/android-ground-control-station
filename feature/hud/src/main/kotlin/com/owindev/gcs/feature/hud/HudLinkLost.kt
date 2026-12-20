@@ -142,6 +142,8 @@ private fun LocalFaultText(fault: LocalLinkFault, style: TextStyle) {
 
             LocalLinkFault.Failed -> stringResource(id = R.string.hud_local_fault_failed)
 
+            LocalLinkFault.LocalNetworkDenied -> stringResource(id = R.string.hud_local_fault_local_network)
+
             LocalLinkFault.Unstable -> stringResource(id = R.string.hud_local_fault_unstable)
         },
         style = style,
