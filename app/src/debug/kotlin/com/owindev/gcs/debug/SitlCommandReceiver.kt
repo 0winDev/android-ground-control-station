@@ -17,6 +17,7 @@ import com.owindev.gcs.core.domain.route.readback.UnknownReason
 import com.owindev.gcs.core.domain.route.saved.RouteName
 import com.owindev.gcs.core.domain.route.saved.SavedRouteRepository
 import com.owindev.gcs.core.domain.route.upload.RouteUploadRepository
+import com.owindev.gcs.core.domain.signing.SigningKeyRepository
 import com.owindev.gcs.core.domain.telemetry.Home
 import com.owindev.gcs.core.domain.telemetry.TelemetryRepository
 import com.owindev.gcs.core.domain.vehicle.SystemId
@@ -35,6 +36,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -67,6 +69,10 @@ import kotlinx.coroutines.withTimeoutOrNull
  * `--es command save-route --es name <name> --ef latitude <deg> --ef longitude <deg>` keeps the same route around that
  * point in the [SavedRouteRepository] (#154), with no vehicle needed; `--es command list-routes` logs each kept route's
  * id, item count and geofence radius, never its name or a position.
+ *
+ * `--es command remove-key-then-arm` starts removing the link's key through the [SigningKeyRepository] and asks for an
+ * arm right behind it (#242), an order no hand can time: the removal holds the key action from its first line, so the
+ * arm is logged as refused, and the removal's result is logged too.
  */
 @AndroidEntryPoint
 class SitlCommandReceiver : BroadcastReceiver() {
@@ -99,6 +105,9 @@ class SitlCommandReceiver : BroadcastReceiver() {
     lateinit var savedRoutes: SavedRouteRepository
 
     @Inject
+    lateinit var signingKeys: SigningKeyRepository
+
+    @Inject
     @ApplicationScope
     lateinit var scope: CoroutineScope
 
@@ -127,6 +136,14 @@ class SitlCommandReceiver : BroadcastReceiver() {
         val systemId = intent.getIntExtra(EXTRA_SYSTEM_ID, NO_SYSTEM_ID)
         val send: (suspend (CommandKey) -> CommandResult?)? = when (command) {
             "arm" -> { key ->
+                commands.arm(key, acknowledgementsFor(key.systemId, intent.getBooleanExtra(EXTRA_ACKNOWLEDGE, false)))
+            }
+
+            "remove-key-then-arm" -> { key ->
+                // Undispatched: the removal is admitted before the arm is asked for.
+                scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    Log.i(TAG, "Key removal: ${signingKeys.remove()}")
+                }
                 commands.arm(key, acknowledgementsFor(key.systemId, intent.getBooleanExtra(EXTRA_ACKNOWLEDGE, false)))
             }
 
@@ -178,7 +195,8 @@ class SitlCommandReceiver : BroadcastReceiver() {
         if (send == null || systemId !in SYSTEM_IDS) {
             Log.w(
                 TAG,
-                "Expected --es $EXTRA_COMMAND arm|rtl|land|takeoff|upload|stop-upload|read-mission|start-route " +
+                "Expected --es $EXTRA_COMMAND arm|remove-key-then-arm|rtl|land|takeoff|upload|stop-upload|" +
+                    "read-mission|start-route " +
                     "(or save-route|list-routes, with no system id) " +
                     "--ei $EXTRA_SYSTEM_ID 1..255",
             )
