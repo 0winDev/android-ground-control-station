@@ -44,7 +44,11 @@ data class KeyChangeKey(val key: SigningKeyState, val verdict: KeyChangeVerdict)
     fun allows(action: KeyAction): Boolean = action.isOfferedOn(key) && verdict !in REFUSING
 
     private companion object {
-        val REFUSING = setOf(KeyChangeVerdict.VEHICLE_ARMED, KeyChangeVerdict.TRANSFER_RUNNING)
+        val REFUSING = setOf(
+            KeyChangeVerdict.VEHICLE_ARMED,
+            KeyChangeVerdict.TRANSFER_RUNNING,
+            KeyChangeVerdict.COMMAND_RUNNING,
+        )
     }
 }
 

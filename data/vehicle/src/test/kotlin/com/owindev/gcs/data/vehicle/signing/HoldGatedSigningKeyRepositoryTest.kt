@@ -28,21 +28,21 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 
 @Tag("REQ-067")
-internal class TransferGatedSigningKeyRepositoryTest {
+internal class HoldGatedSigningKeyRepositoryTest {
 
     private val keys: DefaultSigningKeyRepository = mockk()
     private val admission: KeyActionAdmission = mockk()
     private val reads: MissionReads = mockk()
     private val downloading = MutableStateFlow(false)
 
-    private lateinit var repository: TransferGatedSigningKeyRepository
+    private lateinit var repository: HoldGatedSigningKeyRepository
 
     @BeforeEach
     fun setUp() {
         every { keys.state } returns MutableStateFlow(SigningKeyState.ACTIVE)
         every { reads.downloading } returns downloading
         every { admission.keyActionEnded(TOKEN) } just runs
-        repository = TransferGatedSigningKeyRepository(keys, admission, reads)
+        repository = HoldGatedSigningKeyRepository(keys, admission, reads)
     }
 
     @ParameterizedTest
@@ -123,12 +123,12 @@ internal class TransferGatedSigningKeyRepositoryTest {
     }
 
     enum class Action(val done: Any, val refused: Any) {
-        MAKE(MADE, MakeKeyResult.TransferRunning),
-        CANCEL_NEW(KeyChangeResult.DONE, KeyChangeResult.TRANSFER_RUNNING),
-        REMOVE(KeyChangeResult.DONE, KeyChangeResult.TRANSFER_RUNNING),
+        MAKE(MADE, MakeKeyResult.Held),
+        CANCEL_NEW(KeyChangeResult.DONE, KeyChangeResult.HELD),
+        REMOVE(KeyChangeResult.DONE, KeyChangeResult.HELD),
         ;
 
-        suspend fun run(repository: TransferGatedSigningKeyRepository): Any = when (this) {
+        suspend fun run(repository: HoldGatedSigningKeyRepository): Any = when (this) {
             MAKE -> repository.make()
             CANCEL_NEW -> repository.cancelNew()
             REMOVE -> repository.remove()

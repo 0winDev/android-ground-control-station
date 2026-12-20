@@ -23,6 +23,7 @@
     <string name="signing_cannot_tell">No live vehicle is heard, or one is lost, so the app cannot tell whether one is armed. Check that every vehicle is on the ground and disarmed.</string>
     <string name="signing_refused_armed">A live vehicle is armed: disarm it before changing the key.</string>
     <string name="signing_refused_transfer">A route is being sent to or read from the vehicle: wait until it ends.</string>
+    <string name="signing_refused_command">An arm, take off or route start is waiting for the vehicle\'s answer: wait until it ends.</string>
     <string name="signing_text_exact">Type it exactly as shown, hyphens and capitals included: %1$d groups of %2$d characters.</string>
     <string name="signing_text_group">Group %1$d of %2$d: %3$s</string>
     <string name="signing_text_once">This text is shown only now and is not kept: once you leave this screen, make another key if it was not entered.</string>

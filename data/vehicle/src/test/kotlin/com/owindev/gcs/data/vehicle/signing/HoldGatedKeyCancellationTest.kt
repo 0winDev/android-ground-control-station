@@ -24,7 +24,7 @@ import org.junit.jupiter.api.io.TempDir
 /** Over the real key store: what keeps uploads held off is that a key action, once started, is never cut short. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @Tag("REQ-067")
-internal class TransferGatedKeyCancellationTest {
+internal class HoldGatedKeyCancellationTest {
 
     @TempDir
     lateinit var temp: File
@@ -35,7 +35,7 @@ internal class TransferGatedKeyCancellationTest {
     private val keyWhenReleased = mutableListOf<SigningKeyState>()
     private lateinit var keys: DefaultSigningKeyRepository
 
-    private lateinit var repository: TransferGatedSigningKeyRepository
+    private lateinit var repository: HoldGatedSigningKeyRepository
 
     @BeforeEach
     fun setUp() {
@@ -48,7 +48,7 @@ internal class TransferGatedKeyCancellationTest {
         every { admission.admitKeyAction() } returns TOKEN
         every { admission.keyActionEnded(TOKEN) } answers { keyWhenReleased += keys.state.value }
         every { reads.downloading } returns MutableStateFlow(false)
-        repository = TransferGatedSigningKeyRepository(keys, admission, reads)
+        repository = HoldGatedSigningKeyRepository(keys, admission, reads)
     }
 
     @Test
