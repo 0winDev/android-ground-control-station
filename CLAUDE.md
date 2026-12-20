@@ -319,6 +319,7 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - A request kept after its sheet hid comes back when its command does: drop it the first time it cannot show (#104).
 - NaN fails every comparison: write a limit as what is allowed (`in`, `<=`), so NaN and ±∞ fall outside (#150).
 - A read-back asks the moment an upload ends: a window after an upload is never free of mission traffic (#228).
+- A late window lasts while its exchange listens, and a new session stops it: a hold that must outlast it runs on its own timer (#242).
 - A clear of `mission_type` 255 also removes the fence and rally points: name the mission, 0, and test that it does (#165).
 - A stop during a transfer comes before its clear, 9 s later: a clear's own gate checks the key too (#152).
 - `KeyStore.containsAlias` says false when Keystore fails: ask with `getKey`, which throws from API 31 (#209).
@@ -356,6 +357,7 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - QGroundControl 5.0.8's "Signing: On/Off" tells of its own signing, not the vehicle's: judge the vehicle's frames with pymavlink (#212).
 - pymavlink packs MAVLink 1 unless `MAVLINK20=1` is set before its import: a forged flood must be MAVLink 2 to be judged at all (#212).
 - To time a failsafe against what the app sends, let another signed 255 station hold it off until a known second (#211).
+- Dropped commands turn the uplink red, and the pre-flight then vetoes an arm: start dropping just before the arm (#242).
 
 **Emulator, Windows and tooling**
 - `adb emu redir` rules die with the emulator and stale ones keep feeding it: run `adb emu redir list` first (#13, #14).
