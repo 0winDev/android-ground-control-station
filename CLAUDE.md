@@ -318,6 +318,7 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - A field added to a type reaches every log that prints the type whole: search its `toString` users first (#158).
 - A request kept after its sheet hid comes back when its command does: drop it the first time it cannot show (#104).
 - NaN fails every comparison: write a limit as what is allowed (`in`, `<=`), so NaN and ±∞ fall outside (#150).
+- A read-back asks the moment an upload ends: a window after an upload is never free of mission traffic (#228).
 - A clear of `mission_type` 255 also removes the fence and rally points: name the mission, 0, and test that it does (#165).
 - A stop during a transfer comes before its clear, 9 s later: a clear's own gate checks the key too (#152).
 - `KeyStore.containsAlias` says false when Keystore fails: ask with `getKey`, which throws from API 31 (#209).
