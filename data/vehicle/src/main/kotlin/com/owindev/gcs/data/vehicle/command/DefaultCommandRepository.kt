@@ -69,12 +69,22 @@ internal class DefaultCommandRepository @Inject constructor(
     /** The key action running; guarded by [lock]. */
     private var keyAction: Any? = null
 
+    /**
+     * One token per arm, take off or start that ended after an attempt left, or per late answer to an arm, each held
+     * for [KEY_HOLD] whatever the exchange still listens to; guarded by [lock].
+     */
+    private val keyHolds = mutableSetOf<Any>()
+
     /** The upload whose clear left without answer, while the vehicle may still be receiving; guarded by [lock]. */
     private var receivingWindow: Any? = null
 
     /** Moved under [lock] with [upload] and [receivingWindow]. */
     private val mutableUploading = MutableStateFlow(false)
     override val uploading: StateFlow<Boolean> = mutableUploading.asStateFlow()
+
+    /** Moved under [lock] with [active], [lateWindows] and [keyHolds]. */
+    private val mutableCommanding = MutableStateFlow(false)
+    override val commanding: StateFlow<Boolean> = mutableCommanding.asStateFlow()
 
     override val commandKey: StateFlow<CommandKey?> = routes.commandKey
 
@@ -84,7 +94,14 @@ internal class DefaultCommandRepository @Inject constructor(
     override suspend fun arm(key: CommandKey, acknowledged: PreflightAcknowledgements): CommandResult = submit(
         Request(key.systemId, VehicleCommand.ARM) { onState, onResult ->
             val vetoed = routes.keyedBy(key).vetoedBy { preflight.refusalToArm(it, acknowledged) }
-            exchange.run(key.systemId, VehicleCommand.ARM.name, ARM_COMMAND, onState, vetoed) { result ->
+            exchange.run(
+                key.systemId,
+                VehicleCommand.ARM.name,
+                ARM_COMMAND,
+                onState,
+                vetoed,
+                onLate = { holdKeyActions() },
+            ) { result ->
                 // ArduCopter disarms about 10 s after arming on the ground, and a long mission takes half of that.
                 if (result == CommandResult.Accepted) routeStart.readMission()
                 onResult(result)
@@ -153,7 +170,10 @@ internal class DefaultCommandRepository @Inject constructor(
                 admission.heldWindow?.let { token ->
                     scope.launch {
                         delay(CommandExchange.DANGEROUS_LATE_WINDOW)
-                        synchronized(lock) { lateWindows.remove(superseded.command, token) }
+                        synchronized(lock) {
+                            lateWindows.remove(superseded.command, token)
+                            publishHolds()
+                        }
                     }
                 }
             }
@@ -167,6 +187,7 @@ internal class DefaultCommandRepository @Inject constructor(
         val current = active
         val supersedes = current == null || (command in INTERRUPTERS && current.command in INTERRUPTIBLE)
         return when {
+            keyAction != null && command in KEY_HOLDING -> NotSentReason.KeyChanging
             upload != null && command !in INTERRUPTERS -> NotSentReason.UploadRunning
             command in lateWindows || !supersedes -> NotSentReason.Busy
             else -> null
@@ -182,6 +203,7 @@ internal class DefaultCommandRepository @Inject constructor(
         // A take off's or a start's late answer could otherwise answer the next one in flight: its window outlives it.
         val held = current?.takeIf { it.command in HELD_WINDOWS && it.attempted }
         val heldWindow = held?.let { superseded -> Any().also { token -> lateWindows[superseded.command] = token } }
+        publishHolds()
         return Admission.Admitted(superseded = current, heldWindow = heldWindow)
     }
 
@@ -206,6 +228,7 @@ internal class DefaultCommandRepository @Inject constructor(
                     active = null
                     mutablePending.value = null
                 }
+                publishHolds()
             }
         }
     }
@@ -219,7 +242,7 @@ internal class DefaultCommandRepository @Inject constructor(
     }
 
     override fun admitUpload(): Any? = synchronized(lock) {
-        if (refusalToUpload() == null) Any().also { upload = it }.also { publishUploading() } else null
+        if (refusalToUpload() == null) Any().also { upload = it }.also { publishHolds() } else null
     }
 
     override fun uploadEnded(token: Any, clearUnanswered: Boolean) {
@@ -229,7 +252,7 @@ internal class DefaultCommandRepository @Inject constructor(
                 clearWindow = token
                 receivingWindow = token
             }
-            publishUploading()
+            publishHolds()
         }
         if (clearUnanswered) {
             scope.launch {
@@ -238,23 +261,48 @@ internal class DefaultCommandRepository @Inject constructor(
                 delay(VEHICLE_RECEIVING - CommandExchange.LATE_WINDOW)
                 synchronized(lock) {
                     if (receivingWindow === token) receivingWindow = null
-                    publishUploading()
+                    publishHolds()
                 }
             }
         }
     }
 
     override fun admitKeyAction(): Any? = synchronized(lock) {
-        if (upload == null && receivingWindow == null && keyAction == null) Any().also { keyAction = it } else null
+        val held = upload != null || receivingWindow != null || commandHolds() || keyAction != null
+        if (held) null else Any().also { keyAction = it }
     }
 
     override fun keyActionEnded(token: Any) {
         synchronized(lock) { if (keyAction === token) keyAction = null }
     }
 
+    /** Called holding [lock]: an arm, take off or start waiting for its answer or within its late window. */
+    private fun commandHolds(): Boolean =
+        active?.command in KEY_HOLDING || lateWindows.keys.any { it in KEY_HOLDING } || keyHolds.isNotEmpty()
+
+    /**
+     * An accepted arm shows armed only on a later HEARTBEAT, and one without answer may still arm the vehicle: no key
+     * action until [KEY_HOLD] has passed, even if a new session stopped listening for its answer.
+     */
+    private fun holdKeyActions() {
+        val token = Any()
+        synchronized(lock) {
+            keyHolds += token
+            publishHolds()
+        }
+        scope.launch {
+            delay(KEY_HOLD)
+            synchronized(lock) {
+                keyHolds -= token
+                publishHolds()
+            }
+        }
+    }
+
     /** Called holding [lock]. */
-    private fun publishUploading() {
+    private fun publishHolds() {
         mutableUploading.value = upload != null || receivingWindow != null
+        mutableCommanding.value = commandHolds()
     }
 
     private fun finish(request: Request, result: CommandResult) {
@@ -263,7 +311,9 @@ internal class DefaultCommandRepository @Inject constructor(
             active = null
             mutablePending.value = null
             if (result.leftWithoutAnswer) lateWindows[request.command] = request
+            publishHolds()
         }
+        if (request.command in KEY_HOLDING && request.attempted) holdKeyActions()
         request.result.complete(result)
         report(request.systemId, request.command, result)
     }
@@ -300,6 +350,12 @@ internal class DefaultCommandRepository @Inject constructor(
          * `MissionItemProtocol.h`), and the read-back asks at once: no key action until then (#228).
          */
         val VEHICLE_RECEIVING: Duration = 8.seconds
+
+        /** What may arm the vehicle, which would then ignore a key removed meanwhile (#242); RTL and land never wait. */
+        val KEY_HOLDING = setOf(VehicleCommand.ARM, VehicleCommand.TAKE_OFF, VehicleCommand.START_ROUTE)
+
+        /** As long as an answer may still come (ADR 0008), and longer than a HEARTBEAT showing it armed takes. */
+        val KEY_HOLD: Duration = CommandExchange.DANGEROUS_LATE_WINDOW
 
         /** Superseded once an attempt left, they keep their 10 s late window (ADR 0008). */
         val HELD_WINDOWS = setOf(VehicleCommand.TAKE_OFF, VehicleCommand.START_ROUTE)

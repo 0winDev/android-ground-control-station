@@ -4,11 +4,12 @@ import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.testIn
 import app.cash.turbine.turbineScope
 import com.owindev.gcs.core.domain.link.DataOrigin
+import com.owindev.gcs.core.domain.signing.KeyChangeHold
+import com.owindev.gcs.core.domain.signing.KeyChangeHoldRepository
 import com.owindev.gcs.core.domain.signing.KeyChangeResult
 import com.owindev.gcs.core.domain.signing.KeyChangeRule
 import com.owindev.gcs.core.domain.signing.KeyChangeVerdict
 import com.owindev.gcs.core.domain.signing.MakeKeyResult
-import com.owindev.gcs.core.domain.signing.MissionTransferRepository
 import com.owindev.gcs.core.domain.signing.SigningKeyRepository
 import com.owindev.gcs.core.domain.signing.SigningKeyState
 import com.owindev.gcs.core.domain.vehicle.FlightMode
@@ -47,6 +48,7 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.EnumSource
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -62,8 +64,8 @@ class SigningKeyViewModelTest {
     private val vehicles = MutableStateFlow(mapOf(SYSTEM_1 to vehicle(armed = false)))
     private val repository: SigningKeyRepository = mockk()
     private val vehicleRepository: VehicleRepository = mockk()
-    private val transferRunning = MutableStateFlow(false)
-    private val transfers: MissionTransferRepository = mockk()
+    private val hold = MutableStateFlow<KeyChangeHold?>(null)
+    private val holds: KeyChangeHoldRepository = mockk()
     private val clipboard: KeyClipboard = mockk()
     private val allowedOnNoKey = KeyChangeKey(SigningKeyState.NONE, KeyChangeVerdict.ALLOWED)
 
@@ -73,11 +75,11 @@ class SigningKeyViewModelTest {
     fun setUp() {
         every { repository.state } returns keyState
         every { vehicleRepository.vehicles } returns vehicles
-        every { transfers.running } returns transferRunning
+        every { holds.hold } returns hold
         viewModel = SigningKeyViewModel(
             repository,
             vehicleRepository,
-            transfers,
+            holds,
             KeyChangeRule(LinkLossRule()),
             clipboard,
         )
@@ -243,17 +245,20 @@ class SigningKeyViewModelTest {
         }
     }
 
-    @Test
-    fun `GIVEN a mission transfer running WHEN observing THEN no key change is allowed, and the transfer is why`() =
-        runTest {
-            turbineScope {
-                transferRunning.value = true
+    @ParameterizedTest
+    @CsvSource("TRANSFER, TRANSFER_RUNNING", "COMMAND, COMMAND_RUNNING")
+    fun `GIVEN a hold WHEN observing THEN no key change is allowed, and the hold is why`(
+        held: KeyChangeHold,
+        expected: KeyChangeVerdict,
+    ) = runTest {
+        turbineScope {
+            hold.value = held
 
-                val result = viewModel.state.testIn(backgroundScope)
+            val result = viewModel.state.testIn(backgroundScope)
 
-                result.expectMostRecentItem().verdict shouldBeEqualTo KeyChangeVerdict.TRANSFER_RUNNING
-            }
+            result.expectMostRecentItem().verdict shouldBeEqualTo expected
         }
+    }
 
     @Tag("REQ-050")
     @ParameterizedTest
@@ -262,7 +267,25 @@ class SigningKeyViewModelTest {
         action: KeyAction,
     ) = runTest {
         keyState.value = SigningKeyState.ACTIVE_NEW_WAITING
-        transferRunning.value = true
+        hold.value = KeyChangeHold.TRANSFER
+
+        viewModel.onChange(action, KeyChangeKey(SigningKeyState.ACTIVE_NEW_WAITING, KeyChangeVerdict.ALLOWED))
+
+        coVerifyNever {
+            repository.make()
+            repository.cancelNew()
+            repository.remove()
+        }
+    }
+
+    @Tag("REQ-050")
+    @ParameterizedTest
+    @EnumSource(KeyAction::class)
+    fun `GIVEN an arm, take off or start sent after the slide started WHEN it is confirmed THEN nothing changes`(
+        action: KeyAction,
+    ) = runTest {
+        keyState.value = SigningKeyState.ACTIVE_NEW_WAITING
+        hold.value = KeyChangeHold.COMMAND
 
         viewModel.onChange(action, KeyChangeKey(SigningKeyState.ACTIVE_NEW_WAITING, KeyChangeVerdict.ALLOWED))
 
@@ -279,8 +302,26 @@ class SigningKeyViewModelTest {
         action: KeyAction,
     ) = runTest {
         keyState.value = SigningKeyState.ACTIVE_NEW_WAITING
-        transferRunning.value = true
+        hold.value = KeyChangeHold.TRANSFER
         val confirmed = KeyChangeKey(SigningKeyState.ACTIVE_NEW_WAITING, KeyChangeVerdict.TRANSFER_RUNNING)
+
+        viewModel.onChange(action, confirmed)
+
+        coVerifyNever {
+            repository.make()
+            repository.cancelNew()
+            repository.remove()
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(KeyAction::class)
+    fun `GIVEN a slide confirmed while a command holds it WHEN nothing changed THEN nothing changes`(
+        action: KeyAction,
+    ) = runTest {
+        keyState.value = SigningKeyState.ACTIVE_NEW_WAITING
+        hold.value = KeyChangeHold.COMMAND
+        val confirmed = KeyChangeKey(SigningKeyState.ACTIVE_NEW_WAITING, KeyChangeVerdict.COMMAND_RUNNING)
 
         viewModel.onChange(action, confirmed)
 
@@ -295,7 +336,7 @@ class SigningKeyViewModelTest {
     fun `GIVEN a transfer the repository saw first WHEN a removal is refused for it THEN no failure is shown`() =
         runTest {
             turbineScope {
-                coEvery { repository.remove() } returns KeyChangeResult.TRANSFER_RUNNING
+                coEvery { repository.remove() } returns KeyChangeResult.HELD
                 keyState.value = SigningKeyState.ACTIVE
                 val state = viewModel.state.testIn(backgroundScope)
 
@@ -309,7 +350,7 @@ class SigningKeyViewModelTest {
     fun `GIVEN a transfer the repository saw first WHEN a make is refused for it THEN no failure and no text`() =
         runTest {
             turbineScope {
-                coEvery { repository.make() } returns MakeKeyResult.TransferRunning
+                coEvery { repository.make() } returns MakeKeyResult.Held
                 val state = viewModel.state.testIn(backgroundScope)
 
                 viewModel.onChange(KeyAction.MAKE, allowedOnNoKey)

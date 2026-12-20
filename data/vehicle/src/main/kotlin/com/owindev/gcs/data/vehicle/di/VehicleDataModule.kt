@@ -27,10 +27,10 @@ import com.owindev.gcs.core.domain.route.RouteValidator
 import com.owindev.gcs.core.domain.route.readback.MissionComparator
 import com.owindev.gcs.core.domain.route.readback.MissionReadRepository
 import com.owindev.gcs.core.domain.route.upload.RouteUploadRepository
+import com.owindev.gcs.core.domain.signing.KeyChangeHoldRepository
 import com.owindev.gcs.core.domain.signing.KeyChangeRule
 import com.owindev.gcs.core.domain.signing.LinkSecurityRepository
 import com.owindev.gcs.core.domain.signing.LinkSecurityRule
-import com.owindev.gcs.core.domain.signing.MissionTransferRepository
 import com.owindev.gcs.core.domain.signing.SigningKeyRepository
 import com.owindev.gcs.core.domain.telemetry.GroundPositionRule
 import com.owindev.gcs.core.domain.telemetry.LandedRule
@@ -60,7 +60,6 @@ import com.owindev.gcs.data.vehicle.link.LinkSession
 import com.owindev.gcs.data.vehicle.message.DefaultMessageRepository
 import com.owindev.gcs.data.vehicle.message.MessageStore
 import com.owindev.gcs.data.vehicle.mission.DefaultMissionReadRepository
-import com.owindev.gcs.data.vehicle.mission.DefaultMissionTransferRepository
 import com.owindev.gcs.data.vehicle.mission.DefaultRouteUploadRepository
 import com.owindev.gcs.data.vehicle.mission.MissionReadRunner
 import com.owindev.gcs.data.vehicle.mission.MissionReads
@@ -73,17 +72,18 @@ import com.owindev.gcs.data.vehicle.recording.RecordingsFolder
 import com.owindev.gcs.data.vehicle.replay.DefaultReplayRepository
 import com.owindev.gcs.data.vehicle.replay.PipelineClock
 import com.owindev.gcs.data.vehicle.replay.TlogDatagramSource
+import com.owindev.gcs.data.vehicle.signing.DefaultKeyChangeHoldRepository
 import com.owindev.gcs.data.vehicle.signing.DefaultLinkSecurityRepository
 import com.owindev.gcs.data.vehicle.signing.DefaultSigningKeyRepository
 import com.owindev.gcs.data.vehicle.signing.FrameTally
 import com.owindev.gcs.data.vehicle.signing.FrameTimes
+import com.owindev.gcs.data.vehicle.signing.HoldGatedSigningKeyRepository
 import com.owindev.gcs.data.vehicle.signing.KeystoreSealer
 import com.owindev.gcs.data.vehicle.signing.LinkGate
 import com.owindev.gcs.data.vehicle.signing.LinkSigning
 import com.owindev.gcs.data.vehicle.signing.SIGNING_FOLDER
 import com.owindev.gcs.data.vehicle.signing.SigningClock
 import com.owindev.gcs.data.vehicle.signing.SigningKeyFile
-import com.owindev.gcs.data.vehicle.signing.TransferGatedSigningKeyRepository
 import com.owindev.gcs.data.vehicle.state.ActiveVehicle
 import com.owindev.gcs.data.vehicle.state.DefaultVehicleRepository
 import com.owindev.gcs.data.vehicle.telemetry.DefaultTelemetryRepository
@@ -166,9 +166,7 @@ abstract class VehicleDataModule {
     internal abstract fun bindKeyActionAdmission(impl: DefaultCommandRepository): KeyActionAdmission
 
     @Binds
-    internal abstract fun bindMissionTransferRepository(
-        impl: DefaultMissionTransferRepository,
-    ): MissionTransferRepository
+    internal abstract fun bindKeyChangeHoldRepository(impl: DefaultKeyChangeHoldRepository): KeyChangeHoldRepository
 
     @Binds
     internal abstract fun bindMissionReadRepository(impl: DefaultMissionReadRepository): MissionReadRepository
@@ -177,7 +175,7 @@ abstract class VehicleDataModule {
     internal abstract fun bindMissionReads(impl: DefaultMissionReadRepository): MissionReads
 
     @Binds
-    internal abstract fun bindSigningKeyRepository(impl: TransferGatedSigningKeyRepository): SigningKeyRepository
+    internal abstract fun bindSigningKeyRepository(impl: HoldGatedSigningKeyRepository): SigningKeyRepository
 
     @Binds
     internal abstract fun bindLinkSecurityRepository(impl: DefaultLinkSecurityRepository): LinkSecurityRepository

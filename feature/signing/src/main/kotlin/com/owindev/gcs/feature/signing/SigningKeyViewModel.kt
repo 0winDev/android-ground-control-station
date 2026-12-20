@@ -2,10 +2,10 @@ package com.owindev.gcs.feature.signing
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.owindev.gcs.core.domain.signing.KeyChangeHoldRepository
 import com.owindev.gcs.core.domain.signing.KeyChangeResult
 import com.owindev.gcs.core.domain.signing.KeyChangeRule
 import com.owindev.gcs.core.domain.signing.MakeKeyResult
-import com.owindev.gcs.core.domain.signing.MissionTransferRepository
 import com.owindev.gcs.core.domain.signing.SigningKeyRepository
 import com.owindev.gcs.core.domain.signing.SigningKeyState
 import com.owindev.gcs.core.domain.vehicle.VehicleRepository
@@ -37,7 +37,7 @@ import kotlinx.coroutines.launch
 class SigningKeyViewModel @Inject constructor(
     private val repository: SigningKeyRepository,
     private val vehicleRepository: VehicleRepository,
-    private val transfers: MissionTransferRepository,
+    private val holds: KeyChangeHoldRepository,
     private val rule: KeyChangeRule,
     private val clipboard: KeyClipboard,
 ) : ViewModel() {
@@ -60,8 +60,8 @@ class SigningKeyViewModel @Inject constructor(
 
     val state: StateFlow<SigningKeyUiState> = combine(
         repository.state,
-        combine(vehicleRepository.vehicles, transfers.running) { vehicles, transfer ->
-            rule.verdictOf(vehicles.values, transfer)
+        combine(vehicleRepository.vehicles, holds.hold) { vehicles, hold ->
+            rule.verdictOf(vehicles.values, hold)
         },
         local,
         readingSlowly,
@@ -86,7 +86,7 @@ class SigningKeyViewModel @Inject constructor(
 
     /** Judged again from the sources, not the published state: a slide drawn a frame earlier may be out of date. */
     fun onChange(action: KeyAction, confirmed: KeyChangeKey) {
-        val verdict = rule.verdictOf(vehicleRepository.vehicles.value.values, transfers.running.value)
+        val verdict = rule.verdictOf(vehicleRepository.vehicles.value.values, holds.hold.value)
         val now = KeyChangeKey(repository.state.value, verdict)
         if (confirmed != now || !now.allows(action) || local.value.running != null) return
         local.value = Changing(running = action)
@@ -98,7 +98,7 @@ class SigningKeyViewModel @Inject constructor(
                 KeyAction.REMOVE -> repository.remove()
             }
             if (result == KeyChangeResult.DONE && action != KeyAction.MAKE) dropText()
-            // A transfer that started first refused it: the verdict says so, nothing failed.
+            // A hold that started first refused it: the verdict says so, nothing failed.
             local.value = Changing(failed = action.takeIf { result == KeyChangeResult.STORAGE_FAILED })
         }
     }
@@ -118,7 +118,7 @@ class SigningKeyViewModel @Inject constructor(
     private suspend fun make(): KeyChangeResult = when (val made = repository.make()) {
         is MakeKeyResult.Made -> KeyChangeResult.DONE.also { madeText.value = KeyText(made.text) }
         MakeKeyResult.StorageFailed -> KeyChangeResult.STORAGE_FAILED
-        MakeKeyResult.TransferRunning -> KeyChangeResult.TRANSFER_RUNNING
+        MakeKeyResult.Held -> KeyChangeResult.HELD
     }
 
     private fun dropText() {

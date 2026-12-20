@@ -190,6 +190,7 @@ private fun KeyChangeSlide(
         disabledReason = when {
             state.verdict == KeyChangeVerdict.VEHICLE_ARMED -> stringResource(R.string.signing_refused_armed)
             state.verdict == KeyChangeVerdict.TRANSFER_RUNNING -> stringResource(R.string.signing_refused_transfer)
+            state.verdict == KeyChangeVerdict.COMMAND_RUNNING -> stringResource(R.string.signing_refused_command)
             state.changing != null -> stringResource(R.string.signing_changing)
             else -> null
         },

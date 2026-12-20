@@ -108,7 +108,7 @@ sealed interface NotSentReason {
     /** An arm or a take off while a route upload runs, its clear included (REQ-057). */
     data object UploadRunning : NotSentReason
 
-    /** An upload while the link's key is being made, changed or removed (REQ-067). */
+    /** An upload, arm, take off or route start while the link's key is being made, changed or removed (REQ-067). */
     data object KeyChanging : NotSentReason
 
     /** A take off altitude outside [TakeOffAltitudeRule]'s range. */

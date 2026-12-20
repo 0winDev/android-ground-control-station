@@ -4,8 +4,8 @@ import kotlinx.coroutines.flow.StateFlow
 
 /**
  * The link's one signing key, kept encrypted on the device (REQ-065). No storage failure reaches the caller as an
- * exception. Whether a key may be changed now (REQ-067: no live vehicle armed) is the caller's to check; a mission
- * transfer running refuses every change here too, as it is admitted under the same lock as an upload.
+ * exception. Whether a key may be changed now (REQ-067: no live vehicle armed) is the caller's to check; a
+ * [KeyChangeHold] refuses every change here too, as it is admitted under the same lock as an upload or a command.
  */
 interface SigningKeyRepository {
 
@@ -38,8 +38,8 @@ sealed interface MakeKeyResult {
     /** The key could not be stored: [SigningKeyRepository.state] says what is left. */
     data object StorageFailed : MakeKeyResult
 
-    /** A mission transfer runs: nothing was made. */
-    data object TransferRunning : MakeKeyResult
+    /** A [KeyChangeHold] held it off: nothing was made. */
+    data object Held : MakeKeyResult
 }
 
 /** How a [SigningKeyRepository.cancelNew] or [SigningKeyRepository.remove] ended. */
@@ -50,6 +50,6 @@ enum class KeyChangeResult {
     /** The storage refused the change: [SigningKeyRepository.state] says what is left. */
     STORAGE_FAILED,
 
-    /** A mission transfer runs: nothing changed. */
-    TRANSFER_RUNNING,
+    /** A [KeyChangeHold] held it off: nothing changed. */
+    HELD,
 }

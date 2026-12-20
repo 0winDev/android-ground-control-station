@@ -31,7 +31,7 @@ class KeyChangeRuleTest {
     fun `GIVEN every live vehicle heard and disarmed WHEN judging THEN a key change is allowed`() {
         val vehicles = listOf(vehicle(SYSTEM_1), vehicle(SYSTEM_2))
 
-        val result = rule.verdictOf(vehicles, transferRunning = false)
+        val result = rule.verdictOf(vehicles, hold = null)
 
         result shouldBeEqualTo KeyChangeVerdict.ALLOWED
     }
@@ -40,16 +40,43 @@ class KeyChangeRuleTest {
     fun `GIVEN every live vehicle heard and disarmed WHEN a mission transfer runs THEN it is refused`() {
         val vehicles = listOf(vehicle(SYSTEM_1))
 
-        val result = rule.verdictOf(vehicles, transferRunning = true)
+        val result = rule.verdictOf(vehicles, hold = KeyChangeHold.TRANSFER)
 
         result shouldBeEqualTo KeyChangeVerdict.TRANSFER_RUNNING
+    }
+
+    @Test
+    fun `GIVEN every live vehicle heard and disarmed WHEN an arm, take off or start is in flight THEN it is refused`() {
+        val vehicles = listOf(vehicle(SYSTEM_1))
+
+        val result = rule.verdictOf(vehicles, hold = KeyChangeHold.COMMAND)
+
+        result shouldBeEqualTo KeyChangeVerdict.COMMAND_RUNNING
+    }
+
+    @Test
+    fun `GIVEN a live vehicle armed WHEN a command is in flight too THEN it is refused as armed`() {
+        val vehicles = listOf(vehicle(SYSTEM_1, armed = true))
+
+        val result = rule.verdictOf(vehicles, hold = KeyChangeHold.COMMAND)
+
+        result shouldBeEqualTo KeyChangeVerdict.VEHICLE_ARMED
+    }
+
+    @Test
+    fun `GIVEN no vehicle heard WHEN a command is in flight THEN it is refused, not left to the operator`() {
+        val vehicles = emptyList<Vehicle>()
+
+        val result = rule.verdictOf(vehicles, hold = KeyChangeHold.COMMAND)
+
+        result shouldBeEqualTo KeyChangeVerdict.COMMAND_RUNNING
     }
 
     @Test
     fun `GIVEN a live vehicle armed WHEN a mission transfer runs too THEN it is refused as armed`() {
         val vehicles = listOf(vehicle(SYSTEM_1, armed = true))
 
-        val result = rule.verdictOf(vehicles, transferRunning = true)
+        val result = rule.verdictOf(vehicles, hold = KeyChangeHold.TRANSFER)
 
         result shouldBeEqualTo KeyChangeVerdict.VEHICLE_ARMED
     }
@@ -58,7 +85,7 @@ class KeyChangeRuleTest {
     fun `GIVEN no vehicle heard WHEN a mission transfer runs THEN it is refused, not left to the operator`() {
         val vehicles = emptyList<Vehicle>()
 
-        val result = rule.verdictOf(vehicles, transferRunning = true)
+        val result = rule.verdictOf(vehicles, hold = KeyChangeHold.TRANSFER)
 
         result shouldBeEqualTo KeyChangeVerdict.TRANSFER_RUNNING
     }
@@ -67,7 +94,7 @@ class KeyChangeRuleTest {
     fun `GIVEN a live vehicle armed WHEN judging THEN it is refused`() {
         val vehicles = listOf(vehicle(SYSTEM_1), vehicle(SYSTEM_2, armed = true))
 
-        val result = rule.verdictOf(vehicles, transferRunning = false)
+        val result = rule.verdictOf(vehicles, hold = null)
 
         result shouldBeEqualTo KeyChangeVerdict.VEHICLE_ARMED
     }
@@ -76,7 +103,7 @@ class KeyChangeRuleTest {
     fun `GIVEN a live vehicle lost while armed WHEN judging THEN it is refused`() {
         val vehicles = listOf(vehicle(SYSTEM_1, armed = true, link = VehicleLink.LOST))
 
-        val result = rule.verdictOf(vehicles, transferRunning = false)
+        val result = rule.verdictOf(vehicles, hold = null)
 
         result shouldBeEqualTo KeyChangeVerdict.VEHICLE_ARMED
     }
@@ -85,7 +112,7 @@ class KeyChangeRuleTest {
     fun `GIVEN no vehicle heard WHEN judging THEN the app cannot tell`() {
         val vehicles = emptyList<Vehicle>()
 
-        val result = rule.verdictOf(vehicles, transferRunning = false)
+        val result = rule.verdictOf(vehicles, hold = null)
 
         result shouldBeEqualTo KeyChangeVerdict.CANNOT_TELL
     }
@@ -94,7 +121,7 @@ class KeyChangeRuleTest {
     fun `GIVEN a live vehicle lost while disarmed beside one heard WHEN judging THEN the app cannot tell`() {
         val vehicles = listOf(vehicle(SYSTEM_1), vehicle(SYSTEM_2, link = VehicleLink.LOST))
 
-        val result = rule.verdictOf(vehicles, transferRunning = false)
+        val result = rule.verdictOf(vehicles, hold = null)
 
         result shouldBeEqualTo KeyChangeVerdict.CANNOT_TELL
     }
@@ -104,7 +131,7 @@ class KeyChangeRuleTest {
         val vehicles = listOf(vehicle(SYSTEM_1))
         clock += 3.seconds
 
-        val result = rule.verdictOf(vehicles, transferRunning = false)
+        val result = rule.verdictOf(vehicles, hold = null)
 
         result shouldBeEqualTo KeyChangeVerdict.CANNOT_TELL
     }
@@ -113,7 +140,7 @@ class KeyChangeRuleTest {
     fun `GIVEN only a replay's armed vehicle WHEN judging THEN the app cannot tell`() {
         val vehicles = listOf(vehicle(SYSTEM_1, armed = true, origin = DataOrigin.REPLAY))
 
-        val result = rule.verdictOf(vehicles, transferRunning = false)
+        val result = rule.verdictOf(vehicles, hold = null)
 
         result shouldBeEqualTo KeyChangeVerdict.CANNOT_TELL
     }
@@ -122,7 +149,7 @@ class KeyChangeRuleTest {
     fun `GIVEN a replay's armed vehicle beside a live one heard WHEN judging THEN a key change is allowed`() {
         val vehicles = listOf(vehicle(SYSTEM_1), vehicle(SYSTEM_2, armed = true, origin = DataOrigin.REPLAY))
 
-        val result = rule.verdictOf(vehicles, transferRunning = false)
+        val result = rule.verdictOf(vehicles, hold = null)
 
         result shouldBeEqualTo KeyChangeVerdict.ALLOWED
     }

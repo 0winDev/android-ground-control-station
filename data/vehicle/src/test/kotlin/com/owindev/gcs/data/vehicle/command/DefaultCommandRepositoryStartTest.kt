@@ -52,9 +52,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.amshove.kluent.shouldBeEmpty
 import org.amshove.kluent.shouldBeEqualTo
+import org.amshove.kluent.shouldNotBeNull
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
@@ -502,6 +504,83 @@ class DefaultCommandRepositoryStartTest {
             result shouldBeEqualTo PendingCommand(SYSTEM, VehicleCommand.START_ROUTE, PendingState.Preparing)
         }
 
+    @Tag("REQ-067")
+    @Test
+    fun `GIVEN a key action running WHEN starting the route THEN nothing is read or sent, as the key is changing`() =
+        testScope.runTest {
+            vehicleAnswers { ack(MAV_RESULT_ACCEPTED) }
+            repository.admitKeyAction()
+
+            val result = repository.startRoute(KEY, ROUTE, ACKNOWLEDGEMENTS)
+
+            result shouldBeEqualTo CommandResult.NotSent(NotSentReason.KeyChanging)
+            sent.shouldBeEmpty()
+            readsAsked shouldBeEqualTo 0
+        }
+
+    @Tag("REQ-067")
+    @Test
+    fun `GIVEN a key action running WHEN the start slide asks what refuses it THEN the key is changing`() =
+        testScope.runTest {
+            repository.admitKeyAction()
+
+            val result = repository.startRefusalNow(KEY, ROUTE, ACKNOWLEDGEMENTS)
+
+            result shouldBeEqualTo NotSentReason.KeyChanging
+        }
+
+    @Tag("REQ-067")
+    @Test
+    fun `GIVEN a start reading the mission WHEN a key action asks THEN it is not admitted`() = testScope.runTest {
+        backgroundScope.launch { repository.startRoute(KEY, ROUTE, ACKNOWLEDGEMENTS) }
+        delay(DURING_READ)
+
+        val result = repository.admitKeyAction() to repository.commanding.value
+
+        result shouldBeEqualTo (null to true)
+    }
+
+    @Tag("REQ-067")
+    @Test
+    fun `GIVEN a start without answer WHEN a key action asks within 10 s and after THEN only after`() =
+        testScope.runTest {
+            vehicleAnswers { null }
+            repository.startRoute(KEY, ROUTE, ACKNOWLEDGEMENTS)
+            delay(HELD_LATE_WINDOW - 1)
+            val within = repository.admitKeyAction() to repository.commanding.value
+            delay(1)
+            runCurrent()
+
+            val result = within to (repository.admitKeyAction() to repository.commanding.value)
+
+            result.first shouldBeEqualTo (null to true)
+            result.second.first.shouldNotBeNull()
+            result.second.second shouldBeEqualTo false
+        }
+
+    @Tag("REQ-067")
+    @Test
+    fun `GIVEN a start sent and then an RTL WHEN a key action asks within 10 s and after THEN only after`() =
+        testScope.runTest {
+            vehicleAnswers { command ->
+                ack(MAV_RESULT_ACCEPTED, command.command).takeIf { command.command == MAV_CMD_NAV_RETURN_TO_LAUNCH }
+            }
+            backgroundScope.launch { repository.startRoute(KEY, ROUTE, ACKNOWLEDGEMENTS) }
+            delay(READ_TIME + ANSWER_DELAY)
+            val superseded = currentTime
+            repository.returnToLaunch(KEY)
+            delay(superseded + HELD_LATE_WINDOW - 1 - currentTime)
+            val within = repository.admitKeyAction() to repository.commanding.value
+            delay(1)
+            runCurrent()
+
+            val result = within to (repository.admitKeyAction() to repository.commanding.value)
+
+            result.first shouldBeEqualTo (null to true)
+            result.second.first.shouldNotBeNull()
+            result.second.second shouldBeEqualTo false
+        }
+
     @Test
     fun `GIVEN an RTL during the read WHEN starting again at once THEN it is sent, no late window held`() =
         testScope.runTest {
@@ -678,6 +757,7 @@ class DefaultCommandRepositoryStartTest {
         const val IN_PROGRESS_ANSWER = 3_000L
         const val IN_PROGRESS_TIMEOUT = 10_000L
         const val WITHIN_LATE_WINDOW = 5_000L
+        const val HELD_LATE_WINDOW = 10_000L
         const val LONG_AFTER = 20_000L
 
         val SYSTEM = SystemId(VEHICLE_SYSTEM_ID)

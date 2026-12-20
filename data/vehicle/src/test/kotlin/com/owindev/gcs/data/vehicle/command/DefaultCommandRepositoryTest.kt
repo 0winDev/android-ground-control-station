@@ -63,6 +63,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.amshove.kluent.shouldBeEmpty
 import org.amshove.kluent.shouldBeEqualTo
@@ -1677,6 +1678,143 @@ class DefaultCommandRepositoryTest {
             result.second shouldBeEqualTo false
         }
 
+    @Tag("REQ-067")
+    @ParameterizedTest
+    @ValueSource(strings = ["arm", "take off"])
+    fun `GIVEN an arm or take off waiting WHEN a key action asks THEN it is not admitted, and a command holds it`(
+        command: String,
+    ) = testScope.runTest {
+        vehicleAnswers { null }
+        async(start = CoroutineStart.UNDISPATCHED) { dangerous(command) }
+
+        val result = repository.admitKeyAction() to repository.commanding.value
+
+        result shouldBeEqualTo (null to true)
+    }
+
+    @Tag("REQ-067")
+    @Test
+    fun `GIVEN an arm without answer WHEN a key action asks within its late window and after THEN only after`() =
+        testScope.runTest {
+            vehicleAnswers { null }
+            repository.arm(KEY, NO_ACKNOWLEDGEMENTS)
+            delay(DANGEROUS_LATE_WINDOW - ONE_MILLISECOND)
+            val within = repository.admitKeyAction() to repository.commanding.value
+            delay(ONE_MILLISECOND)
+            runCurrent()
+
+            val result = within to (repository.admitKeyAction() to repository.commanding.value)
+
+            result.first shouldBeEqualTo (null to true)
+            result.second.first.shouldNotBeNull()
+            result.second.second shouldBeEqualTo false
+        }
+
+    @Tag("REQ-067")
+    @Test
+    fun `GIVEN an arm accepted WHEN a key action asks within 10 s and after THEN only after, armed or not`() =
+        testScope.runTest {
+            vehicleAnswers { command -> ack(MAV_RESULT_ACCEPTED, command.command) }
+            repository.arm(KEY, NO_ACKNOWLEDGEMENTS)
+            delay(DANGEROUS_LATE_WINDOW - ONE_MILLISECOND)
+            val within = repository.admitKeyAction() to repository.commanding.value
+            delay(ONE_MILLISECOND)
+            runCurrent()
+
+            val result = within to (repository.admitKeyAction() to repository.commanding.value)
+
+            result.first shouldBeEqualTo (null to true)
+            result.second.first.shouldNotBeNull()
+            result.second.second shouldBeEqualTo false
+        }
+
+    @Tag("REQ-067")
+    @Test
+    fun `GIVEN an arm without answer then a new session WHEN a key action asks within 10 s THEN not admitted`() =
+        testScope.runTest {
+            vehicleAnswers { null }
+            repository.arm(KEY, NO_ACKNOWLEDGEMENTS)
+            sessions.value = REPLAY_SESSION
+            delay(DANGEROUS_LATE_WINDOW - ONE_MILLISECOND)
+
+            val result = repository.admitKeyAction() to repository.commanding.value
+
+            result shouldBeEqualTo (null to true)
+        }
+
+    @Tag("REQ-067")
+    @Test
+    fun `GIVEN an arm accepted late WHEN a key action asks within 10 s of that answer and after THEN only after`() =
+        testScope.runTest {
+            vehicleAnswers { null }
+            answerLater(ack(MAV_RESULT_ACCEPTED, MAV_CMD_COMPONENT_ARM_DISARM), after = LATE_ANSWER)
+            repository.arm(KEY, NO_ACKNOWLEDGEMENTS)
+            delay(LATE_ANSWER.milliseconds + DANGEROUS_LATE_WINDOW - ONE_MILLISECOND - currentTime.milliseconds)
+            val within = repository.admitKeyAction()
+            delay(ONE_MILLISECOND)
+            runCurrent()
+
+            val result = within to repository.admitKeyAction()
+
+            result.first shouldBeEqualTo null
+            result.second.shouldNotBeNull()
+        }
+
+    @Tag("REQ-067")
+    @Test
+    fun `GIVEN an arm refused before it left WHEN a key action asks THEN it is admitted at once`() = testScope.runTest {
+        armRefusal = { GPS_LOST }
+        repository.arm(KEY, NO_ACKNOWLEDGEMENTS)
+
+        val result = repository.admitKeyAction() to repository.commanding.value
+
+        result.first.shouldNotBeNull()
+        result.second shouldBeEqualTo false
+    }
+
+    @Tag("REQ-067")
+    @ParameterizedTest
+    @ValueSource(strings = ["arm", "take off"])
+    fun `GIVEN a key action running WHEN arming or taking off THEN nothing is sent, as the key is changing`(
+        command: String,
+    ) = testScope.runTest {
+        vehicleAnswers { answered -> ack(MAV_RESULT_ACCEPTED, answered.command) }
+        repository.admitKeyAction()
+
+        val result = dangerous(command)
+
+        result shouldBeEqualTo CommandResult.NotSent(NotSentReason.KeyChanging)
+        sent.shouldBeEmpty()
+    }
+
+    @Tag("REQ-067")
+    @Test
+    fun `GIVEN a key action running WHEN sending an RTL and a land THEN both go, never waiting for it`() =
+        testScope.runTest {
+            vehicleAnswers { command -> ack(MAV_RESULT_ACCEPTED, command.command) }
+            repository.admitKeyAction()
+
+            val result = listOf(repository.returnToLaunch(KEY), repository.land(KEY))
+
+            result shouldBeEqualTo List(2) { CommandResult.Accepted }
+        }
+
+    @Tag("REQ-067")
+    @Test
+    fun `GIVEN a key action ended WHEN arming THEN it is sent`() = testScope.runTest {
+        vehicleAnswers { command -> ack(MAV_RESULT_ACCEPTED, command.command) }
+        repository.keyActionEnded(checkNotNull(repository.admitKeyAction()))
+
+        val result = repository.arm(KEY, NO_ACKNOWLEDGEMENTS)
+
+        result shouldBeEqualTo CommandResult.Accepted
+    }
+
+    private suspend fun dangerous(command: String): CommandResult = when (command) {
+        "arm" -> repository.arm(KEY, NO_ACKNOWLEDGEMENTS)
+        else -> repository.takeOff(KEY, altitudeMetres = 10f)
+    }
+
     private fun vehicle(mode: FlightMode, armed: Boolean) = Vehicle(
         state = VehicleState(SYSTEM, VehicleType.COPTER, mode, armed),
         link = VehicleLink.CONNECTED,
@@ -1821,6 +1959,8 @@ class DefaultCommandRepositoryTest {
         const val LONG_AFTER = 20_000L
         val ONE_MILLISECOND = 1.milliseconds
         val VEHICLE_RECEIVING = 8.seconds
+        val DANGEROUS_LATE_WINDOW = 10.seconds
+        const val LATE_ANSWER = 10_500L
         const val HEARTBEAT_DELAY = 1_000L
         const val TELEMETRY_PERIOD = 100L
         const val GUIDED_CONFIRM_TIMEOUT = 2_500L
