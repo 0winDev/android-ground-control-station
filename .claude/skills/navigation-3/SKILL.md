@@ -8,8 +8,8 @@ description: Navigation in GCS (Ground Control Station) — decided in ADR 0007:
 ## Status
 
 Navigation 3 `1.2.0` (`androidx.navigation3:navigation3-runtime`, `navigation3-ui`) since #74, in `:app` only.
-Destinations today: the flight screen (HUD over the map) and the recordings list. Read
-[ADR 0007](../../../docs/adr/0007-navigation-3.md) before changing anything here.
+Destinations today: flight (HUD over the map), recordings, mission, signing key and settings (with the licences).
+Read [ADR 0007](../../../docs/adr/0007-navigation-3.md) before changing anything here.
 
 ## How it is built
 
@@ -40,8 +40,6 @@ Destinations today: the flight screen (HUD over the map) and the recordings list
 3. Test the rule without a UI: `FlightAttentionRuleTest`, `FlightGuardViewModelTest`, `DestinationTest`.
 4. A destination with arguments (a mission, a recording) moves the stack to `@Serializable` `NavKey`s with
    `rememberNavBackStack`: record it in a new ADR that supersedes this part of 0007.
-
-Planned next: Settings, with the licences moved there (#90, v1.0).
 
 ## Reference material
 

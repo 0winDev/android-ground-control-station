@@ -79,5 +79,5 @@ one it saw, so a vehicle that armed meanwhile still takes the operator back.
   - A young library: its API changed between 1.0 and 1.2 (scene strategies, back handling).
   - Our own saver for the stack instead of the documented one.
 - Follow-ups:
-  - The Settings destination (Licences moves there) and the other prototype screens are added as enum entries.
+  - The other prototype screens are added as enum entries, as Settings was, with the Licences in it (#90).
   - A destination with arguments (a mission, a recording) switches the stack to serializable keys.
