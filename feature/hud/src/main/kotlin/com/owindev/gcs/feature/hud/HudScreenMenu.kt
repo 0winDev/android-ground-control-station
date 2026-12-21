@@ -24,12 +24,11 @@ import com.owindev.gcs.core.designsystem.theme.GcsTheme
  */
 @Composable
 internal fun ScreenMenu(
-    state: HudUiState,
     onToggleTheme: () -> Unit,
-    onOpenLicences: () -> Unit,
     onOpenRecordings: (() -> Unit)?,
     onOpenMission: (() -> Unit)?,
     onOpenSigningKey: (() -> Unit)?,
+    onOpenSettings: (() -> Unit)?,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Box {
@@ -59,18 +58,10 @@ internal fun ScreenMenu(
                     Icon(painter = painterResource(id = icon), contentDescription = null)
                 },
             )
-            if (state.licencesAvailable) {
-                DropdownMenuItem(
-                    text = { Text(text = stringResource(id = R.string.hud_licences_open)) },
-                    onClick = {
-                        expanded = false
-                        onOpenLicences()
-                    },
-                )
-            }
             onOpenRecordings?.let { ScreenItem(R.string.hud_recordings_open, onOpen = it) { expanded = false } }
             onOpenMission?.let { ScreenItem(R.string.hud_mission_open, onOpen = it) { expanded = false } }
             onOpenSigningKey?.let { ScreenItem(R.string.hud_key_screen_open, onOpen = it) { expanded = false } }
+            onOpenSettings?.let { ScreenItem(R.string.hud_settings_open, onOpen = it) { expanded = false } }
         }
     }
 }
