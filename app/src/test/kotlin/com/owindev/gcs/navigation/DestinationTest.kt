@@ -68,6 +68,26 @@ class DestinationTest {
         backStack shouldBeEqualTo listOf(Destination.FLIGHT)
     }
 
+    @Tag("REQ-034")
+    @Test
+    fun `GIVEN the flight screen WHEN opening the settings while the operator may leave THEN they open over flight`() {
+        val backStack = mutableListOf(Destination.FLIGHT)
+
+        backStack.openOverFlight(Destination.SETTINGS, mayLeaveFlight = true)
+
+        backStack shouldBeEqualTo listOf(Destination.FLIGHT, Destination.SETTINGS)
+    }
+
+    @Tag("REQ-017")
+    @Test
+    fun `GIVEN the flight screen WHEN a late tap opens the settings after leaving became forbidden THEN it stays`() {
+        val backStack = mutableListOf(Destination.FLIGHT)
+
+        backStack.openOverFlight(Destination.SETTINGS, mayLeaveFlight = false)
+
+        backStack shouldBeEqualTo listOf(Destination.FLIGHT)
+    }
+
     @Test
     fun `GIVEN the mission open WHEN going back to flight THEN only the flight screen is left`() {
         val backStack = mutableListOf(Destination.FLIGHT, Destination.MISSION)

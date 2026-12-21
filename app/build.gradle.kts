@@ -29,6 +29,7 @@ dependencies {
     implementation(projects.feature.map)
     implementation(projects.feature.mission)
     implementation(projects.feature.recordings)
+    implementation(projects.feature.settings)
     implementation(projects.feature.signing)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.navigation3)

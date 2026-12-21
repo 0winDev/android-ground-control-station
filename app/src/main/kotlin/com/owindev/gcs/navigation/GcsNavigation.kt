@@ -19,14 +19,15 @@ import com.owindev.gcs.feature.map.MapScreen
 import com.owindev.gcs.feature.map.RouteEditMap
 import com.owindev.gcs.feature.mission.MissionScreen
 import com.owindev.gcs.feature.recordings.RecordingsScreen
+import com.owindev.gcs.feature.settings.SettingsScreen
 import com.owindev.gcs.feature.signing.SigningKeyScreen
 import java.io.File
 
 /**
  * The app's screens and how the operator moves between them (ADR 0007). The flight screen is the home; the recordings,
- * the route editor and the signing key open over it only while [guard] allows it, and the app goes back to the flight
- * screen on its own when a live vehicle arms or a new live emergency is raised, so nothing hides an emergency for
- * longer than a frame.
+ * the route editor, the signing key and the settings open over it only while [guard] allows it, and the app goes back
+ * to the flight screen on its own when a live vehicle arms or a new live emergency is raised, so nothing hides an
+ * emergency for longer than a frame.
  */
 @Composable
 internal fun GcsNavigation(
@@ -68,6 +69,7 @@ internal fun GcsNavigation(
                         onOpenRecordings = openOverFlight(Destination.RECORDINGS),
                         onOpenMission = openOverFlight(Destination.MISSION),
                         onOpenSigningKey = openOverFlight(Destination.SIGNING_KEY),
+                        onOpenSettings = openOverFlight(Destination.SETTINGS),
                         map = { insets -> MapScreen(viewportInsets = insets) },
                     )
 
@@ -80,6 +82,8 @@ internal fun GcsNavigation(
                     Destination.SIGNING_KEY -> SecureWindow {
                         SigningKeyScreen(onBack = { backStack.backToFlight() })
                     }
+
+                    Destination.SETTINGS -> SettingsScreen(onBack = { backStack.backToFlight() })
 
                     Destination.MISSION -> MissionScreen(
                         onBack = { backStack.backToFlight() },

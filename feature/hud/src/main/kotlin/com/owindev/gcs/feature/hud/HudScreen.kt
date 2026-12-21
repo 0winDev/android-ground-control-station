@@ -43,8 +43,8 @@ import com.owindev.gcs.core.domain.signing.LinkSecurity
 /**
  * The HUD in the theme's palette, with the operator's switch between night and day ([onToggleTheme], REQ-030), laid
  * over the [map], which it tells the part of it its content covers. During a replay its banner is above everything
- * (REQ-037). [onOpenRecordings] opens the recordings, [onOpenMission] the route editor and [onOpenSigningKey] the
- * link's key, each `null` while the operator must stay here (ADR 0007).
+ * (REQ-037). [onOpenRecordings] opens the recordings, [onOpenMission] the route editor, [onOpenSigningKey] the link's
+ * key and [onOpenSettings] the settings, each `null` while the operator must stay here (ADR 0007).
  */
 @Composable
 fun HudScreen(
@@ -53,6 +53,7 @@ fun HudScreen(
     onOpenRecordings: (() -> Unit)? = null,
     onOpenMission: (() -> Unit)? = null,
     onOpenSigningKey: (() -> Unit)? = null,
+    onOpenSettings: (() -> Unit)? = null,
     map: @Composable (insets: PaddingValues) -> Unit = {},
     viewModel: HudViewModel = hiltViewModel(),
     replayViewModel: ReplayViewModel = hiltViewModel(),
@@ -92,6 +93,7 @@ fun HudScreen(
         onOpenRecordings = onOpenRecordings,
         onOpenMission = onOpenMission,
         onOpenSigningKey = onOpenSigningKey,
+        onOpenSettings = onOpenSettings,
         map = map,
         background = BackgroundWarnings(
             warnings = backgroundWarnings,
@@ -142,6 +144,7 @@ internal fun HudContent(
     onOpenRecordings: (() -> Unit)? = null,
     onOpenMission: (() -> Unit)? = null,
     onOpenSigningKey: (() -> Unit)? = null,
+    onOpenSettings: (() -> Unit)? = null,
     map: @Composable (insets: PaddingValues) -> Unit = {},
     background: BackgroundWarnings = BackgroundWarnings(),
     commands: CommandsUiState = CommandsUiState(),
@@ -157,10 +160,6 @@ internal fun HudContent(
     val commandBar = commands.bar.takeIf { state is HudUiState.Connected }
     if (commandBar != null) commands.sheet?.let { CommandSheetDialog(sheet = it, actions = commandActions) }
     if (commandBar != null) route.sheet?.let { RouteSheetDialog(sheet = it, actions = commandActions) }
-    var licencesOpen by rememberSaveable { mutableStateOf(false) }
-    // Arming closes them: nothing may stand between the operator and an armed vehicle.
-    if (licencesOpen && state.licencesAvailable) LicencesDialog(onDismiss = { licencesOpen = false })
-    LaunchedEffect(state.licencesAvailable) { if (!state.licencesAvailable) licencesOpen = false }
     // Above the state's branches, so a list open when the link is lost stays open below the emergency; closed once no
     // message is kept (a new session, another vehicle), so it never opens by itself with the next one's first message.
     var messagesOpen by rememberSaveable { mutableStateOf(false) }
@@ -189,10 +188,10 @@ internal fun HudContent(
                             state = state,
                             signing = signing.status,
                             onToggleTheme = onToggleTheme,
-                            onOpenLicences = { licencesOpen = true },
                             onOpenRecordings = onOpenRecordings,
                             onOpenMission = onOpenMission,
                             onOpenSigningKey = onOpenSigningKey,
+                            onOpenSettings = onOpenSettings,
                             compact = compact,
                         )
                     }

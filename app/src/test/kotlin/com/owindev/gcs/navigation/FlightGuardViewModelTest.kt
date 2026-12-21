@@ -31,7 +31,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 
 /**
- * The guard on the recordings screen (ADR 0007): what takes the operator back to the flight screen and what does not.
+ * The guard on every screen open over flight (ADR 0007): what takes the operator back to the flight screen and what does not.
  * The navigation applies each return with `backToFlight` (`DestinationTest`).
  */
 @Tag("REQ-017")

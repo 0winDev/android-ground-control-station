@@ -1,0 +1,17 @@
+<resources>
+    <string name="settings_back">Volver</string>
+    <string name="settings_title">Ajustes</string>
+    <string name="settings_licences">Licencias</string>
+    <string name="settings_licence_osm">Datos del mapa © colaboradores de OpenStreetMap</string>
+    <string name="settings_licence_osm_terms">Open Database License (ODbL)</string>
+    <string name="settings_licence_openmaptiles">© OpenMapTiles</string>
+    <string name="settings_licence_openmaptiles_terms">Esquema de teselas vectoriales; diseño bajo CC BY 4.0</string>
+    <string name="settings_licence_openfreemap">OpenFreeMap</string>
+    <string name="settings_licence_openfreemap_terms">Teselas, estilos, fuentes e iconos del mapa</string>
+    <string name="settings_licence_osm_liberty">Estilo de mapa OSM Liberty</string>
+    <string name="settings_licence_osm_liberty_terms">JSON del estilo bajo la licencia BSD de 3 cláusulas, diseño bajo CC BY 3.0; recoloreado para el mapa nocturno</string>
+    <string name="settings_licence_fonts">Fuentes Barlow, Barlow Condensed e IBM Plex Mono</string>
+    <string name="settings_licence_fonts_terms">SIL Open Font License 1.1</string>
+    <string name="settings_licence_material_symbols">Material Symbols</string>
+    <string name="settings_licence_material_symbols_terms">Apache License 2.0</string>
+</resources>

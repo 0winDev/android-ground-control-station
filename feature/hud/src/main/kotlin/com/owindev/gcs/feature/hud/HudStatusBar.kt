@@ -39,10 +39,10 @@ internal fun StatusBar(
     state: HudUiState,
     signing: LinkSecurityStatus,
     onToggleTheme: () -> Unit,
-    onOpenLicences: () -> Unit = {},
     onOpenRecordings: (() -> Unit)? = null,
     onOpenMission: (() -> Unit)? = null,
     onOpenSigningKey: (() -> Unit)? = null,
+    onOpenSettings: (() -> Unit)? = null,
     compact: Boolean = false,
 ) {
     Box(modifier = Modifier.fillMaxWidth()) {
@@ -53,12 +53,11 @@ internal fun StatusBar(
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 ScreenMenu(
-                    state = state,
                     onToggleTheme = onToggleTheme,
-                    onOpenLicences = onOpenLicences,
                     onOpenRecordings = onOpenRecordings,
                     onOpenMission = onOpenMission,
                     onOpenSigningKey = onOpenSigningKey,
+                    onOpenSettings = onOpenSettings,
                 )
                 StatusChipItems(state = state, signing = signing, compact = true)
             }
@@ -69,11 +68,10 @@ internal fun StatusBar(
             ) {
                 ThemeToggle(onToggle = onToggleTheme)
                 ScreenButtons(
-                    state = state,
-                    onOpenLicences = onOpenLicences,
                     onOpenRecordings = onOpenRecordings,
                     onOpenMission = onOpenMission,
                     onOpenSigningKey = onOpenSigningKey,
+                    onOpenSettings = onOpenSettings,
                 )
                 FlowRow(
                     modifier = Modifier.weight(1f),

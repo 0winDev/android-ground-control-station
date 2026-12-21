@@ -53,8 +53,8 @@ link, so a stray tap in flight never takes the operator out of the app. OpenFree
 (openfreemap.org, "Attribution"); OpenStreetMap allows plain text and asks that the attribution "should not require
 individuals to interact with the map … to see the attribution", and that where it does not link "the link must be
 provided in an easily locatable part of the web page, software, or application", such as "an 'About' option in a menu"
-(osmfoundation.org/wiki/Licence/Attribution_Guidelines). The links live in a Licences dialog opened from the status
-bar, shown only while no vehicle is armed; it moves to the settings screen when that screen exists.
+(osmfoundation.org/wiki/Licence/Attribution_Guidelines). The links live in the Licences section of the
+settings screen (ADR 0007, #90), which opens only while no live vehicle is armed.
 
 We use the OpenGL ES runtime. Vulkan is optional on Android 8 devices and unreliable on the emulator.
 
