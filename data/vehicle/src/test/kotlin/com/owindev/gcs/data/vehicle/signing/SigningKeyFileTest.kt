@@ -215,8 +215,19 @@ class SigningKeyFileTest {
 
         val result = "$keys ${keys.active} $keyFile"
 
-        val secrets = listOf(ACTIVE, WAITING).flatMap { listOf(it.toHex(), it.joinToString()) }
+        val secrets = listOf(ACTIVE, WAITING).flatMap {
+            listOf(it.toHex(), it.joinToString(), Integer.toHexString(it.contentHashCode()))
+        }
         secrets.filter { it in result } shouldBeEqualTo emptyList()
+    }
+
+    @Test
+    fun `GIVEN an active key WHEN printing it THEN only a fixed text shows`() {
+        val key = ActiveKey.Held(ACTIVE)
+
+        val result = "$key"
+
+        result shouldBeEqualTo "Held(hidden)"
     }
 
     /** Printed whole, since neither [LinkKeys] nor [ActiveKey.Held] shows its keys. */

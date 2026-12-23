@@ -1,6 +1,6 @@
 # 0012. Sign the link with one key and accept nothing unverified once it is active
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-16
 - Issue: #205
 

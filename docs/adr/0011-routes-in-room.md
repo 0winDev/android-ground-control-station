@@ -1,6 +1,6 @@
 # 0011. Keep routes in a Room 3 database owned by a `:data:route` module
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-09
 - Issue: #154
 

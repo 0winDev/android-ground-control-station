@@ -63,12 +63,17 @@ internal sealed interface ActiveKey {
 
     data object None : ActiveKey
 
-    /** Not a data class: its `toString` never shows the [key]. Equal by the key's bytes: read again, it is the same. */
+    /**
+     * Equal by the key's bytes: read again, it is the same. Printed as a fixed text, since the default would show the
+     * hash of the [key].
+     */
     class Held(val key: ByteArray) : ActiveKey {
 
         override fun equals(other: Any?): Boolean = other is Held && key.contentEquals(other.key)
 
         override fun hashCode(): Int = key.contentHashCode()
+
+        override fun toString(): String = "Held(hidden)"
     }
 
     /** There was one and it cannot be read: never [None], which would accept unsigned frames. */

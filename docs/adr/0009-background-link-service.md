@@ -1,6 +1,6 @@
 # 0009. Keep the live link in a `connectedDevice` foreground service holding a wake lock
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-08
 - Issue: #28
 
