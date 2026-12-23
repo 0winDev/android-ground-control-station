@@ -1,6 +1,6 @@
 # 0010. Upload a route as a state machine the vehicle drives
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-28
 - Issue: #151, #165 (the clear), #152 (the sender), #153 (the read-back), #155, #159 (the start)
 
