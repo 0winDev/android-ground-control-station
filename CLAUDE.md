@@ -68,6 +68,7 @@ Security checklist: `docs/security.md`.
 :feature:{hud,map,mission} ──► :core:domain, :core:designsystem
 :data:vehicle ──► :core:domain, :core:mavlink, :core:transport
 :data:route ──► :core:domain (Room, ADR 0011)
+:data:cot ──► :core:domain, :core:transport (Cursor on Target output, never the codec, ADR 0013)
 :core:domain, :core:mavlink, :core:transport, :core:designsystem ──► nothing
 :core:testing ──► test-only helper, used as testImplementation
 ```
@@ -323,6 +324,8 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - NaN fails every comparison: write a limit as what is allowed (`in`, `<=`), so NaN and ±∞ fall outside (#150).
 - A read-back asks the moment an upload ends: a window after an upload is never free of mission traffic (#228).
 - A late window lasts while its exchange listens, and a new session stops it: a hold that must outlast it runs on its own timer (#242).
+- `SharedPreferences.apply()` can lose an "off" to a process death: write what must stay off with `commit` (#235).
+- A `DatagramSocket` has broadcast on by default: turn it off where only one host may receive (#235).
 - A clear of `mission_type` 255 also removes the fence and rally points: name the mission, 0, and test that it does (#165).
 - A stop during a transfer comes before its clear, 9 s later: a clear's own gate checks the key too (#152).
 - `KeyStore.containsAlias` says false when Keystore fails: ask with `getKey`, which throws from API 31 (#209).
@@ -360,6 +363,7 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - QGroundControl 5.0.8's "Signing: On/Off" tells of its own signing, not the vehicle's: judge the vehicle's frames with pymavlink (#212).
 - pymavlink packs MAVLink 1 unless `MAVLINK20=1` is set before its import: a forged flood must be MAVLink 2 to be judged at all (#212).
 - To time a failsafe against what the app sends, let another signed 255 station hold it off until a known second (#211).
+- `adb am start` after a `force-stop` can bring back a dead task kept by a permission dialog, with no process: start with `-f 0x10008000` and check `pidof` before measuring (#235).
 - Dropped commands turn the uplink red, and the pre-flight then vetoes an arm: start dropping just before the arm (#242).
 
 **Emulator, Windows and tooling**
