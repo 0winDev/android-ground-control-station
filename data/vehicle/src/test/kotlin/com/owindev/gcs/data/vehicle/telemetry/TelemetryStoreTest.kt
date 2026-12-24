@@ -15,10 +15,16 @@ import com.owindev.gcs.core.mavlink.MavlinkMessage
 import com.owindev.gcs.data.vehicle.link.FIRST_SESSION
 import com.owindev.gcs.data.vehicle.link.REPLAY_SESSION
 import com.owindev.gcs.data.vehicle.link.ReceivedMessage
+import com.owindev.gcs.data.vehicle.link.SessionId
 import com.owindev.gcs.data.vehicle.state.ActiveVehicle
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import kotlin.time.TestTimeSource
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.amshove.kluent.shouldBeEqualTo
 import org.amshove.kluent.shouldBeFalse
 import org.amshove.kluent.shouldBeNull
@@ -28,6 +34,7 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 
 /** Mapping itself is covered with real frames in [TelemetryMapperTest]; here, only where each value is kept. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class TelemetryStoreTest {
 
     private lateinit var store: TelemetryStore
@@ -56,6 +63,21 @@ class TelemetryStoreTest {
                 origin = DataOrigin.LIVE,
             ),
         )
+    }
+
+    @Tag("REQ-037")
+    @Tag("REQ-070")
+    @Test
+    fun `GIVEN live telemetry WHEN another session starts THEN it is forgotten before the session changes`() = runTest {
+        store.record(received(systemId = 1, message = attitude(roll = 0f)), FIRST)
+        val result = mutableListOf<SessionId>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            store.telemetry.filter { it.isEmpty() }.collect { result += store.session }
+        }
+
+        store.startSession(REPLAY_SESSION)
+
+        result shouldBeEqualTo listOf(FIRST_SESSION)
     }
 
     @Tag("REQ-026")

@@ -106,9 +106,10 @@ internal class TelemetryStore @Inject constructor(
 
     /** Forgets every vehicle's telemetry and the trail and keeps only [session]'s from now on. */
     fun startSession(session: SessionId) = synchronized(lock) {
-        this.session = session
         lastBootTimes.clear()
+        // Before the session: a reader that sees the new one never finds the old one's telemetry.
         mutableTelemetry.value = emptyMap()
+        this.session = session
         mutableTrail.value = FollowedTrail(session, systemId = null, TrailProgress.EMPTY)
     }
 
