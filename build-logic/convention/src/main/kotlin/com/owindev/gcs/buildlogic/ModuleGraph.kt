@@ -17,7 +17,8 @@ import org.gradle.kotlin.dsl.register
 /**
  * The architecture rules, as data. Dependencies only flow one way:
  * features → :core:domain + :core:designsystem; :data:vehicle → :core:domain + :core:mavlink +
- * :core:transport; :data:route → :core:domain; every other :core module → nothing. :app may depend on everything.
+ * :core:transport; :data:route → :core:domain; :data:cot → :core:domain + :core:transport, never the codec (ADR 0013);
+ * every other :core module → nothing. :app may depend on everything.
  * Room is declared by :data:route only (ADR 0011).
  * Changing this allowlist is an architecture decision (ADR), not a build fix.
  */
@@ -38,6 +39,7 @@ internal object ModuleGraphRules {
         modulePath == ":app" -> null
         modulePath.startsWith(":feature:") -> setOf(":core:domain", ":core:designsystem")
         modulePath == ":data:vehicle" -> setOf(":core:domain", ":core:mavlink", ":core:transport")
+        modulePath == ":data:cot" -> setOf(":core:domain", ":core:transport")
         modulePath == ROOM_MODULE -> setOf(":core:domain")
         else -> emptySet()
     }
