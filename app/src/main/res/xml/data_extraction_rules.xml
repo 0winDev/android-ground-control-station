@@ -6,6 +6,10 @@
         <exclude domain="file" path="tlogs" />
         <!-- The link's signing key, encrypted: its Keystore key never leaves this device. -->
         <exclude domain="file" path="signing" />
+        <!-- The Cursor on Target output: its destination, its callsign and this installation's UUID, with the copy Android
+             keeps while it writes the file. -->
+        <exclude domain="sharedpref" path="gcs_cot.xml" />
+        <exclude domain="sharedpref" path="gcs_cot.xml.bak" />
         <!-- Saved routes, with SQLite's write-ahead log and shared memory files and Room's lock file beside them. -->
         <exclude domain="database" path="routes.db" />
         <exclude domain="database" path="routes.db-wal" />
@@ -15,6 +19,8 @@
     <device-transfer>
         <exclude domain="file" path="tlogs" />
         <exclude domain="file" path="signing" />
+        <exclude domain="sharedpref" path="gcs_cot.xml" />
+        <exclude domain="sharedpref" path="gcs_cot.xml.bak" />
         <exclude domain="database" path="routes.db" />
         <exclude domain="database" path="routes.db-wal" />
         <exclude domain="database" path="routes.db-shm" />
