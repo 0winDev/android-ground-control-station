@@ -141,6 +141,8 @@ data class PreArmStatus(val present: Boolean, val enabled: Boolean, val healthy:
  * @property verticalAccuracy altitude uncertainty, in m.
  * @property yaw the heading a dual-antenna receiver measures, from 0 (north) up to 360 degrees; `null` past
  *   360.
+ * @property ellipsoidAboveMsl what to add to a height above mean sea level to get the height above the WGS84 ellipsoid
+ *   here, in m, from the two heights the receiver reports.
  */
 data class GpsStatus(
     val fixType: GpsFixType,
@@ -152,4 +154,5 @@ data class GpsStatus(
     val horizontalAccuracy: Double?,
     val verticalAccuracy: Double?,
     val yaw: Double?,
+    val ellipsoidAboveMsl: Double? = null,
 )

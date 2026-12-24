@@ -385,6 +385,7 @@ class TelemetryMapperTest {
                     horizontalAccuracy = 0.3,
                     verticalAccuracy = 0.3,
                     yaw = null,
+                    ellipsoidAboveMsl = 0.0,
                 ),
                 RECEIVED_AT,
             ),
@@ -408,6 +409,7 @@ class TelemetryMapperTest {
             horizontalAccuracy = 2309737.967,
             verticalAccuracy = 0.4,
             yaw = 0.0,
+            ellipsoidAboveMsl = -11.111,
         )
     }
 
@@ -427,6 +429,7 @@ class TelemetryMapperTest {
             horizontalAccuracy = null,
             verticalAccuracy = null,
             yaw = null,
+            ellipsoidAboveMsl = null,
         )
     }
 
@@ -456,6 +459,7 @@ class TelemetryMapperTest {
             horizontalAccuracy = 0.3,
             verticalAccuracy = 0.3,
             yaw = null,
+            ellipsoidAboveMsl = 0.0,
         )
     }
 
