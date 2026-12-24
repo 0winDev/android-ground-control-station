@@ -26,8 +26,8 @@ room3 = "3.0.3"
 maplibreCompose = "0.20.0"
 
 # Tests
-junit = "5.14.4"
-mockk = "1.14.12"
+junit = "5.14.5"
+mockk = "1.14.13"
 kluent = "1.73"
 turbine = "1.2.1"
 coroutines = "1.11.0"
