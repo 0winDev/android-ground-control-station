@@ -255,6 +255,8 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - One wrong checksum in 256 has a CRC_EXTRA that fits: work one out only for a frame whose signature verified (#208).
 - ArduPilot forwards Mission Planner's signed TIMESYNC to the app, up to 100 s behind its own clock: a TOO_OLD from system 0 after a key is no attack (#214).
 - ArduCopter's GCS failsafe is fed only by HEARTBEAT, RC_CHANNELS_OVERRIDE and MANUAL_CONTROL: no other frame holds it off (#205).
+- SITL's GPS sends `alt_ellipsoid` equal to `alt`, and ArduPilot sends 0 when unknown: SITL never proves an ellipsoid height (#234).
+- ATAK greys a marker 1.5 × (`stale` − `start`) after the last event arrives, whatever the clocks say: set the validity, not the hour (#234).
 
 **Test data and references**
 - Edge-case frames, expected LENs and MGRS letters come from pymavlink and reference tools, not by hand (#9, #37, #40).
