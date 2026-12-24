@@ -17,3 +17,4 @@ Decisions someone will ask "why?" about. Format and rules: the `adr` skill
 | [0010](0010-mission-upload-state-machine.md) | Upload a route as a state machine the vehicle drives | Accepted |
 | [0011](0011-routes-in-room.md) | Keep routes in a Room 3 database owned by a `:data:route` module | Accepted |
 | [0012](0012-link-signing-policy.md) | Sign the link with one key and accept nothing unverified once it is active | Accepted |
+| [0013](0013-cursor-on-target-output.md) | Send the vehicle's position as Cursor on Target XML over unicast UDP | Proposed |
