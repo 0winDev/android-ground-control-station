@@ -115,6 +115,14 @@ Verification methods: **T** = automated test, **A** = automated check in the bui
 | REQ-067 | The app shall never send the key to the vehicle. Making, changing or removing a key in the app shall need a slide-to-confirm gesture and no armed live vehicle; a new key shall count as active only once the active vehicle has sent a frame with a valid signature made with it, whatever its timestamp, and the previous one shall stay in use until then. | T, S |
 | REQ-068 | The flight screen shall always show whether the link is unsigned, signed and verified, or signed without a key to verify it, whether a key is waiting for the vehicle or cannot be read, and say when frames are being rejected and why. | T, S |
 
+## v0.7 — Interoperability
+
+| ID | Requirement | Method |
+|---|---|---|
+| REQ-069 | The GCS shall encode the active vehicle's position as one Cursor on Target 2.0 XML event with the fields, sources and units of ADR 0013, its height above the WGS 84 ellipsoid or unknown, and a uid that is stable per system ID and holds no device identifier. | T, S |
+| REQ-070 | Cursor on Target events shall be sent once a second, only while the output is on, only to the configured destination and only for the active live vehicle, CONNECTED and with a fresh (REQ-026) and verified (REQ-029) position; nothing shall be sent during a replay, and a failure to send shall never affect the vehicle's link. | T, S |
+| REQ-071 | The operator shall be able to turn the output on and off and set its unicast IPv4 address, port and callsign; it shall be off by default, and the flight screen shall say when it is on. | T, S |
+
 ## Requirement → verification matrix
 
 | ID | Verified by | Status |
@@ -368,3 +376,5 @@ Verification methods: **T** = automated test, **A** = automated check in the bui
 - REQ-068: one reason shows at a time, by a fixed priority, and without an active vehicle no system ID is named: which of several is not shown is not said.
 - REQ-068: on a phone at font scale 1.3 the link-lost emergency already touches the top of the vehicle's marker by 4 dp, with or without a signing warning.
 - REQ-068: the link is judged every 0.5 s, so "signed" can outlast the last verified frame by 3.5 s.
+- REQ-069: SITL's GPS sends the same value for both heights, so in SITL ATAK shows the vehicle lower than the app does, by the geoid's height (ADR 0013).
+- REQ-070: Cursor on Target over UDP is neither encrypted nor authenticated, and without an active signing key a forged position is sent like any other (ADR 0013).
