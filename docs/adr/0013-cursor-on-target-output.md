@@ -29,9 +29,9 @@ position (REQ-029).
 ## Decision
 
 We send CoT 2.0 XML, one event per UDP datagram, to one unicast IPv4 address and port that the operator sets (4242 by
-default). A host name, 0.0.0.0, a multicast address, 255.255.255.255 and a port outside 1 to 65535 are refused when set.
+default). A host name, 0.x.x.x, multicast (224 to 239), 240 to 255 and a port outside 1 to 65535 are refused when set.
 A subnet's own broadcast address cannot be told from the address alone, so the socket has broadcast turned off and the
-system refuses it (to be confirmed on a device in #235). The output is off until the operator turns it on, and that
+system refuses it (seen on the API 36 emulator, #235). The output is off until the operator turns it on, and that
 choice is kept across restarts. The UUID, the destination and the callsign are left out of backups, and no log names the
 destination, the callsign or a position.
 
@@ -73,7 +73,8 @@ once a second, this event stayed blue on the phone.
 
 **Where:** a new `:data:cot` module, allowed to depend on `:core:domain` and `:core:transport` only, holds the encoder
 and the sender. It has its own send-only socket, on a port the system picks and never read: a failure there never
-touches the vehicle's link. It reads the vehicle through `:core:domain`, which gains the GPS's ellipsoid height.
+touches the vehicle's link, and an unexpected error ends this output alone, never the app. It reads the vehicle through
+`:core:domain`, which gains the GPS's ellipsoid height.
 
 ## Alternatives considered
 
@@ -109,6 +110,11 @@ touches the vehicle's link. It reads the vehicle through `:core:domain`, which g
     and delivered in order (ADR 0012);
   - an output left on sends again after a restart, also on another network, to whoever has that address there: the
     flight screen says that it is on, but nothing says so while the app is in the background;
+  - the base schema has required an `access` attribute since May 2023 and this event has none: ATAK shows it all the same;
+  - a destination set by mistake to the vehicle's own address and MAVLink port is not refused by the encoder nor the
+    sender: ArduPilot's UDP server may then answer the output's port instead of the app's; #236 deals with it;
+  - `hae` is wrong, by the geoid's height, on a vehicle set to use the ellipsoid height as its MSL one (a `GPS_DRV_OPTIONS`
+    bit, off by default), which these messages do not tell;
   - a destination outside the local network is not refused, and the position would then cross it in clear;
   - SITL's GPS sends the same value for both heights, so in SITL ATAK shows the vehicle lower than the app does, by the
     geoid's height (19 m in Canberra);

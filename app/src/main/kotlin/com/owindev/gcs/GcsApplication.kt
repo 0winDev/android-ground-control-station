@@ -6,12 +6,16 @@ import android.app.ApplicationExitInfo
 import android.os.Build
 import android.util.Log
 import com.owindev.gcs.core.domain.route.readback.MissionReadRepository
+import com.owindev.gcs.data.cot.CotOutput
+import com.owindev.gcs.data.vehicle.di.ApplicationScope
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 /**
- * Hilt's root. The `:core:domain` contracts are bound in `:data:vehicle` (`VehicleDataModule`) and the app's own
- * settings in `AppModule`.
+ * Hilt's root. The `:core:domain` contracts are bound in the `:data` modules and the app's own settings in
+ * `AppModule`.
  */
 @HiltAndroidApp
 class GcsApplication : Application() {
@@ -19,11 +23,19 @@ class GcsApplication : Application() {
     @Inject
     lateinit var missionReads: MissionReadRepository
 
+    @Inject
+    lateinit var cotOutput: CotOutput
+
+    @Inject
+    @ApplicationScope
+    lateinit var scope: CoroutineScope
+
     override fun onCreate() {
         super.onCreate()
         logLastExit()
         // Its first observer starts the read-back, and no screen shows it yet (#158).
         missionReads.read
+        scope.launch { cotOutput.run() }
     }
 
     /** The Task Manager's Stop, force stop and an OEM's kill end the background link with no callback (REQ-046). */
