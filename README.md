@@ -107,18 +107,22 @@ flowchart LR
     design[":core:designsystem"]
     data[":data:vehicle<br/>state per sysid, watchdog, protocols"]
     route[":data:route<br/>saved routes (Room)"]
+    cot[":data:cot<br/>Cursor on Target output"]
     mavlink[":core:mavlink<br/>MAVLink v2 codec (pure Kotlin)"]
     transport[":core:transport<br/>UDP (pure Kotlin)"]
 
     app --> features
     app --> data
     app --> route
+    app --> cot
     features --> domain
     features --> design
     data --> domain
     data --> mavlink
     data --> transport
     route --> domain
+    cot --> domain
+    cot --> transport
 ```
 
 - Dependencies flow one way; `./gradlew verifyModuleGraph` fails the build if a module breaks the

@@ -42,6 +42,9 @@ internal object TelemetryMapper {
     private const val PERCENT_MAX = 100
     private const val NORTH_DEGREES = 0.0
 
+    /** ArduPilot sends 0 when the receiver gives no ellipsoid height (`AP_GPS.cpp`), as zero-fill does. */
+    private const val ALT_ELLIPSOID_UNKNOWN = 0
+
     /**
      * 0°, 0° is what a location never set reads as: ArduPilot sends GLOBAL_POSITION_INT at 0°, 0° before it has a
      * position (#42), so a home there is taken as no home.
@@ -206,6 +209,8 @@ internal object TelemetryMapper {
         horizontalAccuracy = hAcc.takeUnless { it == ACCURACY_ZERO_FILLED }?.let { it / MILLI },
         verticalAccuracy = vAcc.takeUnless { it == ACCURACY_ZERO_FILLED }?.let { it / MILLI },
         yaw = gpsYawOf(yaw),
+        ellipsoidAboveMsl = altEllipsoid.takeUnless { it == ALT_ELLIPSOID_UNKNOWN }
+            ?.let { (it.toDouble() - alt) / MILLI },
     )
 
     /**

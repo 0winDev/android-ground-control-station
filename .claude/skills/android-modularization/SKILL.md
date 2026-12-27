@@ -24,6 +24,7 @@ the allowlist in the `verifyModuleGraph` task (`build-logic/convention/.../Modul
                       :core:transport (UDP) and :core:mavlink (codec). Vehicle state per sysid,
                       link watchdog, command and mission protocol state machines.
 :data:route           Android library + Hilt + Room 3. Stores routes on the device (ADR 0011).
+:data:cot             Android library + Hilt. Encodes and sends Cursor on Target events (ADR 0013).
 :core:domain          Pure Kotlin (JVM). Domain models, repository interfaces, and the
                       safety-critical rules: mission validation, pre-flight checks, geo math,
                       data staleness.
@@ -40,6 +41,7 @@ the allowlist in the `verifyModuleGraph` task (`build-logic/convention/.../Modul
 | `:feature:*` | `:core:domain`, `:core:designsystem` |
 | `:data:vehicle` | `:core:domain`, `:core:mavlink`, `:core:transport` |
 | `:data:route` | `:core:domain` |
+| `:data:cot` | `:core:domain`, `:core:transport` |
 | `:core:domain`, `:core:mavlink`, `:core:transport`, `:core:designsystem`, `:core:testing` | nothing in this repo |
 | `:app` | everything |
 | any module (test configurations only) | `:core:testing` |

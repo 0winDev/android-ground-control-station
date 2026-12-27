@@ -38,6 +38,7 @@ import com.owindev.gcs.core.domain.telemetry.StalenessRule
 import com.owindev.gcs.core.domain.telemetry.TelemetryRepository
 import com.owindev.gcs.core.domain.telemetry.TrailRule
 import com.owindev.gcs.core.domain.time.DeviceClock
+import com.owindev.gcs.core.domain.vehicle.ActiveVehicleReader
 import com.owindev.gcs.core.domain.vehicle.LinkLossRule
 import com.owindev.gcs.core.domain.vehicle.VehicleRepository
 import com.owindev.gcs.core.domain.vehicle.command.CommandRepository
@@ -86,6 +87,7 @@ import com.owindev.gcs.data.vehicle.signing.SigningClock
 import com.owindev.gcs.data.vehicle.signing.SigningKeyFile
 import com.owindev.gcs.data.vehicle.state.ActiveVehicle
 import com.owindev.gcs.data.vehicle.state.DefaultVehicleRepository
+import com.owindev.gcs.data.vehicle.state.LiveActiveVehicleReader
 import com.owindev.gcs.data.vehicle.telemetry.DefaultTelemetryRepository
 import dagger.Binds
 import dagger.Module
@@ -114,6 +116,9 @@ abstract class VehicleDataModule {
 
     @Binds
     internal abstract fun bindVehicleRepository(impl: DefaultVehicleRepository): VehicleRepository
+
+    @Binds
+    internal abstract fun bindActiveVehicleReader(impl: LiveActiveVehicleReader): ActiveVehicleReader
 
     @Binds
     internal abstract fun bindCommandRepository(impl: DefaultCommandRepository): CommandRepository
