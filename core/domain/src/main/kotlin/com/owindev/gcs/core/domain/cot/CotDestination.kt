@@ -22,7 +22,7 @@ data class CotDestination private constructor(val address: String, val port: Int
         /** Where ATAK listens for Cursor on Target over UDP by default. */
         const val DEFAULT_PORT = 4242
 
-        private val PORTS = 1..65_535
+        val PORTS = 1..65_535
 
         /** 0.x.x.x is "this network"; from 224.0.0.0 on come multicast, the reserved addresses and broadcast. */
         private val UNICAST_FIRST_OCTETS = 1..223
