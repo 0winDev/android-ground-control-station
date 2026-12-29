@@ -395,6 +395,7 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - A gate run in the background returns Gradle's exit code, never that of the last `grep` (#157).
 - A list row can be taller than the phone's list: bring the refused field into sight, not its row (#157).
 - Under LINK LOST a 360 × 640 dp phone has room for one slim line of banner: measure its whole surface on a device, not its text (#159).
+- A line above the telemetry pushes it off a phone, and more height for the panel puts a banner over the vehicle: put it below, and test with the command bar, on its side and at font scale 1.3 (#236).
 - A chip more wraps the phone's status bar and pushes LINK LOST over the vehicle: run `LinkLostPhoneTest` with its longest text (#212).
 - `uiautomator dump` prints nothing while telemetry moves the screen: crop a `screencap` instead (#212).
 - The emulator's Backup Manager is off: enable it, select the local transport, back up, then wipe and select the old transport again (#214).
