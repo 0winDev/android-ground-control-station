@@ -365,6 +365,8 @@ the issue number to an existing one. A lesson that repeats becomes a rule above 
 - To time a failsafe against what the app sends, let another signed 255 station hold it off until a known second (#211).
 - `adb am start` after a `force-stop` can bring back a dead task kept by a permission dialog, with no process: start with `-f 0x10008000` and check `pidof` before measuring (#235).
 - Dropped commands turn the uplink red, and the pre-flight then vetoes an arm: start dropping just before the arm (#242).
+- With the phone's location off, ATAK still shows its last position, and a marker's card its distance and bearing from it: cut both out before looking at a capture (#237).
+- A screenshot over Wi-Fi takes up to 1.8 s: time a change of colour on the phone itself, reading one pixel of raw `screencap` (#237).
 
 **Emulator, Windows and tooling**
 - `adb emu redir` rules die with the emulator and stale ones keep feeding it: run `adb emu redir list` first (#13, #14).
