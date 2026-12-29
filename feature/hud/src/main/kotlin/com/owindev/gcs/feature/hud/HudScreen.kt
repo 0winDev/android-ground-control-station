@@ -64,6 +64,7 @@ fun HudScreen(
     uploadViewModel: HudUploadViewModel = hiltViewModel(),
     securityViewModel: LinkSecurityViewModel = hiltViewModel(),
     localNetworkViewModel: LocalNetworkViewModel = hiltViewModel(),
+    cotViewModel: HudCotViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val onAllowLocalNetwork = rememberLocalNetworkRequest(
@@ -77,6 +78,7 @@ fun HudScreen(
     val replay by replayViewModel.banner.collectAsStateWithLifecycle()
     val backgroundWarnings by backgroundViewModel.warnings.collectAsStateWithLifecycle()
     val security by securityViewModel.security.collectAsStateWithLifecycle()
+    val cot by cotViewModel.output.collectAsStateWithLifecycle()
     val context = LocalContext.current
     HudContent(
         state = state,
@@ -111,6 +113,7 @@ fun HudScreen(
         flightRoute = flightRoute,
         upload = upload,
         security = security,
+        cot = cotLineOf(cot),
         commandActions = CommandActions(
             onRequest = commandsViewModel::onCommandRequested,
             onAltitudeChanged = commandsViewModel::onTakeOffAltitudeChanged,
@@ -152,6 +155,7 @@ internal fun HudContent(
     flightRoute: FlightRouteLine? = null,
     upload: UploadNotice = UploadNotice(),
     security: LinkSecurity = LinkSecurity.UNKNOWN,
+    cot: CotLine? = null,
     commandActions: CommandActions = CommandActions(),
 ) {
     val signing = security.over(state, replaying = replay != null)
@@ -205,7 +209,7 @@ internal fun HudContent(
                     linkLost = state is HudUiState.LinkLost,
                     // Link lost changes the HUD at once, never animated in: it must not be missed or delayed.
                     header = { if (state is HudUiState.LinkLost) EmergencyBanner(state = state, compact = compact) },
-                    start = { StartColumn(state, upload, securityLines, sideMessages) },
+                    start = { StartColumn(state, upload, securityLines, cot, sideMessages) },
                     side = {
                         SideColumn(
                             state = state,
@@ -214,6 +218,7 @@ internal fun HudContent(
                             flightRoute = flightRoute,
                             upload = upload,
                             security = securityLines,
+                            cot = cot,
                             replaying = replay != null,
                             messages = sideMessages,
                             onAllowLocalNetwork = onAllowLocalNetwork,
@@ -251,11 +256,16 @@ private fun StartColumn(
     state: HudUiState,
     upload: UploadNotice,
     security: List<SecurityLine>,
+    cot: CotLine?,
     messages: SideMessages,
 ) {
     when (state) {
         is HudUiState.Connected -> {
+            // Not with the banners, which it would push off a phone. There it also goes under the telemetry: above, it
+            // hides the values, and more height for the panel puts a banner over the vehicle.
+            if (!messages.compact) CotOutputLine(line = cot)
             TelemetryPanelContent(panel = state.telemetry)
+            if (messages.compact) CotOutputLine(line = cot)
             DatagramLine(port = state.port, datagramCount = state.datagramCount)
         }
 
@@ -266,6 +276,7 @@ private fun StartColumn(
                 UploadStatusLine(notice = upload)
             }
             TelemetryPanelContent(panel = state.lastData, lostFor = state.sinceLastHeartbeat)
+            CotOutputLine(line = cot)
             // On a phone, under the last data: over the map they would hide the vehicle's last position (REQ-017).
             if (messages.underLastData) {
                 MessagesSection(state.messages, messages.open, messages.onToggle, messages.compact)
@@ -284,6 +295,7 @@ private fun SideColumn(
     flightRoute: FlightRouteLine?,
     upload: UploadNotice,
     security: List<SecurityLine>,
+    cot: CotLine?,
     replaying: Boolean,
     messages: SideMessages,
     onAllowLocalNetwork: () -> Unit,
@@ -315,6 +327,7 @@ private fun SideColumn(
             MessageCard(state = state, onAllowLocalNetwork = onAllowLocalNetwork)
             uploadLines()
             SecurityLines(lines = security)
+            CotOutputLine(line = cot)
         }
 
         // The emergency is in the header above: the list opens here, under it, never over it (REQ-017).
@@ -327,13 +340,17 @@ private fun SideColumn(
             }
         }
 
-        HudUiState.Starting -> uploadLines()
+        HudUiState.Starting -> {
+            uploadLines()
+            CotOutputLine(line = cot)
+        }
 
         // Above the map with the banners, never in its middle, where a vehicle still heard is drawn.
         else -> {
             MessageCard(state = state, onAllowLocalNetwork = onAllowLocalNetwork)
             uploadLines()
             SecurityLines(lines = security)
+            CotOutputLine(line = cot)
         }
     }
 }

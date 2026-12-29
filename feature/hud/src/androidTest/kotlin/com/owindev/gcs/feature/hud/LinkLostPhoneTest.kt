@@ -42,12 +42,17 @@ import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.owindev.gcs.core.designsystem.R as DesignSystemR
 import com.owindev.gcs.core.designsystem.theme.GcsTheme
+import com.owindev.gcs.core.domain.alert.Alert
 import com.owindev.gcs.core.domain.alert.AlertLevel
+import com.owindev.gcs.core.domain.alert.EnergyLimitSource
+import com.owindev.gcs.core.domain.cot.CotOutputState
+import com.owindev.gcs.core.domain.cot.CotStopReason
 import com.owindev.gcs.core.domain.route.upload.UploadProgress
 import com.owindev.gcs.core.domain.signing.FrameRejection
 import com.owindev.gcs.core.domain.signing.LinkSecurity
 import com.owindev.gcs.core.domain.signing.LinkSecurityStatus
 import com.owindev.gcs.core.domain.vehicle.FlightMode
+import com.owindev.gcs.core.domain.vehicle.command.VehicleCommand
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.time.Duration.Companion.seconds
@@ -343,6 +348,114 @@ class LinkLostPhoneTest {
     }
 
     @Test
+    fun `GIVEN_the_output_stopped_and_every_warning_WHEN_the_link_is_lost_THEN_nothing_covers_the_vehicle`() {
+        show(size = Upright, language = SPANISH, upload = BOTH, security = REJECTED, cot = COT_STOPPED)
+
+        val result = trouble(
+            SPANISH,
+            R.string.hud_signing_lost_streams,
+            R.string.hud_upload_incomplete_short,
+            R.string.hud_upload_stopping,
+        )
+
+        result shouldBeEqualTo emptyList()
+    }
+
+    @Test
+    fun `GIVEN_the_output_stopped_WHEN_the_link_is_lost_on_a_phone_THEN_its_line_can_be_read_whole`() {
+        show(size = Upright, language = SPANISH, cot = COT_STOPPED)
+        val stopped = text(SPANISH, COT_STOPPED.text)
+        compose.onNodeWithText(stopped, useUnmergedTree = true).performScrollTo()
+
+        val result = listOf(bounds(stopped, SPANISH), emergency(SPANISH)).map(::onScreen)
+
+        result shouldBeEqualTo listOf(true, true)
+    }
+
+    @Test
+    fun `GIVEN_the_output_stopped_WHEN_the_link_is_lost_on_a_tablet_THEN_nothing_covers_the_vehicle`() {
+        show(size = Tablet, language = SPANISH, upload = BOTH, security = REJECTED, cot = COT_STOPPED)
+
+        val result = trouble(SPANISH, R.string.hud_signing_lost_streams, R.string.hud_upload_incomplete_short)
+
+        result shouldBeEqualTo emptyList()
+    }
+
+    @Test
+    fun `GIVEN_a_mission_left_incomplete_WHEN_the_output_stops_THEN_its_warning_stays_whole_where_it_was`() {
+        val cot = mutableStateOf<CotLine?>(null)
+        show(Upright, SPANISH, state = mutableStateOf(CONNECTED), upload = INCOMPLETE, cot = cot, bar = BAR)
+        val before = bounds(incompleteMission(SPANISH), SPANISH)
+        cot.value = COT_STOPPED
+        val stopped = text(SPANISH, COT_STOPPED.text)
+        compose.onNodeWithText(stopped, useUnmergedTree = true).performScrollTo()
+
+        val result = listOf(incompleteMission(SPANISH), stopped).map { bounds(it, SPANISH) }
+
+        result.map(::onScreen) shouldBeEqualTo listOf(true, true)
+        result.first() shouldBeEqualTo before
+    }
+
+    @Test
+    fun `GIVEN_each_line_of_the_output_WHEN_connected_with_warnings_THEN_attitude_and_speed_stay_in_sight`() {
+        val result = cotLinesHidingTelemetry(Upright)
+
+        result shouldBeEqualTo emptyList()
+    }
+
+    @Test
+    fun `GIVEN_each_line_of_the_output_WHEN_connected_on_its_side_THEN_attitude_and_speed_stay_in_sight`() {
+        val result = cotLinesHidingTelemetry(OnItsSide)
+
+        result shouldBeEqualTo emptyList()
+    }
+
+    @Test
+    fun `GIVEN_each_line_of_the_output_at_a_font_scale_of_1_3_WHEN_connected_THEN_attitude_and_speed_stay_in_sight`() {
+        val result = cotLinesHidingTelemetry(Upright, LARGE_FONT)
+
+        result shouldBeEqualTo emptyList()
+    }
+
+    @Test
+    fun `GIVEN_each_line_of_the_output_in_English_at_1_3_WHEN_connected_THEN_attitude_and_speed_stay_in_sight`() {
+        val result = cotLinesHidingTelemetry(Upright, LARGE_FONT, ENGLISH)
+
+        result shouldBeEqualTo emptyList()
+    }
+
+    @Test
+    fun `GIVEN_an_alert_or_a_mission_warning_WHEN_the_output_shows_THEN_neither_is_cut_nor_over_the_vehicle`() {
+        val cot = mutableStateOf<CotLine?>(null)
+        val state = mutableStateOf<HudUiState>(QUIET)
+        val upload = mutableStateOf(UploadNotice())
+        showBanners(state, upload, cot)
+
+        val result = listOf(QUIET.copy(alert = ALERT) to UploadNotice(), QUIET to INCOMPLETE).flatMap { (hud, notice) ->
+            state.value = hud
+            upload.value = notice
+            (listOf(null) + COT_LINES).map {
+                cot.value = it
+                compose.waitForIdle()
+                bannersOnVehicle()
+            }
+        }
+
+        result shouldBeEqualTo List(result.size) { emptyList() }
+    }
+
+    @Test
+    fun `GIVEN_the_output_stopped_WHEN_connected_on_its_side_THEN_its_line_can_be_read_whole`() {
+        show(OnItsSide, SPANISH, state = mutableStateOf(CONNECTED), cot = mutableStateOf(COT_STOPPED), bar = BAR)
+        val stopped = text(SPANISH, COT_STOPPED.text)
+        compose.onNodeWithText(stopped, useUnmergedTree = true).performScrollTo()
+
+        val result = onScreen(bounds(stopped, SPANISH))
+
+        result shouldBeEqualTo true
+    }
+
+    @Test
     fun `GIVEN_the_banners_scrolled_down_on_its_side_WHEN_the_link_is_lost_THEN_the_warning_is_in_sight`() {
         val state = mutableStateOf<HudUiState>(CONNECTED.copy(messages = LOST.messages))
         show(size = OnItsSide, language = SPANISH, state = state, upload = INCOMPLETE)
@@ -402,7 +515,17 @@ class LinkLostPhoneTest {
         state: HudUiState = LOST,
         upload: UploadNotice = UploadNotice(),
         security: LinkSecurity = LONGEST_CHIP,
-    ) = show(size, language, fontScale, replay, mutableStateOf(state), upload, mutableStateOf(security))
+        cot: CotLine? = null,
+    ) = show(
+        size,
+        language,
+        fontScale,
+        replay,
+        mutableStateOf(state),
+        upload,
+        mutableStateOf(security),
+        mutableStateOf(cot),
+    )
 
     private fun show(
         size: DpSize,
@@ -412,6 +535,8 @@ class LinkLostPhoneTest {
         state: State<HudUiState>,
         upload: UploadNotice = UploadNotice(),
         security: State<LinkSecurity> = mutableStateOf(LONGEST_CHIP),
+        cot: State<CotLine?> = mutableStateOf(null),
+        bar: CommandBar? = null,
     ) {
         compose.setContent {
             DeviceConfigurationOverride(
@@ -426,6 +551,8 @@ class LinkLostPhoneTest {
                         replay = replay,
                         upload = upload,
                         security = security.value,
+                        cot = cot.value,
+                        commands = CommandsUiState(bar = bar),
                         map = { VehicleOnMap(it) },
                     )
                 }
@@ -525,6 +652,60 @@ class LinkLostPhoneTest {
         return if (whole) shown else Rect.Zero
     }
 
+    private fun showBanners(state: State<HudUiState>, upload: State<UploadNotice>, cot: State<CotLine?>) {
+        val phone = DeviceConfigurationOverride.ForcedSize(Upright) then
+            DeviceConfigurationOverride.Locales(LocaleList("es"))
+        compose.setContent {
+            DeviceConfigurationOverride(phone) {
+                GcsTheme {
+                    HudContent(
+                        state = state.value,
+                        onAcknowledgeAlert = {},
+                        upload = upload.value,
+                        cot = cot.value,
+                        commands = CommandsUiState(bar = BAR),
+                        map = { VehicleOnMap(it) },
+                    )
+                }
+            }
+        }
+    }
+
+    /** The banners, each a live region, that cover the vehicle or are cut; the output's line is not one of them. */
+    private fun bannersOnVehicle(): List<String> {
+        val vehicle = compose.onNodeWithTag(VEHICLE_TAG).fetchSemanticsNode().boundsInRoot
+        val line = hasText("Cursor on Target", substring = true)
+        val banner = SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion) and
+            !(line or hasAnyDescendant(line))
+        return compose
+            .onAllNodes(banner, useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .filter { it.boundsInRoot.overlaps(vehicle) || it.boundsInRoot.height < it.size.height - 1f }
+            .map { "${it.boundsInRoot} of ${it.size} on $vehicle" }
+    }
+
+    /** In flight, with an alert, a mission left incomplete and the command bar. */
+    private fun cotLinesHidingTelemetry(
+        size: DpSize,
+        fontScale: Float = 1f,
+        language: Locale = SPANISH,
+    ): List<CotLine?> {
+        val cot = mutableStateOf<CotLine?>(null)
+        val state = mutableStateOf(CONNECTED.copy(telemetry = PreviewPanel, alert = ALERT))
+        show(size, language, fontScale, state = state, upload = INCOMPLETE, cot = cot, bar = BAR)
+        return (listOf(null) + COT_LINES).filterNot {
+            cot.value = it
+            compose.waitForIdle()
+            telemetryInSight(if (language == SPANISH) listOf("ALABEO", "8,4") else listOf("ROLL", "8.4"))
+        }
+    }
+
+    /** The attitude and the first row of values, drawn whole. */
+    private fun telemetryInSight(texts: List<String>): Boolean = texts.all {
+        val node = compose.onNodeWithText(it, substring = true, useUnmergedTree = true).fetchSemanticsNode()
+        node.boundsInRoot.height >= node.size.height - 1f && onScreen(node.boundsInRoot)
+    }
+
     private fun onScreen(node: Rect): Boolean {
         val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
         return !node.isEmpty && node.top >= root.top && node.bottom <= root.bottom && node.left >= root.left &&
@@ -590,6 +771,29 @@ class LinkLostPhoneTest {
         val CLOCK_BEHIND = LinkSecurity(LinkSecurityStatus.NOTHING_VERIFIED, clockBehind = true)
         val REJECTED = LinkSecurity(LinkSecurityStatus.NOTHING_VERIFIED, rejection = FrameRejection.TOO_MANY_STREAMS)
         val UNREADABLE = LinkSecurity(LinkSecurityStatus.KEY_UNREADABLE)
+
+        val BAR = CommandBar(
+            ground = OfferedCommand(VehicleCommand.TAKE_OFF),
+            returnToLaunch = OfferedCommand(VehicleCommand.RETURN_TO_LAUNCH),
+            land = OfferedCommand(VehicleCommand.LAND),
+        )
+        val ALERT = AlertBanner.Showing(
+            alert = Alert.BatteryLow(EnergyLimitSource.VEHICLE),
+            occurrence = 1,
+            acknowledgeable = true,
+            others = 1,
+            othersLevel = AlertLevel.ADVISORY,
+            batteryRemaining = 18,
+        )
+        val COT_LINES =
+            (
+                listOf(CotOutputState.Sending, CotOutputState.WaitingForPosition, CotOutputState.NotSent) +
+                    CotStopReason.entries.map(CotOutputState::Stopped)
+                ).map(::cotLineOf)
+
+        /** The longest of its texts, in Spanish. */
+        val COT_STOPPED =
+            checkNotNull(cotLineOf(CotOutputState.Stopped(CotStopReason.VEHICLE_ADDRESS)))
         val BOTH = ENDING.copy(incompleteOn = INCOMPLETE.incompleteOn)
         val WAITING = HudUiState.WaitingForVehicle(port = PORT, datagramCount = 0L, linkUnstable = false)
         val REPLAY = ReplayBanner(recording = "flight.tlog", status = ReplayStatus.PLAYING)
@@ -601,6 +805,8 @@ class LinkLostPhoneTest {
             otherVehicles = listOf(OTHER_SYSTEM),
             linkUnstable = true,
         )
+        val QUIET: HudUiState.Connected =
+            CONNECTED.copy(telemetry = PreviewPanel, otherVehicles = emptyList(), linkUnstable = false)
         val LOST = HudUiState.LinkLost(
             lastKnown = VEHICLE,
             sinceLastHeartbeat = LOST_FOR,

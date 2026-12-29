@@ -33,12 +33,13 @@ internal fun IncompleteMissionLine(notice: UploadNotice, short: Boolean, replay:
 /** The running upload, or that the last one did not complete (REQ-057). */
 @Composable
 internal fun UploadStatusLine(notice: UploadNotice) {
-    notice.running?.let { UploadChip(text = uploadText(it)) }
-    notice.notCompletedOn?.let { UploadChip(text = stringResource(id = R.string.hud_upload_not_completed, it)) }
+    notice.running?.let { PlainLine(text = uploadText(it)) }
+    notice.notCompletedOn?.let { PlainLine(text = stringResource(id = R.string.hud_upload_not_completed, it)) }
 }
 
+/** What asks nothing of the operator, on the HUD's plain colours. */
 @Composable
-private fun UploadChip(text: String) {
+internal fun PlainLine(text: String) {
     Surface(shape = ChipShape, color = MaterialTheme.colorScheme.surfaceContainer) {
         Text(
             text = text,
