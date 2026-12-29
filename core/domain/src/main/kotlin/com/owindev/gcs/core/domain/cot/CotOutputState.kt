@@ -15,8 +15,14 @@ sealed interface CotOutputState {
     /** The last event did not leave the device; the next one is still tried a second later. */
     data object NotSent : CotOutputState
 
-    /** An unexpected error ended the output: nothing is sent until the settings change or the app restarts. */
-    data object Stopped : CotOutputState
+    /** The output ended for [reason]: nothing is sent until the settings change or the app restarts. */
+    data class Stopped(val reason: CotStopReason) : CotOutputState
+}
+
+enum class CotStopReason {
+    /** The vehicle is heard from the destination's own address and port ([CotDestination.isOn]). */
+    VEHICLE_ADDRESS,
+    UNEXPECTED_ERROR,
 }
 
 /** Follows the output, which runs whoever observes it. Implemented in `:data:cot` and bound there with Hilt. */

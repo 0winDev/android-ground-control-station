@@ -6,7 +6,9 @@ import com.owindev.gcs.core.domain.cot.CotOutputRepository
 import com.owindev.gcs.core.domain.cot.CotOutputState
 import com.owindev.gcs.core.domain.cot.CotSettings
 import com.owindev.gcs.core.domain.cot.CotSettingsRepository
+import com.owindev.gcs.core.domain.cot.CotStopReason
 import com.owindev.gcs.core.domain.vehicle.ActiveVehicleReader
+import com.owindev.gcs.core.domain.vehicle.ActiveVehicleReading
 import com.owindev.gcs.core.transport.SendResult
 import com.owindev.gcs.core.transport.UdpSender
 import java.net.InetSocketAddress
@@ -25,7 +27,8 @@ import kotlinx.coroutines.withContext
 /**
  * Once per [PERIOD], while the output is on, reads the active vehicle, judges it and sends its event (REQ-070). It
  * only reads, so it never opens the link nor keeps it open, and in the background it goes on for as long as the link
- * does (ADR 0009). A failure is not retried: the next second has its own event.
+ * does (ADR 0009). A failure is not retried: the next second has its own event. A destination the vehicle turns out to
+ * be heard from ends the output, whatever its position: what was saved can become the vehicle's address later.
  *
  * Nothing that goes wrong here may end the app, since that would silence the GCS HEARTBEAT in flight: an unexpected
  * exception ends this output alone. Logs say what failed by its type only: a message could name the destination.
@@ -59,24 +62,31 @@ internal class CotSender(
     @Suppress("TooGenericExceptionCaught")
     private suspend fun output(chosen: CotSettings, destination: CotDestination) {
         try {
-            sender.use {
-                // An address in digits, so nothing is looked up.
-                val to = InetSocketAddress(destination.address, destination.port)
-                while (true) {
-                    sendNow(chosen, to)
-                    delay(PERIOD)
-                }
-            }
+            sender.use { sendUntilOnRoute(chosen, destination) }
+            Log.w(TAG, "The Cursor on Target output stopped: its destination is the vehicle's own address")
+            mutableState.value = CotOutputState.Stopped(CotStopReason.VEHICLE_ADDRESS)
         } catch (e: CancellationException) {
             throw e
         } catch (e: RuntimeException) {
             Log.e(TAG, "The Cursor on Target output stopped: ${e.javaClass.name} at ${e.stackTrace.firstOrNull()}")
-            mutableState.value = CotOutputState.Stopped
+            mutableState.value = CotOutputState.Stopped(CotStopReason.UNEXPECTED_ERROR)
         }
     }
 
-    private suspend fun sendNow(chosen: CotSettings, to: InetSocketAddress) {
-        val event = vehicle.read()?.let(rule::sendable)?.let { encoder.encode(it, chosen.callsign, clock.instant()) }
+    /** Returns once the vehicle is heard from [destination], judged before each event. */
+    private suspend fun sendUntilOnRoute(chosen: CotSettings, destination: CotDestination) {
+        // An address in digits, so nothing is looked up.
+        val to = InetSocketAddress(destination.address, destination.port)
+        while (true) {
+            val reading = vehicle.read()
+            if (reading != null && destination.isOn(reading.route)) return
+            sendNow(chosen, reading, to)
+            delay(PERIOD)
+        }
+    }
+
+    private suspend fun sendNow(chosen: CotSettings, reading: ActiveVehicleReading?, to: InetSocketAddress) {
+        val event = reading?.let(rule::sendable)?.let { encoder.encode(it, chosen.callsign, clock.instant()) }
         // Turned off or changed since: the new settings are about to take over.
         if (settings.settings.value != chosen) return
         mutableState.value = when (val result = event?.let { sender.send(it, to) }) {

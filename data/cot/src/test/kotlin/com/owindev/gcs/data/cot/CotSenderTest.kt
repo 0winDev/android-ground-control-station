@@ -6,10 +6,14 @@ import com.owindev.gcs.core.domain.cot.CotDestination
 import com.owindev.gcs.core.domain.cot.CotOutputState
 import com.owindev.gcs.core.domain.cot.CotSettings
 import com.owindev.gcs.core.domain.cot.CotSettingsRepository
+import com.owindev.gcs.core.domain.cot.CotStopReason
+import com.owindev.gcs.core.domain.telemetry.GpsFixType
 import com.owindev.gcs.core.domain.telemetry.StalenessRule
 import com.owindev.gcs.core.domain.vehicle.ActiveVehicleReader
 import com.owindev.gcs.core.domain.vehicle.ActiveVehicleReading
 import com.owindev.gcs.core.domain.vehicle.LinkLossRule
+import com.owindev.gcs.core.domain.vehicle.command.RouteAddress
+import com.owindev.gcs.core.domain.vehicle.command.VehicleRoute
 import com.owindev.gcs.core.testing.verifyOnce
 import com.owindev.gcs.core.transport.SendResult
 import com.owindev.gcs.core.transport.UdpSender
@@ -239,7 +243,7 @@ class CotSenderTest {
             advanceTimeBy(5.seconds)
             val result = sender.state.value
 
-            result shouldBeEqualTo CotOutputState.Stopped
+            result shouldBeEqualTo CotOutputState.Stopped(CotStopReason.UNEXPECTED_ERROR)
             job.isActive.shouldBeTrue()
             sent.size shouldBeEqualTo 1
             logged.single().run { contains(ADDRESS) || contains("40.4168") } shouldBeEqualTo false
@@ -275,6 +279,73 @@ class CotSenderTest {
     }
 
     @Test
+    fun `GIVEN the output sending WHEN the vehicle is heard from the destination THEN it stops and says why`() =
+        testScope.runTest {
+            val job = backgroundScope.launch { sender.run() }
+            runCurrent()
+
+            every { vehicle.read() } answers { fresh(ON_DESTINATION) }
+            advanceTimeBy(2.seconds)
+            every { vehicle.read() } answers { fresh() }
+            advanceTimeBy(3.seconds)
+            val result = sender.state.value
+
+            result shouldBeEqualTo CotOutputState.Stopped(CotStopReason.VEHICLE_ADDRESS)
+            sent.map { it.first } shouldBeEqualTo listOf(0L)
+            job.isActive.shouldBeTrue()
+            logged.single().contains(ADDRESS) shouldBeEqualTo false
+            verifyOnce {
+                udp.close()
+            }
+        }
+
+    @Test
+    fun `GIVEN a vehicle at the destination without a fix WHEN judging THEN the output stops all the same`() =
+        testScope.runTest {
+            val unverified = readingAt(timeSource.markNow(), fixType = GpsFixType.NoFix, route = ON_DESTINATION)
+            every { vehicle.read() } returns unverified
+            backgroundScope.launch { sender.run() }
+
+            runCurrent()
+            val result = sender.state.value
+
+            result shouldBeEqualTo CotOutputState.Stopped(CotStopReason.VEHICLE_ADDRESS)
+            sent.shouldBeEmpty()
+        }
+
+    @Test
+    fun `GIVEN an output stopped at the vehicle's address WHEN the destination changes THEN sends to the new one`() =
+        testScope.runTest {
+            every { vehicle.read() } answers { fresh(ON_DESTINATION) }
+            backgroundScope.launch { sender.run() }
+            runCurrent()
+
+            settings.set(ON.copy(destination = CotDestination.of(ADDRESS, 6969)))
+            runCurrent()
+            val result = sent.map { it.second }
+
+            result shouldBeEqualTo listOf(InetSocketAddress(ADDRESS, 6969))
+            sender.state.value shouldBeEqualTo CotOutputState.Sending
+        }
+
+    @Test
+    fun `GIVEN an output stopped at the vehicle's address WHEN turned off and on THEN it is judged again`() =
+        testScope.runTest {
+            every { vehicle.read() } answers { fresh(ON_DESTINATION) }
+            backgroundScope.launch { sender.run() }
+            runCurrent()
+
+            settings.set(ON.copy(enabled = false))
+            runCurrent()
+            settings.set(ON)
+            runCurrent()
+            val result = sender.state.value
+
+            result shouldBeEqualTo CotOutputState.Stopped(CotStopReason.VEHICLE_ADDRESS)
+            sent.shouldBeEmpty()
+        }
+
+    @Test
     fun `GIVEN an event on its way WHEN the output is cancelled THEN it ends as cancelled, not as stopped`() =
         testScope.runTest {
             coEvery { udp.send(any(), any()) } coAnswers { awaitCancellation() }
@@ -304,6 +375,8 @@ class CotSenderTest {
 
     private fun fresh(): ActiveVehicleReading = readingAt(timeSource.markNow())
 
+    private fun fresh(route: VehicleRoute): ActiveVehicleReading = readingAt(timeSource.markNow(), route = route)
+
     private fun udpAnswers(answer: () -> SendResult) {
         coEvery { udp.send(any(), any()) } answers {
             events += String(firstArg<ByteArray>())
@@ -326,6 +399,7 @@ class CotSenderTest {
     private companion object {
         const val ADDRESS = "192.168.1.20"
         val DESTINATION = InetSocketAddress(ADDRESS, CotDestination.DEFAULT_PORT)
+        val ON_DESTINATION = routeOn(RouteAddress(ADDRESS, CotDestination.DEFAULT_PORT))
         val ON = CotSettings(enabled = true, destination = CotDestination.of(ADDRESS, CotDestination.DEFAULT_PORT))
     }
 }
