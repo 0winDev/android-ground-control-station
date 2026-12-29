@@ -31,9 +31,13 @@ position (REQ-029).
 We send CoT 2.0 XML, one event per UDP datagram, to one unicast IPv4 address and port that the operator sets (4242 by
 default). A host name, 0.x.x.x, multicast (224 to 239), 240 to 255 and a port outside 1 to 65535 are refused when set.
 A subnet's own broadcast address cannot be told from the address alone, so the socket has broadcast turned off and the
-system refuses it (seen on the API 36 emulator, #235). The output is off until the operator turns it on, and that
-choice is kept across restarts. The UUID, the destination and the callsign are left out of backups, and no log names the
-destination, the callsign or a position.
+system refuses it (seen on the API 36 emulator, #235). The vehicle's own address with its MAVLink port is refused too,
+since ArduPilot's UDP server could then answer the output's port instead of the app's: it is compared with the
+vehicle's route when the output is turned on, and again before each event, as a saved destination can become the
+vehicle's later. If it does, the output stops, says why and stays stopped until it is turned off and on or the app
+restarts (#236). The same address with another port is accepted: a TAK client may run on the PC that forwards the
+vehicle. The output is off until the operator turns it on, and that choice is kept across restarts. The UUID, the
+destination and the callsign are left out of backups, and no log names the destination, the callsign or a position.
 
 **The event**
 
@@ -109,10 +113,15 @@ touches the vehicle's link, and an unexpected error ends this output alone, neve
   - a position frozen while the GPS keeps its fix is sent as live (REQ-029's limit), and so are signed frames held back
     and delivered in order (ADR 0012);
   - an output left on sends again after a restart, also on another network, to whoever has that address there: the
-    flight screen says that it is on, but nothing says so while the app is in the background;
+    flight screen says that it is on (on a phone, under the telemetry, maybe only after a scroll), but nothing says so
+    while the app is in the background;
   - the base schema has required an `access` attribute since May 2023 and this event has none: ATAK shows it all the same;
-  - a destination set by mistake to the vehicle's own address and MAVLink port is not refused by the encoder nor the
-    sender: ArduPilot's UDP server may then answer the output's port instead of the app's; #236 deals with it;
+  - the vehicle's address is compared with the ones the app keeps: the pinned one and the two others heard most
+    recently, not every one of the session, and only its HEARTBEATs' addresses, never another vehicle's;
+  - without an active signing key, a forged HEARTBEAT sent from the destination's address and port stops the output, and
+    that destination is refused until the link session ends (an app restart does it): it fails to the side that sends
+    nothing, and the flight screen says so;
+  - the output cannot be turned off while a vehicle is armed, since the settings are closed then (ADR 0007);
   - `hae` is wrong, by the geoid's height, on a vehicle set to use the ellipsoid height as its MSL one (a `GPS_DRV_OPTIONS`
     bit, off by default), which these messages do not tell;
   - a destination outside the local network is not refused, and the position would then cross it in clear;

@@ -1,6 +1,23 @@
 <resources>
     <string name="settings_back">Volver</string>
     <string name="settings_title">Ajustes</string>
+    <string name="settings_cot">Cursor on Target</string>
+    <string name="settings_cot_what">Envía la posición del vehículo activo una vez por segundo a un cliente TAK. No va cifrada: quien pueda leer la red puede leerla.</string>
+    <string name="settings_cot_switch">Enviar la posición</string>
+    <string name="settings_cot_off">Apagado: no se envía nada.</string>
+    <string name="settings_cot_sending">Enviando. Para cambiar los campos, apágalo.</string>
+    <string name="settings_cot_waiting">Encendido, pero no se envía nada: no hay posición en vivo y verificada. Para cambiar los campos, apágalo.</string>
+    <string name="settings_cot_not_sent">No enviado. Revisa la red de este dispositivo y la dirección de abajo.</string>
+    <string name="settings_cot_stopped_vehicle_address">Detenido: el vehículo se oye desde esta dirección y puerto. Apágalo y pon los del cliente TAK.</string>
+    <string name="settings_cot_stopped_error">Detenido por un error inesperado. Apágalo y enciéndelo para probar otra vez.</string>
+    <string name="settings_cot_not_kept">No se ha podido guardar: tras reiniciar volverán los ajustes anteriores.</string>
+    <string name="settings_cot_address">Dirección IPv4</string>
+    <string name="settings_cot_port">Puerto UDP</string>
+    <string name="settings_cot_callsign">Indicativo (opcional)</string>
+    <string name="settings_cot_refused_address">La dirección IPv4 de un dispositivo, como 192.168.1.20: sin nombres, multicast ni broadcast.</string>
+    <string name="settings_cot_refused_vehicle">El vehículo se oye desde esta dirección y puerto. Usa los del cliente TAK; si ya lo son, reinicia la app.</string>
+    <string name="settings_cot_refused_port">De 1 a 65535.</string>
+    <string name="settings_cot_refused_callsign">Como mucho %1$d caracteres, sin caracteres de control.</string>
     <string name="settings_licences">Licencias</string>
     <string name="settings_licence_osm">Datos del mapa © colaboradores de OpenStreetMap</string>
     <string name="settings_licence_osm_terms">Open Database License (ODbL)</string>

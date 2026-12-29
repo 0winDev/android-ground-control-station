@@ -1,6 +1,23 @@
 <resources>
     <string name="settings_back">Back</string>
     <string name="settings_title">Settings</string>
+    <string name="settings_cot">Cursor on Target</string>
+    <string name="settings_cot_what">Sends the active vehicle\'s position once a second to one TAK client. It is not encrypted: whoever can read the network can read it.</string>
+    <string name="settings_cot_switch">Send the position</string>
+    <string name="settings_cot_off">Off: nothing is sent.</string>
+    <string name="settings_cot_sending">Sending. To change the fields, turn it off.</string>
+    <string name="settings_cot_waiting">On, but nothing is sent: there is no live and verified position. To change the fields, turn it off.</string>
+    <string name="settings_cot_not_sent">Not sent. Check this device\'s network and the address below.</string>
+    <string name="settings_cot_stopped_vehicle_address">Stopped: the vehicle is heard from this address and port. Turn it off and set the TAK client\'s.</string>
+    <string name="settings_cot_stopped_error">Stopped by an unexpected error. Turn it off and on to try again.</string>
+    <string name="settings_cot_not_kept">This could not be stored: after a restart, the previous settings come back.</string>
+    <string name="settings_cot_address">IPv4 address</string>
+    <string name="settings_cot_port">UDP port</string>
+    <string name="settings_cot_callsign">Callsign (optional)</string>
+    <string name="settings_cot_refused_address">One device\'s IPv4 address, such as 192.168.1.20: no names, multicast or broadcast.</string>
+    <string name="settings_cot_refused_vehicle">The vehicle is heard from this address and port. Use the TAK client\'s; if these are, restart the app.</string>
+    <string name="settings_cot_refused_port">From 1 to 65535.</string>
+    <string name="settings_cot_refused_callsign">At most %1$d characters, with no control characters.</string>
     <string name="settings_licences">Licences</string>
     <string name="settings_licence_osm">Map data © OpenStreetMap contributors</string>
     <string name="settings_licence_osm_terms">Open Database License (ODbL)</string>

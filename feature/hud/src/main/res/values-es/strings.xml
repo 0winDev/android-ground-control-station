@@ -387,4 +387,9 @@
     <string name="hud_signing_lost_unsigned">Tramas rechazadas: sin firma</string>
     <string name="hud_signing_lost_repeated">Tramas rechazadas: repetidas o antiguas</string>
     <string name="hud_signing_lost_streams">Tramas rechazadas: demasiados flujos firmados</string>
+    <string name="hud_cot_sending">Cursor on Target: enviando la posición</string>
+    <string name="hud_cot_waiting">Cursor on Target: nada que enviar</string>
+    <string name="hud_cot_not_sent">Cursor on Target no enviado: revisa la red</string>
+    <string name="hud_cot_stopped_vehicle_address">Cursor on Target detenido: apunta al vehículo</string>
+    <string name="hud_cot_stopped_error">Cursor on Target detenido: mira Ajustes</string>
 </resources>

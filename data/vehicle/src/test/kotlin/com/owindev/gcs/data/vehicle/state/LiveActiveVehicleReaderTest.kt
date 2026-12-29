@@ -10,6 +10,10 @@ import com.owindev.gcs.core.domain.vehicle.VehicleLink
 import com.owindev.gcs.core.domain.vehicle.VehicleRepository
 import com.owindev.gcs.core.domain.vehicle.VehicleState
 import com.owindev.gcs.core.domain.vehicle.VehicleType
+import com.owindev.gcs.core.domain.vehicle.command.CommandKey
+import com.owindev.gcs.core.domain.vehicle.command.CommandRouteRepository
+import com.owindev.gcs.core.domain.vehicle.command.RouteAddress
+import com.owindev.gcs.core.domain.vehicle.command.VehicleRoute
 import com.owindev.gcs.data.vehicle.link.FIRST_SESSION
 import com.owindev.gcs.data.vehicle.link.REPLAY_SESSION
 import com.owindev.gcs.data.vehicle.link.sessionOn
@@ -33,6 +37,8 @@ class LiveActiveVehicleReaderTest {
     private val telemetry = MutableStateFlow(mapOf(ACTIVE to TELEMETRY, OTHER to Telemetry(DataOrigin.LIVE)))
     private val vehicleRepository: VehicleRepository = mockk()
     private val store: TelemetryStore = mockk()
+    private val route = MutableStateFlow<VehicleRoute?>(ROUTE)
+    private val routes: CommandRouteRepository = mockk()
 
     private lateinit var reader: LiveActiveVehicleReader
 
@@ -42,15 +48,17 @@ class LiveActiveVehicleReaderTest {
         every { vehicleRepository.activeSystemId } returns activeSystemId
         every { store.telemetry } returns telemetry
         every { store.session } returns FIRST_SESSION
-        reader = LiveActiveVehicleReader(sessionOn(session), vehicleRepository, store)
+        every { routes.route } returns route
+        reader = LiveActiveVehicleReader(sessionOn(session), vehicleRepository, store, routes)
     }
 
     @Test
     fun `GIVEN two live vehicles WHEN reading THEN is the active one, and nothing was subscribed to`() {
         val result = reader.read()
 
-        result shouldBeEqualTo ActiveVehicleReading(vehicle(ACTIVE), TELEMETRY)
+        result shouldBeEqualTo ActiveVehicleReading(vehicle(ACTIVE), TELEMETRY, ROUTE)
         vehicles.subscriptionCount.value shouldBeEqualTo 0
+        route.subscriptionCount.value shouldBeEqualTo 0
     }
 
     @Test
@@ -65,6 +73,24 @@ class LiveActiveVehicleReaderTest {
     @Test
     fun `GIVEN an active vehicle without telemetry WHEN reading THEN there is none`() {
         telemetry.value -= ACTIVE
+
+        val result = reader.read()
+
+        result.shouldBeNull()
+    }
+
+    @Test
+    fun `GIVEN an active vehicle whose route is not known WHEN reading THEN there is none`() {
+        route.value = null
+
+        val result = reader.read()
+
+        result.shouldBeNull()
+    }
+
+    @Test
+    fun `GIVEN the route of another vehicle WHEN reading THEN there is none`() {
+        route.value = ROUTE.copy(key = CommandKey(OTHER, connection = 1))
 
         val result = reader.read()
 
@@ -108,6 +134,11 @@ class LiveActiveVehicleReaderTest {
         val NEXT_LIVE_SESSION = FIRST_SESSION.copy(epoch = 1)
         val NOW = TestTimeSource().markNow()
         val TELEMETRY = Telemetry(origin = DataOrigin.LIVE, home = null)
+        val ROUTE = VehicleRoute(
+            key = CommandKey(ACTIVE, connection = 1),
+            pinned = RouteAddress("192.168.1.30", 14550),
+            heard = emptyMap(),
+        )
 
         fun vehicle(systemId: SystemId) = Vehicle(
             state = VehicleState(systemId, VehicleType.COPTER, FlightMode.Named("GUIDED"), armed = true),

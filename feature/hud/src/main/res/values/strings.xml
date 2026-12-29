@@ -391,4 +391,9 @@
     <string name="hud_signing_lost_unsigned">Frames rejected: not signed</string>
     <string name="hud_signing_lost_repeated">Frames rejected: repeated or too old</string>
     <string name="hud_signing_lost_streams">Frames rejected: too many signed streams</string>
+    <string name="hud_cot_sending">Cursor on Target: sending the position</string>
+    <string name="hud_cot_waiting">Cursor on Target: no position to send</string>
+    <string name="hud_cot_not_sent">Cursor on Target not sent: check network</string>
+    <string name="hud_cot_stopped_vehicle_address">Cursor on Target stopped: it points at the vehicle</string>
+    <string name="hud_cot_stopped_error">Cursor on Target stopped: see Settings</string>
 </resources>
