@@ -13,6 +13,9 @@ import com.owindev.gcs.core.domain.vehicle.Vehicle
 import com.owindev.gcs.core.domain.vehicle.VehicleLink
 import com.owindev.gcs.core.domain.vehicle.VehicleState
 import com.owindev.gcs.core.domain.vehicle.VehicleType
+import com.owindev.gcs.core.domain.vehicle.command.CommandKey
+import com.owindev.gcs.core.domain.vehicle.command.RouteAddress
+import com.owindev.gcs.core.domain.vehicle.command.VehicleRoute
 import java.util.UUID
 import kotlin.time.TimeMark
 
@@ -38,6 +41,7 @@ internal fun readingAt(
     position: GlobalPosition = FLYING,
     fixType: GpsFixType = GpsFixType.Fix3d,
     link: VehicleLink = VehicleLink.CONNECTED,
+    route: VehicleRoute = routeOn(RouteAddress("192.168.1.30", 14550)),
 ) = ActiveVehicleReading(
     vehicle = Vehicle(
         state = VehicleState(SystemId(1), VehicleType.COPTER, FlightMode.Named("GUIDED"), armed = true),
@@ -50,7 +54,11 @@ internal fun readingAt(
         position = Timed(position, at),
         gps = Timed(gps(fixType), at),
     ),
+    route = route,
 )
+
+internal fun routeOn(pinned: RouteAddress) =
+    VehicleRoute(key = CommandKey(SystemId(1), connection = 1), pinned = pinned, heard = emptyMap())
 
 private fun gps(fixType: GpsFixType) = GpsStatus(
     fixType = fixType,

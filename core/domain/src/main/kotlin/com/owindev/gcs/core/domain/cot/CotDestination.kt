@@ -1,11 +1,20 @@
 package com.owindev.gcs.core.domain.cot
 
+import com.owindev.gcs.core.domain.vehicle.command.RouteAddress
+import com.owindev.gcs.core.domain.vehicle.command.VehicleRoute
+
 /**
  * The one address the Cursor on Target output sends to (ADR 0013): a unicast IPv4 [address] and a [port]. It never
  * prints either, so no log can name them.
  */
 @ConsistentCopyVisibility
 data class CotDestination private constructor(val address: String, val port: Int) {
+
+    /**
+     * Whether it is an address the vehicle is heard from on [route], port included (ADR 0013): ArduPilot's UDP server
+     * could then answer this output instead of the app. Another port of the same host may be a TAK client's.
+     */
+    fun isOn(route: VehicleRoute): Boolean = RouteAddress(address, port).let { it == route.pinned || it in route.heard }
 
     override fun toString(): String = "CotDestination(hidden)"
 
