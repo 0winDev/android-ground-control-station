@@ -38,7 +38,7 @@ Each phase ends with a git tag, a GitHub Release and an update of this table.
 | v0.4 Commands and pre-flight | Arm, takeoff, RTL, land with ACK, timeout, retries and confirmation; pre-flight check that blocks arming | An unanswered command is retried and ends in a clear error; arming is impossible with a red check | ✅ |
 | v0.5 Automatic routes | Waypoint editor, Room, validation, mission upload protocol | A route is created, uploaded and flown; a route outside the geofence is rejected before sending | ✅ |
 | v0.6 Link security | MAVLink 2 message signing, key in Android Keystore, MASVS checklist | An unsigned or replayed packet is discarded and logged | ✅ |
-| v0.7 Interoperability | Vehicle position as Cursor on Target, visible in ATAK-CIV | The simulated drone appears in ATAK moving in real time | ⏳ |
+| v0.7 Interoperability | Vehicle position as Cursor on Target, visible in ATAK-CIV | The simulated drone appears in ATAK moving in real time | ✅ |
 | v0.8 UAS zones | UAS geographical zones as an optional map layer | A route crossing a zone is shown against it before upload | ⏳ |
 | v0.9 Waypoint actions | Photo, video and payload release at waypoints (release in SITL only); return altitude checked | A route with actions is uploaded and read back identical, and the app shows what the drone reported for each action | ⏳ |
 | v0.10 Multiple vehicles: view and command | Every vehicle on the map with its own alerts and link state; commands only to the selected one | Two simulated drones are shown apart, and a command reaches only the selected one | ⏳ |
@@ -80,6 +80,10 @@ Each phase ends with a git tag, a GitHub Release and an update of this table.
   outside the local network, and the HUD says so. Revoking it in the system settings kills the app at once: the GCS
   HEARTBEAT stops, which ArduPilot's GCS failsafe (if enabled) acts on only when no other ground station is heard
   (#232).
+- **The Cursor on Target output is neither encrypted nor authenticated.** It is off by default and goes to one address
+  only, but whoever can read the network reads the vehicle's position, and it stays on after a restart, also on another
+  network. It cannot be turned off while the vehicle is armed, and on a phone the line that says it is on may need a
+  scroll ([ADR 0013](docs/adr/0013-cursor-on-target-output.md)).
 - **UDP only, no USB.** The app connects over the network; a telemetry radio or a cable to the flight controller
   cannot be used, and the signing key is entered in the vehicle with another ground station.
 
